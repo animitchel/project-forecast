@@ -1,0 +1,18 @@
+# System architecture
+
+Status: proposed design, not implemented.
+
+Use a modular monolith with Java/Spring Boot and PostgreSQL, a React/TypeScript browser client and Docker development environments. Redis may support caches, rate limits and ephemeral delivery, never authoritative balances or matching order. Choose supported versions and hosting after repository inspection and deployment requirements are known.
+
+## Modules and durable records
+Identity/eligibility; market catalogue/rule versions; orders/matching; portfolio/positions; ledger; resolution/disputes; notifications; future payments; staff audit. Principal records: user, eligibility decision, market, rule version, order, command sequence, fill, position, journal/posting, reservation, resolution proposal, challenge, settlement batch, audit event and outbox message.
+
+Client requests pass authenticated API and eligibility validation. Serialize commands per market using a durable sequence and a single active market writer with fencing; use database transactions and account/reservation locks to prevent overspending across markets. Assign authoritative order priority only when the accepted order and reserve commit atomically. The exact partition/locking implementation needs an ADR and concurrency proof before production.
+
+Commit matching, order changes, collateral movements, positions and ledger effects atomically. Publish through a transactional outbox after commit; consumers deduplicate delivery. Return idempotent results by actor/operation/key with payload hash validation. WebSocket updates are advisory; reconnect via sequence/snapshot and recover authoritative state through the API.
+
+## Money and state boundaries
+Virtual credit and real-money ledgers/environments are separate. Store currency/unit explicitly and prohibit mixed-currency journals. Append-only double-entry ledger is the source of truth; cached balances must reconcile. External payment callbacks enter durable inboxes before posting. Future withdrawals reserve funds and require provider reconciliation; retries must not double pay.
+
+## Recovery and operations
+Define backup retention, recovery point/time targets and capacity targets before public pilot. Test restore and replay, ledger invariants, market-writer failover and outbox recovery. Observe matching latency, rejection rate, backlog, ledger imbalance, reserve coverage and reconciliation breaks. Keep an emergency stop for new orders, separate from controlled refunds and withdrawals. No infrastructure or third-party integration is selected by this design.

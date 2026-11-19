@@ -1,0 +1,18 @@
+# MVP roadmap
+
+Status: proposed sequence. Dates, staffing and budget are not committed.
+
+| Stage | Deliverable | Exit evidence |
+| --- | --- | --- |
+| 0 — Repository and decisions | Establish project documentation, assign owners and approve the contract model | Existing files preserved, build approach documented, open decisions assigned |
+| 1 — Domain prototype | Local virtual ledger, mint/merge, limit books, cancellation | Conservation and concurrency tests; deterministic replay |
+| 2 — Virtual experience | Discovery, portfolio and staff tools; sample markets across all four categories | End-to-end virtual trading; clear rules/fees; no cash routes |
+| 3 — Resolution and operations | Evidence, challenges, dual approval, settlement and monitoring | YES/NO/VOID replay tests; interrupted-batch recovery; restore drill |
+| 4 — Controlled public pilot | Approved virtual-only pilot and support process | Counsel approval of pilot; security review; accessibility/usability findings; engagement/liquidity data |
+| 5 — Nigeria real-money readiness | Applicable licences/approvals, custody/payment agreements and operational controls | All compliance release evidence independently signed off for each permitted territory/category |
+| 6 — Limited authorized operation | Restricted eligible cohort and permitted categories with limits | Reconciliation, support, safety and liquidity thresholds met; incident response staffed |
+| 7 — Ghana assessment and expansion | Separate legal, payment, currency and customer workstreams | Ghana-specific permissions and launch gates met; no cross-currency matching |
+
+Legal research runs from stage 0 and may alter or block later stages. Engineering completion does not authorize stage 5 or 6. Set measurable pilot success thresholds and stop criteria before recruitment; do not invent them after observing results.
+
+Review the binary inventory and void model, decide the fee and dispute policies, and assign a legal and compliance owner. Start implementation with a local virtual-credit prototype.

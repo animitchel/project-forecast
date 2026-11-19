@@ -1,0 +1,28 @@
+# Decisions and open questions
+
+19 November 2026. “Confirmed scope” records the requested direction; it is not legal or market validation. Proposed decisions must be approved before becoming contracts or production architecture.
+
+| ID | Status | Decision and rationale | Revisit trigger |
+| --- | --- | --- | --- |
+| D001 | Confirmed scope | Nigeria first, Ghana second; focus initial learning and expansion | Legal feasibility or demand contradicts sequence |
+| D002 | Confirmed scope | Centralized P2P, naira first | Custody/payment/legal constraints |
+| D003 | Confirmed scope | Four categories in shared binary model | Per-category approval or integrity constraints |
+| D004 | Confirmed scope | Virtual-credit start; required licences before money | No waiver; implement approved legal conditions |
+| D005 | Prior planning preference | Java/Spring Boot, PostgreSQL, Redis, React/TypeScript, Docker | Existing repository, team or deployment evidence |
+| D006 | Proposed | Modular monolith; PostgreSQL authority; Redis auxiliary | Measured scale or isolation needs |
+| D007 | Proposed | 100-unit complete sets; inventory-backed books; no leverage | Contract review and user comprehension |
+| D008 | Proposed | Per-market serialization plus transactional account reserves | Concurrency evidence and performance tests |
+| D009 | Proposed | 50/50 VOID payout; retained past fees | Counsel/product contract review |
+| D010 | Proposed | 48-hour challenge period; independent reviewer | Applicable requirements and operations capacity |
+| D011 | Open | Fee schedule, rounding and rebates | Resolve before fee implementation |
+| D012 | Open | Legal entity, competent authorities, territory/category permissions | Resolve before public release as applicable |
+| D013 | Open | Custody, payment and identity providers; safeguarding | Licensing and approved procurement |
+| D014 | Open | Name/brand, budget, staffing and commercial milestones | Founder decision and research |
+| D016 | Confirmed scope | Project Forecast is the internal MVP name. The team will choose the public brand together. | Team branding discussion |
+| D015 | Open | Hosting, supported versions, RPO/RTO, performance SLOs | Repository inspection and pilot planning |
+
+## ADR practice
+For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly; preserve history. No owner is assigned yet. Do not mark an item accepted merely because code was generated.
+
+## Provenance and limitation
+Planning context retrieved from ChatGPT conversation `6aef3412-576c-83eb-a2a9-27291d277e66`, “Polymart Business Model,” on 19 November 2026. It supplied scope and proposed stack; competitor, population and legal assertions were not independently verified. The current user task is authoritative for requested scope.
