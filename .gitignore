@@ -1,0 +1,58 @@
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# Java, Maven, and Gradle build output
+target/
+build/
+.gradle/
+*.class
+
+# Node.js dependencies, frontend builds, and test reports
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Local logs and runtime files
+*.log
+*.pid
+.local/
+
+# Environment variables and developer-only configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.*.sample
+!.env.template
+!.env.*.template
+application-local.properties
+application-local.yml
+application-local.yaml
+
+# Local Docker overrides and service data
+compose.override.yaml
+compose.override.yml
+docker-compose.override.yaml
+docker-compose.override.yml
+/postgres-data/
+/redis-data/
+dump.rdb
+appendonlydir/
+
+# Private keys and keystores
+*.key
+*.p12
+*.pfx
+*.jks
