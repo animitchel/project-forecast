@@ -29,6 +29,8 @@ Mitchel Ani owns technical and product/operations work for the local prototype. 
 
 **D017 — Accepted for Stage 2 local work, 2 December 2026.** Mitchel Ani approved building an end-to-end browser simulation on the existing exchange with generated local trader and staff accounts and MFA for staff. React/TypeScript and a thin Spring Boot API reuse the existing engine and PostgreSQL. A separate trading service or live streaming would add state coordination before there is a demonstrated need. Polling and local fixture sessions keep this milestone testable. Revisit authentication, production deployment, and update delivery before any approved public pilot. See the [Stage 2 acceptance criteria and decisions](STAGE_2_VIRTUAL_EXPERIENCE.md).
 
+**D018 — Accepted for Stage 3 local work, 2 December 2026.** Mitchel Ani approved the local parts of D009 and D010: 50 credits per outcome share on VOID and a 48-hour challenge window. An independent resolution reviewer adjudicates and explicitly approves the outcome. Historical markets without these terms keep their published rules and assets. They cannot enter automated settlement. Preserving those terms avoids retroactively changing payouts. Use a PostgreSQL payout plan and bounded transactions so an interruption can resume from durable redemptions. Public counsel approval, future fee policies, and exceptional post-settlement appeals remain open. See [Stage 3 acceptance criteria and decisions](STAGE_3_RESOLUTION.md).
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
