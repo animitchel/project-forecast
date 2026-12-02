@@ -1,0 +1,23 @@
+name: project-forecast-local
+services:
+  db:
+    image: postgres:18.7
+    ports:
+      - "127.0.0.1:${FORECAST_DB_PORT:-55432}:5432"
+    environment:
+      POSTGRES_USER: forecast_admin
+      POSTGRES_DB: forecast
+      # Initializes a disposable cluster. The active HBA file restricts TCP to the app role.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "hba_file=/etc/forecast/pg_hba.conf"]
+    volumes:
+      - forecast-db-data:/var/lib/postgresql
+      - ./local/postgres/pg_hba.conf:/etc/forecast/pg_hba.conf:ro
+      - ./local/postgres/init.sql:/docker-entrypoint-initdb.d/01-forecast.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "psql -h 127.0.0.1 -U forecast -d forecast -tAc 'select 1'"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+volumes:
+  forecast-db-data:

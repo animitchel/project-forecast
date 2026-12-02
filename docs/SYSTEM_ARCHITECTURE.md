@@ -1,6 +1,6 @@
 # System architecture
 
-Status: proposed design, not implemented.
+Status: target design. The [Stage 1 prototype](LOCAL_PROTOTYPE.md) implements PostgreSQL-backed virtual trading through a local command-line runner and in-process services.
 
 Use a modular monolith with Java/Spring Boot and PostgreSQL, a React/TypeScript browser client and Docker development environments. Redis may support caches, rate limits and ephemeral delivery, never authoritative balances or matching order. Choose supported versions and hosting after repository inspection and deployment requirements are known.
 
