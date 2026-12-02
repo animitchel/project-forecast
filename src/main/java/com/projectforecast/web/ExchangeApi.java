@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.projectforecast.TradeCommand;
@@ -43,6 +44,11 @@ class ExchangeApi {
     @GetMapping("/portfolio")
     ExchangeReadModel.Portfolio portfolio(Principal user) {
         return reads.portfolio(user.getName());
+    }
+
+    @GetMapping("/portfolio/history")
+    ExchangeReadModel.Journal history(Principal user, @RequestParam(required = false) Long before) {
+        return reads.journal(user.getName(), before == null ? Long.MAX_VALUE : before);
     }
 
     @PostMapping("/markets/{id}/pairs")

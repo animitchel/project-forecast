@@ -20,6 +20,36 @@ The demo runs in the terminal using fictional fixtures. On a fresh database, it 
 
 The database listens on host loopback only, with disposable local authentication and a persistent Compose volume. The app connects as the local database owner, a non-superuser. Set `FORECAST_DB_PORT` for Compose and Java if port 55432 is taken. Tests create and clean up isolated schemas in the local database. Use `docker compose stop db` to stop it and preserve data.
 
+## Run the local browser exchange
+
+Use Java 25, Node.js 24, Maven and Docker Compose. From the repository root:
+
+```sh
+docker compose up -d --wait db
+mvn verify
+java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --spring.profiles.active=local-web
+```
+
+In a second terminal:
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+Open [the local exchange](http://127.0.0.1:5173/). Local setup generates separate passwords for `alice` and `bob` in the private, ignored `.forecast-local/accounts.properties` file. Use separate browser profiles for the two traders. The server and browser tooling bind to loopback. Use `FORECAST_API_PORT` in both terminals if port 8080 is occupied. A fresh database or schema gives both traders 1,000 virtual credits.
+
+With the database running and the jar built, run the browser checks from `web`:
+
+```sh
+npx playwright install chromium --only-shell
+npm run build
+npm test
+```
+
+The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
+
 ## Reading order
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)

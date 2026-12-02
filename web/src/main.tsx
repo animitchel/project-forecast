@@ -2,11 +2,18 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
-import type { Market, MarketDetail, Outcome, Portfolio, Session, Side, Submit } from './api';
+import type { Journal, Market, MarketDetail, Portfolio, Session, Side, Submit } from './api';
 import './styles.css';
 
 const number = new Intl.NumberFormat('en');
 const utc = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero' });
+const categories = ['Economics', 'Entertainment', 'Politics', 'Sports'];
+const postingNames: Record<string, string> = {
+  FIXTURE_GRANT: 'Starting credits', MINT: 'Pair backing locked', MERGE: 'Pair backing released',
+  BUY_RESERVE: 'Order reserve', BUY_RELEASE: 'Reserve released', FILL: 'Fill consideration',
+  PRICE_IMPROVEMENT: 'Price improvement',
+};
 
 function date(value: string) { return `${utc.format(new Date(value))} UTC`; }
 
@@ -93,6 +100,7 @@ type Action = { path: string; body: unknown; key: string; message: (result: numb
 
 function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const [view, setView] = useState<'markets' | 'portfolio'>('markets');
+  const [category, setCategory] = useState('');
   const [selected, setSelected] = useState('');
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
@@ -101,7 +109,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const writing = useRef(false);
   const markets = useRead<Market[]>('/markets', revision);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
-  const current = selected || markets.value?.[0]?.id;
+  const filtered = markets.value?.filter(market => !category || market.category === category);
+  const current = filtered?.some(market => market.id === selected) ? selected : filtered?.[0]?.id;
   const detail = useRead<MarketDetail>(view === 'markets' && current ? `/markets/${current}` : undefined, revision);
 
   async function execute(action: Action) {
@@ -156,8 +165,14 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         <div className="market-layout">
           <section className="card catalogue" aria-label="Market catalogue">
             <h2>Fictional markets</h2>
+            <label>Category<select value={category} onChange={event => setCategory(event.target.value)}>
+              <option value="">All categories</option>
+              {categories.map(name => <option key={name} value={name.toUpperCase()}>{name}</option>)}
+            </select></label>
             {markets.error && <p role="alert" className="error">{markets.error}</p>}
-            {markets.value?.map(market => <button className="market-link" key={market.id}
+            {!filtered && !markets.error && <p role="status" className="muted">Loading markets…</p>}
+            {filtered?.length === 0 && <p className="muted">No markets in this category.</p>}
+            {filtered?.map(market => <button className="market-link" key={market.id}
               aria-pressed={market.id === current} onClick={() => setSelected(market.id)}>
               <small>{market.category}</small><span>{market.question}</span>
             </button>)}
@@ -170,7 +185,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         </div>
         : <section aria-label="Positions and orders">
           {portfolio.error && <p role="alert" className="error">{portfolio.error}</p>}
-          {portfolio.value && <PortfolioView portfolio={portfolio.value} submit={submit} disabled={busy || Boolean(pending)} />}
+          {portfolio.value && <PortfolioView portfolio={portfolio.value} submit={submit}
+            disabled={busy || Boolean(pending)} revision={revision} />}
         </section>
       }
     </main>
@@ -185,7 +201,7 @@ function BalanceSummary({ portfolio }: { portfolio: Portfolio }) {
 }
 
 function MarketPanel({ detail, submit, disabled }: { detail: MarketDetail; submit: Submit; disabled: boolean }) {
-  const { market, levels } = detail;
+  const { market, levels, rule, lastTrade } = detail;
   const [side, setSide] = useState<Side>('BUY');
   const [price, setPrice] = useState('60');
   const [quantity, setQuantity] = useState('1');
@@ -213,7 +229,13 @@ function MarketPanel({ detail, submit, disabled }: { detail: MarketDetail; submi
     <section className="card market-heading">
       <div className="market-meta"><span>{market.category}</span><span className={closed ? 'tag' : 'tag open'}>{closed ? 'Closed' : 'Open'}</span></div>
       <h2>{market.question}</h2>
-      <p className="muted">Closes {date(market.closesAt)}</p>
+      <p className="muted">Cutoff {date(market.closesAt)}</p>
+      <p className="muted">{lastTrade ? `Last trade ${date(lastTrade)}` : 'No trades yet.'}</p>
+      <details className="rules">
+        <summary>Market rules · Version {rule.version}</summary>
+        <p>{rule.ruleText}</p>
+        <p className="muted">Evidence source: {rule.evidenceSource}</p>
+      </details>
     </section>
     <div className="trade-grid">
       <section className="card">
@@ -249,12 +271,14 @@ function MarketPanel({ detail, submit, disabled }: { detail: MarketDetail; submi
   </div>;
 }
 
-function PortfolioView({ portfolio, submit, disabled }: { portfolio: Portfolio; submit: Submit; disabled: boolean }) {
+function PortfolioView({ portfolio, submit, disabled, revision }: {
+  portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
+}) {
   return <div className="stack">
     <section className="card">
       <h2>Positions</h2>
       {portfolio.positions.length ? <Table headings={['Market', 'Outcome', 'Available shares', 'Reserved shares']}
-        rows={portfolio.positions.map(item => [item.question, item.outcome as Outcome, number.format(item.available), number.format(item.reserved)])} />
+        rows={portfolio.positions.map(item => [item.question, item.outcome, number.format(item.available), number.format(item.reserved)])} />
         : <p className="muted">No positions yet.</p>}
     </section>
     <section className="card">
@@ -266,7 +290,36 @@ function PortfolioView({ portfolio, submit, disabled }: { portfolio: Portfolio; 
             undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>Cancel order</button>])} />
         : <p className="muted">No open orders.</p>}
     </section>
+    <section className="card">
+      <h2>Recent fills</h2>
+      {portfolio.fills.length ? <Table headings={['When (UTC)', 'Market', 'Side', 'Outcome', 'Price', 'Shares']}
+        rows={portfolio.fills.map(fill => [date(fill.acceptedAt), fill.question, fill.side, fill.outcome,
+          number.format(fill.price), number.format(fill.quantity)])} />
+        : <p className="muted">No fills yet.</p>}
+    </section>
+    <CreditHistory revision={revision} />
   </div>;
+}
+
+function CreditHistory({ revision }: { revision: number }) {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const before = cursors.at(-1);
+  const history = useRead<Journal>(`/portfolio/history${before ? '?before=' + before : ''}`, revision);
+  const page = history.value;
+  return <section className="card">
+    <h2>Credit history</h2>
+    {history.error && <p className="error" role="alert">{history.error}</p>}
+    {page && (page.entries.length ? <Table headings={['When (UTC)', 'Activity', 'Market', 'Available change', 'Reserved change']}
+      rows={page.entries.map(entry => [entry.acceptedAt ? date(entry.acceptedAt) : 'Setup',
+        postingNames[entry.reason] ?? entry.reason, entry.question ?? '—',
+        signed.format(entry.availableDelta), signed.format(entry.reservedDelta)])} /> : <p className="muted">No entries.</p>)}
+    {(cursors.length > 0 || page?.nextBefore) && <div className="pager">
+      <button disabled={!cursors.length} onClick={() => setCursors(value => value.slice(0, -1))}>Newer entries</button>
+      <button disabled={!page?.nextBefore} onClick={() => {
+        if (page?.nextBefore) setCursors(value => [...value, page.nextBefore!]);
+      }}>Older entries</button>
+    </div>}
+  </section>;
 }
 
 function Table({ headings, rows }: { headings: string[]; rows: ReactNode[][] }) {

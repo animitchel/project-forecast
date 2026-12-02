@@ -17,9 +17,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class ExchangeReadModel {
     private static final String MARKETS = """
-            select id, category, question, closes_at,
-                case when closed or closes_at <= :now then 'CLOSED' else 'OPEN' end as status
-            from market
+            select m.id, m.category, m.question, m.closes_at,
+                case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status
+            from market m
             """;
     private final JdbcClient db;
     private final Clock clock;
@@ -44,7 +44,14 @@ class ExchangeReadModel {
                 group by outcome, side, price
                 order by outcome, side, case when side = 'BUY' then -price else price end
                 """).param("id", id).query(Level.class).list();
-        return new MarketDetail(market, levels);
+        Rule rule = db.sql("select version, evidence_source, rule_text from market_rule where market_id = :id")
+                .param("id", id).query(Rule.class).single();
+        var lastTrade = db.sql("""
+                select max(c.accepted_at) from trade_fill f join trade_command c
+                    on c.market_id = f.market_id and c.sequence = f.taker_sequence
+                where f.market_id = :id
+                """).param("id", id).query((row, i) -> row.getObject(1, OffsetDateTime.class)).optional().orElse(null);
+        return new MarketDetail(market, levels, rule, lastTrade);
     }
 
     public Portfolio portfolio(String actor) {
@@ -62,7 +69,39 @@ class ExchangeReadModel {
                 where o.trader_id = :actor and o.status = 'OPEN'
                 order by m.question, o.market_id, o.sequence
                 """).param("actor", actor).query(OpenOrder.class).list();
-        return new Portfolio(available, reserved, positions, orders);
+        List<Fill> fills = db.sql("""
+                select f.market_id, m.question, c.accepted_at, o.side, o.outcome, f.price, f.quantity
+                from trade_fill f
+                join market m on m.id = f.market_id
+                join trade_command c on c.market_id = f.market_id and c.sequence = f.taker_sequence
+                join trade_order o on o.market_id = f.market_id and o.sequence in (f.taker_sequence, f.maker_sequence)
+                where o.trader_id = :actor
+                order by c.audit_id desc, f.maker_sequence desc limit 25
+                """).param("actor", actor).query(Fill.class).list();
+        return new Portfolio(available, reserved, positions, orders, fills);
+    }
+
+    public Journal journal(String actor, long before) {
+        if (before < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history cursor");
+        }
+        var items = db.sql("""
+                select j.id::text as id, m.question, c.accepted_at, j.reason,
+                    case when j.credit_account = :available then j.amount
+                         when j.debit_account = :available then -j.amount else 0 end as available_delta,
+                    case when j.credit_account = :reserved then j.amount
+                         when j.debit_account = :reserved then -j.amount else 0 end as reserved_delta
+                from credit_journal j
+                left join market m on m.id = j.market_id
+                left join trade_command c on c.market_id = j.market_id and c.sequence = j.command_sequence
+                where j.id < :before and (j.debit_account in (:available, :reserved)
+                    or j.credit_account in (:available, :reserved))
+                order by j.id desc limit 26
+                """).param("available", "available/" + actor).param("reserved", "reserved/" + actor)
+                .param("before", before).query(JournalEntry.class).list();
+        return items.size() > 25
+                ? new Journal(items.subList(0, 25), items.get(24).id())
+                : new Journal(items, null);
     }
 
     private long balance(String account) {
@@ -72,9 +111,15 @@ class ExchangeReadModel {
 
     record Market(String id, String category, String question, OffsetDateTime closesAt, String status) {}
     record Level(String outcome, String side, int price, long quantity) {}
-    record MarketDetail(Market market, List<Level> levels) {}
+    record Rule(int version, String evidenceSource, String ruleText) {}
+    record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade) {}
     record Position(String marketId, String question, String outcome, long available, long reserved) {}
     record OpenOrder(String marketId, String question, long sequence, String outcome, String side,
                      int price, long quantity, long remaining) {}
-    record Portfolio(long available, long reserved, List<Position> positions, List<OpenOrder> orders) {}
+    record Fill(String marketId, String question, OffsetDateTime acceptedAt, String side, String outcome,
+                int price, long quantity) {}
+    record Portfolio(long available, long reserved, List<Position> positions, List<OpenOrder> orders, List<Fill> fills) {}
+    record JournalEntry(String id, String question, OffsetDateTime acceptedAt, String reason, long availableDelta,
+                        long reservedDelta) {}
+    record Journal(List<JournalEntry> entries, String nextBefore) {}
 }

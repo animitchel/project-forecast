@@ -35,8 +35,11 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByText('No open orders.')).toBeVisible();
     await alice.getByRole('button', { name: 'Portfolio' }).click();
     await expect(alice.getByTestId('available')).toHaveText('960');
-    await expect(alice.getByRole('row').filter({ hasText: /fictional cup final.*NO/ })).toBeVisible();
-    await expect(bob.getByRole('row').filter({ hasText: /fictional cup final.*YES/ })).toBeVisible();
+    const positions = 'Market, Outcome, Available shares, Reserved shares';
+    await expect(alice.getByRole('region', { name: positions }).getByRole('row').filter({ hasText: /fictional cup final.*NO/ })).toBeVisible();
+    await expect(bob.getByRole('region', { name: positions }).getByRole('row').filter({ hasText: /fictional cup final.*YES/ })).toBeVisible();
+    await expect(bob.getByRole('row').filter({ hasText: /fictional cup final.*BUY.*YES.*60.*1/ })).toBeVisible();
+    await expect(bob.getByRole('row').filter({ hasText: 'Reserve released' })).toContainText('+70');
 
     const db = testDatabase();
     await db.connect();
@@ -103,4 +106,29 @@ test('API enforces ownership, CSRF, integer input, idempotency and cutoff', asyn
     await aliceSession.close();
     await bobSession.close();
   }
+});
+
+test('filters the four categories, displays rules, and pages private credit history', async ({ page }) => {
+  await login(page, 'alice');
+  const catalogue = page.getByRole('region', { name: 'Market catalogue' });
+  await expect(catalogue.getByRole('button')).toHaveCount(4);
+  await catalogue.getByRole('combobox', { name: 'Category' }).selectOption('ENTERTAINMENT');
+  await expect(catalogue.getByRole('button')).toHaveCount(1);
+  await page.getByText('Market rules · Version 1', { exact: true }).click();
+  await expect(page.getByText('Evidence source: Fictional Awards organiser results bulletin')).toBeVisible();
+  await expect(page.getByText('No trades yet.')).toBeVisible();
+  const tokens = await csrf(page.request);
+  for (let i = 0; i < 26; i++) {
+    const response = await page.request.post('/api/markets/fictional-award/pairs', {
+      data: { operation: i % 2 === 0 ? 'MINT' : 'MERGE', quantity: 1 },
+      headers: { ...tokens, 'Idempotency-Key': `page-history-${i}` },
+    });
+    expect(response.status()).toBe(200);
+  }
+  await page.getByRole('button', { name: 'Portfolio' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Starting credits' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Older entries' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Starting credits' })).toContainText('+1,000');
+  await page.getByRole('button', { name: 'Newer entries' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Starting credits' })).toHaveCount(0);
 });

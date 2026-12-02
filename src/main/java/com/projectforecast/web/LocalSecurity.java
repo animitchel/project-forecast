@@ -49,7 +49,7 @@ class LocalSecurity {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/session/csrf", "/api/session/login").permitAll()
                         .requestMatchers("/api/session/me").authenticated()
-                        .requestMatchers("/api/markets/**", "/api/portfolio").hasRole("TRADER")
+                        .requestMatchers("/api/markets/**", "/api/portfolio", "/api/portfolio/history").hasRole("TRADER")
                         .anyRequest().denyAll())
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(errors -> errors

@@ -54,6 +54,10 @@ input, select, textarea { color: var(--ink); background: white; min-width: 0; wi
 .market-link small { color: var(--muted); }
 .market-link[aria-pressed="true"] { background: #e9f4e6; border-color: #719986; }
 .market-heading h2 { margin-top: .55rem; font-size: clamp(1.4rem, 3vw, 2.15rem); }
+.rules { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+.rules summary { font-weight: 680; cursor: pointer; }
+.rules p { margin-top: .65rem; overflow-wrap: anywhere; }
+.pager { display: flex; gap: .65rem; flex-wrap: wrap; margin-top: .85rem; }
 .market-meta { display: flex; gap: .75rem; align-items: center; }
 .tag { color: #475752; background: #edf1ef; padding: .2rem .48rem; border-radius: .35rem; }
 .tag.open { color: #1d5b45; background: #def0e2; }
