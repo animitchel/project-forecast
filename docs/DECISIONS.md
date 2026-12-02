@@ -21,8 +21,14 @@
 | D016 | Confirmed scope | Project Forecast is the internal MVP name. The team will choose the public brand together. | Team branding discussion |
 | D015 | Open | Hosting, supported versions, RPO/RTO, performance SLOs | Repository inspection and pilot planning |
 
+## Prototype approvals
+
+On 2 December 2026, D005–D008 were accepted with the local scope in [ADR 001 and ADR 002](LOCAL_PROTOTYPE.md). D011 is zero fees in the local simulation. Fee policy for later stages remains open. D009 and D010 remain settlement proposals. D015 records an open production decision, with the local baseline in ADR 001.
+
+Mitchel Ani owns technical and product/operations work for the local prototype. Legal/compliance and finance are open appointments. D012 and D013 remain open. The [preliminary counsel brief](NIGERIA_PILOT_REVIEW.md) records source evidence and unanswered pilot questions.
+
 ## ADR practice
-For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly; preserve history. No owner is assigned yet. Do not mark an item accepted merely because code was generated.
+For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
 ## Provenance and limitation
 Planning context retrieved from ChatGPT conversation `6aef3412-576c-83eb-a2a9-27291d277e66`, “Polymart Business Model,” on 19 November 2026. It supplied scope and proposed stack; competitor, population and legal assertions were not independently verified. The current user task is authoritative for requested scope.

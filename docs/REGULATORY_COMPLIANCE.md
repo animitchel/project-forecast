@@ -2,6 +2,8 @@
 
 Status: requirements and legal-research questions. This file is not legal advice or a finding that this product is lawful. No licence or exemption has been verified. Prior conversation claims about Nigerian, Lagos, Ghanaian or UK frameworks remain unverified here.
 
+See the [preliminary Nigerian source review and counsel brief](NIGERIA_PILOT_REVIEW.md) for the virtual pilot. The workstream still needs a named legal/compliance owner and qualified counsel.
+
 ## Hard gate
 No real-money deposits, withdrawals, orders, settlement, prizes or cash-equivalent incentives until all required licences and approvals have actually been obtained and checked for the exact operating entity, territories, categories, contract design, custody arrangement and payment flows. A legal opinion or pending application alone does not satisfy a licensing requirement. Do not assume one Nigerian approval covers every state or all of Nigeria. Ghana needs a separate assessment and authorization path.
 
