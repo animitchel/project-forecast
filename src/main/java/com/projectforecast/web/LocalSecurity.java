@@ -12,7 +12,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
@@ -43,18 +45,25 @@ class LocalSecurity {
     }
 
     @Bean
-    SecurityFilterChain localApi(HttpSecurity http, Clock clock) throws Exception {
+    SecurityFilterChain localApi(HttpSecurity http, Clock clock, UserDetailsService users,
+                                 PasswordEncoder passwords, JdbcClient db) throws Exception {
         return http
+                .authenticationManager(new ProviderManager(new StaffAuthentication(users, passwords, db, clock)))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/session/csrf", "/api/session/login").permitAll()
                         .requestMatchers("/api/session/me").authenticated()
                         .requestMatchers("/api/markets/**", "/api/portfolio", "/api/portfolio/history").hasRole("TRADER")
+                        .requestMatchers(HttpMethod.GET, "/api/staff/markets").hasAnyRole("MARKET_AUTHOR", "MARKET_REVIEWER")
+                        .requestMatchers(HttpMethod.POST, "/api/staff/markets").hasRole("MARKET_AUTHOR")
+                        .requestMatchers(HttpMethod.POST, "/api/staff/markets/*/review", "/api/staff/markets/*/open")
+                        .hasRole("MARKET_REVIEWER")
                         .anyRequest().denyAll())
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> response.sendError(401)))
                 .formLogin(form -> form.loginPage("/api/session/login").loginProcessingUrl("/api/session/login")
+                        .authenticationDetailsSource(request -> new StaffAuthentication.Code(request.getParameter("code")))
                         .successHandler((request, response, user) -> response.setStatus(204))
                         .failureHandler((request, response, error) -> response.sendError(401)))
                 .logout(logout -> logout.logoutUrl("/api/session/logout").deleteCookies("FORECAST_SESSION")

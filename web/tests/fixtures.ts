@@ -31,10 +31,11 @@ export async function credentials(name: string) {
   return value;
 }
 
-export async function login(page: Page, username: string) {
+export async function login(page: Page, username: string, code?: string) {
   await page.goto('/');
   await page.getByLabel('Username').fill(username);
   await page.getByLabel('Password').fill(await credentials(username));
+  if (code) await page.getByLabel('Authenticator code (staff only)').fill(code);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 }

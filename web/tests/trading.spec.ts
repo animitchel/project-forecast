@@ -72,34 +72,43 @@ test('API enforces ownership, CSRF, integer input, idempotency and cutoff', asyn
   try {
     await login(alice, 'alice');
     await login(bob, 'bob');
-    const path = '/api/markets/fictional-index/orders';
+    const path = '/api/markets/cutoff-check/orders';
     const data = { side: 'BUY', outcome: 'NO', price: 45, quantity: 1 };
     const key = { 'Idempotency-Key': 'browser-retry' };
     expect((await alice.request.post(path, { data, headers: key })).status()).toBe(403);
     const headers = { ...await csrf(alice.request), ...key };
     expect((await alice.request.post(path, { data: { ...data, quantity: 1.5 }, headers })).status()).toBe(400);
     expect((await alice.request.post(path, { data: { ...data, actor: 'bob' }, headers })).status()).toBe(400);
-    const first = await alice.request.post(path, { data, headers });
-    expect(first.status()).toBe(200);
-    const result = await first.json();
-    expect(await (await alice.request.post(path, { data, headers })).json()).toEqual(result);
-    expect((await alice.request.post(path, { data: { ...data, quantity: 2 }, headers })).status()).toBe(409);
-    const bobPortfolio = await (await bob.request.get('/api/portfolio')).json();
-    expect(bobPortfolio.orders.some((order: { marketId: string }) => order.marketId === 'fictional-index')).toBe(false);
-    expect((await bob.request.post(`${path}/${result.result}/cancel`, {
-      headers: { ...await csrf(bob.request), ...key },
-    })).status()).toBe(409);
-
     const db = testDatabase();
     await db.connect();
     try {
-      await db.query("update market set closes_at = now() - interval '1 second' where id = 'fictional-index'");
+      await db.query(`
+        insert into market (id, category, question, closes_at, publication_state)
+          values ('cutoff-check', 'ECONOMICS', 'Short cutoff check?', now() + interval '4 seconds', 'OPEN');
+        insert into market_rule(market_id, evidence_source, rule_text)
+          values ('cutoff-check', 'Fixture data', 'YES if the cutoff is enforced.');
+        insert into credit_account(id) values ('collateral/cutoff-check');
+      `);
+      const first = await alice.request.post(path, { data, headers });
+      expect(first.status()).toBe(200);
+      const result = await first.json();
+      expect(await (await alice.request.post(path, { data, headers })).json()).toEqual(result);
+      expect((await alice.request.post(path, { data: { ...data, quantity: 2 }, headers })).status()).toBe(409);
+      const bobPortfolio = await (await bob.request.get('/api/portfolio')).json();
+      expect(bobPortfolio.orders.some((order: { marketId: string }) => order.marketId === 'cutoff-check')).toBe(false);
+      expect((await bob.request.post(`${path}/${result.result}/cancel`, {
+        headers: { ...await csrf(bob.request), ...key },
+      })).status()).toBe(409);
+
+      await expect.poll(async () =>
+        (await (await alice.request.get('/api/markets/cutoff-check')).json()).market.status, { timeout: 10_000 })
+        .toBe('CLOSED');
       expect((await alice.request.post(path, { data, headers: { ...headers, 'Idempotency-Key': 'too-late' } })).status()).toBe(409);
       await expect.poll(async () => {
         const response = await alice.request.get('/api/portfolio');
         return (await response.json()).reserved;
       }).toBe(0);
-      const { rows } = await db.query("select status from trade_order where market_id = 'fictional-index'");
+      const { rows } = await db.query("select status from trade_order where market_id = 'cutoff-check'");
       expect(rows).toEqual([{ status: 'CANCELLED' }]);
     } finally { await db.end(); }
   } finally {
@@ -111,7 +120,7 @@ test('API enforces ownership, CSRF, integer input, idempotency and cutoff', asyn
 test('filters the four categories, displays rules, and pages private credit history', async ({ page }) => {
   await login(page, 'alice');
   const catalogue = page.getByRole('region', { name: 'Market catalogue' });
-  await expect(catalogue.getByRole('button')).toHaveCount(4);
+  await expect(catalogue.getByRole('button').filter({ hasText: /fictional/i })).toHaveCount(4);
   await catalogue.getByRole('combobox', { name: 'Category' }).selectOption('ENTERTAINMENT');
   await expect(catalogue.getByRole('button')).toHaveCount(1);
   await page.getByText('Market rules · Version 1', { exact: true }).click();

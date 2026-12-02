@@ -1,0 +1,102 @@
+import { expect, test } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { createHmac } from 'node:crypto';
+import { credentials, csrf, login, testDatabase } from './fixtures';
+
+const question = 'Will the fictional harbour open by noon?';
+const rules = 'YES if the fictional harbour notice records an opening at or before noon UTC. Otherwise NO.';
+const source = 'Fictional Harbour Authority bulletin';
+
+async function authCode(user: string) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = Array.from(await credentials(user + '.otp'), c => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const secret = Buffer.from(bits.match(/.{8}/g)!.map(byte => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac('sha1', secret).update(counter).digest();
+  const offset = digest.readUInt8(digest.length - 1) & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+async function directLogin(request: APIRequestContext, username: string, code?: string) {
+  return request.post('/api/session/login', {
+    headers: await csrf(request),
+    form: { username, password: await credentials(username), ...(code ? { code } : {}) },
+  });
+}
+
+test('staff MFA and independent review govern publication and preserve the audit trail', async ({ browser }) => {
+  const authorContext = await browser.newContext({ timezoneId: 'UTC' });
+  const reviewerContext = await browser.newContext();
+  const traderContext = await browser.newContext();
+  const deniedContext = await browser.newContext();
+  const author = await authorContext.newPage();
+  const reviewer = await reviewerContext.newPage();
+  const trader = await traderContext.newPage();
+  try {
+    expect((await directLogin(deniedContext.request, 'market-author')).status()).toBe(401);
+    expect((await deniedContext.request.get('/api/staff/markets')).status()).toBe(401);
+
+    const authorCode = await authCode('market-author');
+    await login(author, 'market-author', authorCode);
+    expect((await directLogin(deniedContext.request, 'market-author', authorCode)).status()).toBe(401);
+    await login(reviewer, 'market-reviewer', await authCode('market-reviewer'));
+    await login(trader, 'bob');
+    expect((await trader.request.get('/api/staff/markets')).status()).toBe(403);
+    expect((await author.request.get('/api/portfolio')).status()).toBe(403);
+    expect((await reviewer.request.post('/api/staff/markets', {
+      data: {}, headers: await csrf(reviewer.request),
+    })).status()).toBe(403);
+
+    await author.getByLabel('Binary question').fill(question);
+    await author.getByRole('combobox', { name: 'Category' }).selectOption('ECONOMICS');
+    await author.getByLabel('Cutoff (your local time)').fill(new Date(Date.now() + 3_600_000).toISOString().slice(0, 16));
+    await author.getByLabel('Evidence source').fill(source);
+    await author.getByLabel('Market rules').fill(rules);
+    await author.getByRole('button', { name: 'Create draft' }).click();
+    await expect(author.getByRole('status')).toHaveText('Market draft created.');
+    const board = await (await author.request.get('/api/staff/markets')).json();
+    const id = board.markets.find((market: { question: string }) => market.question === question).id as string;
+    const endpoint = `/api/staff/markets/${id}`;
+    const traderEndpoint = `/api/markets/${id}`;
+    const reviewToken = await csrf(reviewer.request);
+    expect((await author.request.post(endpoint + '/review', { headers: await csrf(author.request) })).status()).toBe(403);
+    expect((await reviewer.request.post(endpoint + '/open', { headers: reviewToken })).status()).toBe(409);
+    expect((await trader.request.get(traderEndpoint)).status()).toBe(404);
+    expect((await trader.request.post(traderEndpoint + '/pairs', {
+      data: { operation: 'MINT', quantity: 1 },
+      headers: { ...await csrf(trader.request), 'Idempotency-Key': 'unpublished-check' },
+    })).status()).toBe(409);
+
+    await reviewer.getByRole('button', { name: 'Mark reviewed' }).click();
+    await expect(reviewer.getByRole('status')).toHaveText('Market reviewed.');
+    expect((await trader.request.get(traderEndpoint)).status()).toBe(404);
+    expect((await author.request.post(endpoint + '/open', { headers: await csrf(author.request) })).status()).toBe(403);
+    await reviewer.getByRole('button', { name: 'Open market' }).click();
+    await expect(reviewer.getByRole('status')).toHaveText('Market opened.');
+    await expect(reviewer.getByRole('list', { name: 'Publication history' }).getByRole('listitem')).toHaveCount(3);
+    await trader.getByRole('button', { name: question }).click();
+    await trader.getByText('Market rules · Version 1').click();
+    await expect(trader.getByText(rules, { exact: true })).toBeVisible();
+    await trader.getByRole('button', { name: 'Submit pair action' }).click();
+    await expect(trader.getByRole('status')).toHaveText('1 pair minted.');
+
+    const db = testDatabase();
+    await db.connect();
+    try {
+      const audit = await db.query(`
+        select state, actor from staff_market_audit where market_id = $1
+        order by case state when 'DRAFT' then 1 when 'REVIEWED' then 2 else 3 end
+      `, [id]);
+      expect(audit.rows).toEqual([
+        { state: 'DRAFT', actor: 'market-author' }, { state: 'REVIEWED', actor: 'market-reviewer' },
+        { state: 'OPEN', actor: 'market-reviewer' },
+      ]);
+      await expect(db.query("update market set question = 'Changed terms' where id = $1", [id])).rejects.toThrow('immutable');
+      await expect(db.query("update market_rule set rule_text = 'Changed rule' where market_id = $1", [id])).rejects.toThrow('append-only');
+      await expect(db.query('delete from staff_market_audit where market_id = $1', [id])).rejects.toThrow('append-only');
+    } finally { await db.end(); }
+  } finally {
+    await Promise.all([authorContext.close(), reviewerContext.close(), traderContext.close(), deniedContext.close()]);
+  }
+});

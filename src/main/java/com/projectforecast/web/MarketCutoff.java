@@ -28,7 +28,10 @@ class MarketCutoff {
 
     @Scheduled(fixedDelayString = "${forecast.cutoff-delay:PT5S}")
     void releaseExpiredOrders() {
-        var expired = db.sql("select id from market where not closed and closes_at <= :now order by id")
+        var expired = db.sql("""
+                select id from market
+                where publication_state = 'OPEN' and not closed and closes_at <= :now order by id
+                """)
                 .param("now", OffsetDateTime.now(clock)).query(String.class).list();
         for (String market : expired) {
             engine.execute(TradeCommand.close(market, "scheduled-close"));

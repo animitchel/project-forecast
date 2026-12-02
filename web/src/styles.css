@@ -39,7 +39,8 @@ input, select, textarea { color: var(--ink); background: white; min-width: 0; wi
 .topbar button { background: transparent; color: white; border-color: #667e73; }
 .topbar button:hover:enabled, .topbar button[aria-current] { color: var(--ink); background: var(--accent); border-color: var(--accent); }
 .topbar nav { display: flex; margin-left: auto; gap: .45rem; }
-.session { display: flex; align-items: center; gap: .55rem; }
+.session { display: flex; align-items: center; gap: .55rem; margin-left: auto; }
+.topbar nav + .session { margin-left: 0; }
 .page-heading { display: flex; justify-content: space-between; align-items: end; gap: 1rem; flex-wrap: wrap; margin: 2rem 0 1rem; }
 .page-heading h1 { margin-top: .3rem; margin-bottom: 0; }
 .balance { display: flex; gap: 1.5rem; margin: 0; }
@@ -77,11 +78,19 @@ th { color: var(--muted); font-size: .875rem; }
 .login-intro .mode { display: inline-block; margin-top: 1rem; color: var(--accent); }
 .login-form { display: grid; gap: .85rem; align-content: center; }
 .login-form h2, .login-form p { margin: 0; }
+.draft-form, .staff-list { display: grid; gap: .85rem; }
+.draft-form button { justify-self: start; }
+.staff-list { margin-bottom: 2rem; }
+.staff-list article h3 { margin-top: .6rem; font-size: 1.25rem; }
+.staff-rule { overflow-wrap: anywhere; }
+.staff-rule p { white-space: pre-wrap; }
+.audit { padding-left: 1.4rem; color: var(--muted); }
+.audit li { padding: .25rem 0; }
 @media (max-width: 56rem) { .trade-grid { grid-template-columns: 1fr; } }
 @media (max-width: 43rem) {
   .topbar-inner { padding-block: .65rem; }
   .topbar nav { margin-left: 0; order: 3; width: 100%; }
-  .session { margin-left: auto; }
+  .topbar nav + .session { margin-left: auto; }
   .market-layout, .login-shell { grid-template-columns: 1fr; }
   .login-intro h1 { margin-top: 1.5rem; }
 }

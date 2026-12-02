@@ -2,6 +2,8 @@
 
 Status: proposed baseline; no security audit has occurred.
 
+The [Stage 2 simulation](STAGE_2_VIRTUAL_EXPERIENCE.md) uses generated test identities, server-side sessions, CSRF protection, local rate limits, separate staff permissions and replay-protected staff TOTP. These controls support local testing with fictional data. A public pilot requires its own review.
+
 ## Assets and threats
 Protect identity data, credentials, balances, collateral, order priority, resolution integrity and audit evidence. Model account takeover, insider misuse, duplicate payment callbacks, overspending races, market manipulation, source tampering, denial of service and dependency compromise. Centralized operation makes privileged access and custody critical trust boundaries.
 

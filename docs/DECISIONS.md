@@ -27,6 +27,8 @@ On 2 December 2026, D005–D008 were accepted with the local scope in [ADR 001 a
 
 Mitchel Ani owns technical and product/operations work for the local prototype. Legal/compliance and finance are open appointments. D012 and D013 remain open. The [preliminary counsel brief](NIGERIA_PILOT_REVIEW.md) records source evidence and unanswered pilot questions.
 
+**D017 — Accepted for Stage 2 local work, 2 December 2026.** Mitchel Ani approved building an end-to-end browser simulation on the existing exchange with generated local trader and staff accounts and MFA for staff. React/TypeScript and a thin Spring Boot API reuse the existing engine and PostgreSQL. A separate trading service or live streaming would add state coordination before there is a demonstrated need. Polling and local fixture sessions keep this milestone testable. Revisit authentication, production deployment, and update delivery before any approved public pilot. See the [Stage 2 acceptance criteria and decisions](STAGE_2_VIRTUAL_EXPERIENCE.md).
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

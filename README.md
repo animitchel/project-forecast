@@ -2,7 +2,7 @@
 
 Project Forecast is the internal MVP name. The team will choose the public brand together.
 
-**Status as of 2 December 2026.** The local virtual-credit trading prototype is implemented. Public pilot, licences, provider contracts and production deployment are pending.
+**Status as of 2 December 2026.** The local virtual-credit browser exchange and staff market workflow are implemented. Resolution and settlement, public pilot, licences, provider contracts and production deployment are pending.
 
 The agreed direction is a centralized naira-first peer-to-peer prediction market: Nigeria first, Ghana second, with politics, sports, entertainment and economic events supported by one binary trading model. Initial development uses virtual credits only. Real-money operation requires all applicable licences and approvals before activation.
 
@@ -39,6 +39,10 @@ npm run dev
 ```
 
 Open [the local exchange](http://127.0.0.1:5173/). Local setup generates separate passwords for `alice` and `bob` in the private, ignored `.forecast-local/accounts.properties` file. Use separate browser profiles for the two traders. The server and browser tooling bind to loopback. Use `FORECAST_API_PORT` in both terminals if port 8080 is occupied. A fresh database or schema gives both traders 1,000 virtual credits.
+
+For the staff workflow, use `market-author` and `market-reviewer`. In your authenticator app, manually add each account as time-based with its own `.otp` setup key from the same private file (six digits, 30-second period, SHA-1). Use its generated code with the account password at sign-in. Wait for the next code before signing into the same staff account again. The author drafts a market and the reviewer reviews and opens it. Use separate browser profiles to keep the staff sessions independent.
+
+The account file is created with owner-only permissions. Keep it with its disposable database or schema and keep it out of Git, screenshots and logs. To demo with a fresh schema, give each schema its own ignored credential file using `FORECAST_ACCOUNTS_FILE`.
 
 With the database running and the jar built, run the browser checks from `web`:
 

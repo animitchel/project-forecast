@@ -15,4 +15,4 @@ Status: proposed sequence. Dates, staffing and budget are not committed.
 
 Legal research runs from stage 0 and may alter or block later stages. Engineering completion does not authorize stage 5 or 6. Set measurable pilot success thresholds and stop criteria before recruitment; do not invent them after observing results.
 
-Stages 0–1 now have an [approved local scope and implementation](LOCAL_PROTOTYPE.md). The settlement and dispute policies remain proposals for Stage 3. The legal/compliance and finance appointments remain open, with the [Nigeria counsel brief](NIGERIA_PILOT_REVIEW.md) available for handoff.
+Stages 0–1 have an [approved local scope and implementation](LOCAL_PROTOTYPE.md). [Stage 2](STAGE_2_VIRTUAL_EXPERIENCE.md) implements the local browser experience and staff market publication. Stage 3 is next and still needs product agreement on settlement and dispute policies. The legal/compliance and finance appointments remain open, with the [Nigeria counsel brief](NIGERIA_PILOT_REVIEW.md) available for handoff.

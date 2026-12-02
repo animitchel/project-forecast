@@ -1,0 +1,104 @@
+import { useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { errorMessage, post } from './api';
+import { categories, date, useRead } from './read';
+
+type Market = { id: string; category: string; question: string; closesAt: string; closed: boolean;
+  state: 'DRAFT' | 'REVIEWED' | 'OPEN'; author: string; version: number; evidenceSource: string; ruleText: string };
+type Audit = { marketId: string; state: Market['state']; actor: string; occurredAt: string };
+type Board = { markets: Market[]; audit: Audit[] };
+const labels = { DRAFT: 'Draft', REVIEWED: 'Reviewed', OPEN: 'Open' };
+
+export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
+  const [revision, setRevision] = useState(0);
+  const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const board = useRead<Board>('/staff/markets', revision);
+
+  async function mutate(path: string, message: string, body?: unknown) {
+    if (inFlight.current) return false;
+    inFlight.current = true;
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      await post(path, body);
+      setFeedback({ text: message, bad: false });
+      return true;
+    } catch (e) {
+      setFeedback({ text: errorMessage(e), bad: true });
+      return false;
+    } finally {
+      setRevision(value => value + 1);
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function createDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const cutoff = new Date(String(data.get('cutoff')));
+    if (!Number.isFinite(cutoff.getTime()) || cutoff <= new Date()) {
+      setFeedback({ text: 'Choose a future cutoff.', bad: true });
+      return;
+    }
+    if (await mutate('/staff/markets', 'Market draft created.', {
+      question: data.get('question'),
+      category: data.get('category'),
+      closesAt: cutoff.toISOString(),
+      evidenceSource: data.get('source'),
+      ruleText: data.get('rules'),
+    })) form.reset();
+  }
+
+  return <section className="stack">
+    <div className="page-heading">
+      <div><span className="mode">Local simulation · {canAuthor ? 'Market author' : 'Market reviewer'}</span><h1>Staff markets</h1></div>
+    </div>
+    {feedback && <div className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>{feedback.text}</div>}
+    {board.error && <p role="alert" className="error">{board.error}</p>}
+    {canAuthor && <form className="card draft-form" aria-label="Market draft" onSubmit={createDraft}>
+      <h2>Create a fictional market</h2>
+      <label>Binary question<input name="question" required maxLength={240} /></label>
+      <div className="form-grid">
+        <label>Category<select name="category">
+          {categories.map(category => <option key={category} value={category.toUpperCase()}>{category}</option>)}
+        </select></label>
+        <label>Cutoff (your local time)<input name="cutoff" type="datetime-local" required /></label>
+      </div>
+      <label>Evidence source<input name="source" required maxLength={240} /></label>
+      <label>Market rules<textarea name="rules" rows={4} required maxLength={4000} /></label>
+      <button className="primary" disabled={busy}>Create draft</button>
+    </form>}
+    <section className="staff-list" aria-label="Market queue">
+      <h2>Market queue</h2>
+      {board.value?.markets.length === 0 && <p className="muted">No staff-created markets yet.</p>}
+      {board.value?.markets.map(market => {
+        const expired = new Date(market.closesAt).getTime() <= Date.now();
+        const state = market.closed || (market.state === 'OPEN' && expired) ? 'Closed' : labels[market.state];
+        const events = board.value?.audit.filter(entry => entry.marketId === market.id) ?? [];
+        return <article key={market.id} className="card">
+          <div className="market-meta"><span>{market.category}</span><span className="tag">{state}</span></div>
+          <h3>{market.question}</h3>
+          <p className="muted">Cutoff {date(market.closesAt)} · Created by {market.author}</p>
+          <div className="staff-rule">
+            <p><strong>Rule version {market.version}</strong></p>
+            <p>{market.ruleText}</p>
+            <p className="muted">Evidence source: {market.evidenceSource}</p>
+          </div>
+          <ol className="audit" aria-label="Publication history">
+            {events.map(entry => <li key={entry.state}>
+              <strong>{labels[entry.state]}</strong> · {entry.actor} · {date(entry.occurredAt)}
+            </li>)}
+          </ol>
+          {!canAuthor && !expired && market.state === 'DRAFT' && <button disabled={busy}
+            onClick={() => void mutate(`/staff/markets/${market.id}/review`, 'Market reviewed.')}>Mark reviewed</button>}
+          {!canAuthor && !expired && market.state === 'REVIEWED' && <button className="primary" disabled={busy}
+            onClick={() => void mutate(`/staff/markets/${market.id}/open`, 'Market opened.')}>Open market</button>}
+        </article>;
+      })}
+    </section>
+  </section>;
+}

@@ -19,7 +19,7 @@ class ExchangeReadModel {
     private static final String MARKETS = """
             select m.id, m.category, m.question, m.closes_at,
                 case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status
-            from market m
+            from market m where m.publication_state = 'OPEN'
             """;
     private final JdbcClient db;
     private final Clock clock;
@@ -35,7 +35,7 @@ class ExchangeReadModel {
     }
 
     public MarketDetail market(String id) {
-        Market market = db.sql(MARKETS + " where id = :id").param("id", id)
+        Market market = db.sql(MARKETS + " and m.id = :id").param("id", id)
                 .param("now", OffsetDateTime.now(clock)).query(Market.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Market not found"));
         List<Level> levels = market.status().equals("CLOSED") ? List.of() : db.sql("""
