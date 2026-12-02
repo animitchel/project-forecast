@@ -2,6 +2,8 @@
 
 Status: proposed binary complete-set model. All numbers below are illustrative virtual-credit economics, not an approved commercial contract.
 
+The [Stage 1 prototype](LOCAL_PROTOTYPE.md) implements 100-credit complete sets, independent outcome books, atomic reservations, matching, cancellation, and a cutoff maintenance command. Local fees are zero. Settlement and the advanced lifecycle states below remain planned.
+
 ## Contract and collateral
 Each market has YES and NO shares. A complete pair pays exactly 100 minor units at normal final settlement: winner receives 100, loser 0. One share is indivisible in the MVP. Prices are integer minor units from 1 to 99. Label virtual units as credits, not cash. For a future NGN instrument this would represent a ₦1 face value only if the approved product specification adopts it.
 
