@@ -1,0 +1,46 @@
+import { expect } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Client } from 'pg';
+
+export function testSchema() {
+  const schema = process.env.FORECAST_E2E_SCHEMA;
+  if (!schema?.match(/^browser_[a-f0-9]{32}$/)) throw new Error('Invalid isolated browser test schema');
+  return schema;
+}
+
+export function testDatabase() {
+  return new Client({
+    connectionString: process.env.FORECAST_DB_URL?.replace(/^jdbc:/, ''),
+    host: '127.0.0.1',
+    port: Number(process.env.FORECAST_DB_PORT ?? 55432),
+    user: process.env.FORECAST_DB_USER ?? 'forecast',
+    password: process.env.FORECAST_DB_PASSWORD,
+    database: 'forecast',
+    options: '-c search_path=' + testSchema(),
+  });
+}
+
+export async function credentials(name: string) {
+  const dir = process.env.FORECAST_E2E_DIR;
+  if (!dir) throw new Error('Missing browser test credential directory');
+  const file = await readFile(join(dir, 'accounts.properties'), 'utf8');
+  const value = file.split('\n').find(line => line.startsWith(name + '='))?.slice(name.length + 1);
+  if (!value) throw new Error('Missing generated test credential');
+  return value;
+}
+
+export async function login(page: Page, username: string) {
+  await page.goto('/');
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(await credentials(username));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+}
+
+export async function csrf(request: APIRequestContext) {
+  const response = await request.get('/api/session/csrf');
+  const { header, token } = await response.json();
+  return { [header]: token } as Record<string, string>;
+}

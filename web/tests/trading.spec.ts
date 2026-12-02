@@ -1,0 +1,106 @@
+import { expect, test } from '@playwright/test';
+import { csrf, login, testDatabase } from './fixtures';
+
+const market = 'Will the River Foxes win the fictional cup final?';
+
+test('two traders mint, partially fill, cancel and reconcile balances and shares', async ({ browser }) => {
+  const aliceSession = await browser.newContext();
+  const bobSession = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const alice = await aliceSession.newPage();
+  const bob = await bobSession.newPage();
+  try {
+    await login(alice, 'alice');
+    await login(bob, 'bob');
+    await alice.getByRole('button', { name: market }).click();
+    await bob.getByRole('button', { name: market }).click();
+    await alice.getByRole('button', { name: 'Submit pair action' }).click();
+    await expect(alice.getByRole('status')).toHaveText('1 pair minted.');
+    await expect(alice.getByTestId('available')).toHaveText('900');
+    await alice.getByRole('combobox', { name: 'Side', exact: true }).selectOption('SELL', { timeout: 5000 });
+    await alice.getByRole('button', { name: 'Place limit order' }).click();
+    await expect(alice.getByRole('status')).toHaveText('Limit order accepted.');
+    await expect(bob.getByRole('row').filter({ hasText: 'SELL' })).toContainText('60');
+    await bob.getByLabel('Price (credits)').fill('70');
+    await bob.getByLabel('Quantity', { exact: true }).fill('2');
+    await expect(bob.getByText('140 credits', { exact: true })).toBeVisible();
+    await bob.getByRole('button', { name: 'Place limit order' }).click();
+    await expect(bob.getByRole('status')).toHaveText('Limit order accepted.');
+    await expect(bob.getByTestId('reserved')).toHaveText('70');
+    await bob.getByRole('button', { name: 'Portfolio' }).click();
+    await expect(bob.getByRole('row').filter({ hasText: '1 of 2' })).toBeVisible();
+    await bob.getByRole('button', { name: 'Cancel order' }).click();
+    await expect(bob.getByRole('status')).toHaveText('1 unfilled share cancelled.');
+    await expect(bob.getByTestId('reserved')).toHaveText('0');
+    await expect(bob.getByTestId('available')).toHaveText('940');
+    await expect(bob.getByText('No open orders.')).toBeVisible();
+    await alice.getByRole('button', { name: 'Portfolio' }).click();
+    await expect(alice.getByTestId('available')).toHaveText('960');
+    await expect(alice.getByRole('row').filter({ hasText: /fictional cup final.*NO/ })).toBeVisible();
+    await expect(bob.getByRole('row').filter({ hasText: /fictional cup final.*YES/ })).toBeVisible();
+
+    const db = testDatabase();
+    await db.connect();
+    try {
+      const { rows } = await db.query(`
+        with postings as (
+          select debit_account as account, -amount as delta from credit_journal
+          union all select credit_account, amount from credit_journal
+        )
+        select account, sum(delta)::int as balance from postings group by account order by account
+      `);
+      expect(rows).toEqual([
+        { account: 'available/alice', balance: 960 }, { account: 'available/bob', balance: 940 },
+        { account: 'collateral/fictional-final', balance: 100 }, { account: 'issuance', balance: -2000 },
+        { account: 'reserved/bob', balance: 0 },
+      ]);
+    } finally { await db.end(); }
+  } finally {
+    await aliceSession.close();
+    await bobSession.close();
+  }
+});
+
+test('API enforces ownership, CSRF, integer input, idempotency and cutoff', async ({ browser, request }) => {
+  expect((await request.get('/api/portfolio')).status()).toBe(401);
+  const aliceSession = await browser.newContext();
+  const bobSession = await browser.newContext();
+  const alice = await aliceSession.newPage();
+  const bob = await bobSession.newPage();
+  try {
+    await login(alice, 'alice');
+    await login(bob, 'bob');
+    const path = '/api/markets/fictional-index/orders';
+    const data = { side: 'BUY', outcome: 'NO', price: 45, quantity: 1 };
+    const key = { 'Idempotency-Key': 'browser-retry' };
+    expect((await alice.request.post(path, { data, headers: key })).status()).toBe(403);
+    const headers = { ...await csrf(alice.request), ...key };
+    expect((await alice.request.post(path, { data: { ...data, quantity: 1.5 }, headers })).status()).toBe(400);
+    expect((await alice.request.post(path, { data: { ...data, actor: 'bob' }, headers })).status()).toBe(400);
+    const first = await alice.request.post(path, { data, headers });
+    expect(first.status()).toBe(200);
+    const result = await first.json();
+    expect(await (await alice.request.post(path, { data, headers })).json()).toEqual(result);
+    expect((await alice.request.post(path, { data: { ...data, quantity: 2 }, headers })).status()).toBe(409);
+    const bobPortfolio = await (await bob.request.get('/api/portfolio')).json();
+    expect(bobPortfolio.orders.some((order: { marketId: string }) => order.marketId === 'fictional-index')).toBe(false);
+    expect((await bob.request.post(`${path}/${result.result}/cancel`, {
+      headers: { ...await csrf(bob.request), ...key },
+    })).status()).toBe(409);
+
+    const db = testDatabase();
+    await db.connect();
+    try {
+      await db.query("update market set closes_at = now() - interval '1 second' where id = 'fictional-index'");
+      expect((await alice.request.post(path, { data, headers: { ...headers, 'Idempotency-Key': 'too-late' } })).status()).toBe(409);
+      await expect.poll(async () => {
+        const response = await alice.request.get('/api/portfolio');
+        return (await response.json()).reserved;
+      }).toBe(0);
+      const { rows } = await db.query("select status from trade_order where market_id = 'fictional-index'");
+      expect(rows).toEqual([{ status: 'CANCELLED' }]);
+    } finally { await db.end(); }
+  } finally {
+    await aliceSession.close();
+    await bobSession.close();
+  }
+});

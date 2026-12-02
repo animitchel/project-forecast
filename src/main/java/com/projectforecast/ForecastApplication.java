@@ -18,7 +18,10 @@ import static com.projectforecast.TradeCommand.Side.SELL;
 @SpringBootApplication
 public class ForecastApplication {
     public static void main(String[] args) {
-        SpringApplication.run(ForecastApplication.class, args).close();
+        var context = SpringApplication.run(ForecastApplication.class, args);
+        if (!context.getEnvironment().matchesProfiles("local-web")) {
+            context.close();
+        }
     }
 
     @Bean
