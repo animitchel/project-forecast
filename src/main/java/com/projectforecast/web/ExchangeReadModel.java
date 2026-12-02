@@ -1,0 +1,125 @@
+package com.projectforecast.web;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@Profile("local-web")
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+class ExchangeReadModel {
+    private static final String MARKETS = """
+            select m.id, m.category, m.question, m.closes_at,
+                case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status
+            from market m where m.publication_state = 'OPEN'
+            """;
+    private final JdbcClient db;
+    private final Clock clock;
+
+    ExchangeReadModel(JdbcClient db, Clock clock) {
+        this.db = db;
+        this.clock = clock;
+    }
+
+    public List<Market> markets() {
+        return db.sql(MARKETS + " order by category, id").param("now", OffsetDateTime.now(clock))
+                .query(Market.class).list();
+    }
+
+    public MarketDetail market(String id) {
+        Market market = db.sql(MARKETS + " and m.id = :id").param("id", id)
+                .param("now", OffsetDateTime.now(clock)).query(Market.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Market not found"));
+        List<Level> levels = market.status().equals("CLOSED") ? List.of() : db.sql("""
+                select outcome, side, price, sum(remaining)::bigint as quantity
+                from trade_order where market_id = :id and status = 'OPEN'
+                group by outcome, side, price
+                order by outcome, side, case when side = 'BUY' then -price else price end
+                """).param("id", id).query(Level.class).list();
+        Rule rule = db.sql("select version, evidence_source, rule_text from market_rule where market_id = :id")
+                .param("id", id).query(Rule.class).single();
+        var lastTrade = db.sql("""
+                select max(c.accepted_at) from trade_fill f join trade_command c
+                    on c.market_id = f.market_id and c.sequence = f.taker_sequence
+                where f.market_id = :id
+                """).param("id", id).query((row, i) -> row.getObject(1, OffsetDateTime.class)).optional().orElse(null);
+        return new MarketDetail(market, levels, rule, lastTrade);
+    }
+
+    public Portfolio portfolio(String actor) {
+        long available = balance("available/" + actor);
+        long reserved = balance("reserved/" + actor);
+        List<Position> positions = db.sql("""
+                select p.market_id, m.question, p.outcome, p.available, p.reserved
+                from position p join market m on m.id = p.market_id
+                where p.trader_id = :actor and (p.available > 0 or p.reserved > 0)
+                order by m.question, p.market_id, p.outcome
+                """).param("actor", actor).query(Position.class).list();
+        List<OpenOrder> orders = db.sql("""
+                select o.market_id, m.question, o.sequence, o.outcome, o.side, o.price, o.quantity, o.remaining
+                from trade_order o join market m on m.id = o.market_id
+                where o.trader_id = :actor and o.status = 'OPEN'
+                order by m.question, o.market_id, o.sequence
+                """).param("actor", actor).query(OpenOrder.class).list();
+        List<Fill> fills = db.sql("""
+                select f.market_id, m.question, c.accepted_at, o.side, o.outcome, f.price, f.quantity
+                from trade_fill f
+                join market m on m.id = f.market_id
+                join trade_command c on c.market_id = f.market_id and c.sequence = f.taker_sequence
+                join trade_order o on o.market_id = f.market_id and o.sequence in (f.taker_sequence, f.maker_sequence)
+                where o.trader_id = :actor
+                order by c.audit_id desc, f.maker_sequence desc limit 25
+                """).param("actor", actor).query(Fill.class).list();
+        return new Portfolio(available, reserved, positions, orders, fills);
+    }
+
+    public Journal journal(String actor, long before) {
+        if (before < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history cursor");
+        }
+        var items = db.sql("""
+                select j.id::text as id, m.question, c.accepted_at, j.reason,
+                    case when j.credit_account = :available then j.amount
+                         when j.debit_account = :available then -j.amount else 0 end as available_delta,
+                    case when j.credit_account = :reserved then j.amount
+                         when j.debit_account = :reserved then -j.amount else 0 end as reserved_delta
+                from credit_journal j
+                left join market m on m.id = j.market_id
+                left join trade_command c on c.market_id = j.market_id and c.sequence = j.command_sequence
+                where j.id < :before and (j.debit_account in (:available, :reserved)
+                    or j.credit_account in (:available, :reserved))
+                order by j.id desc limit 26
+                """).param("available", "available/" + actor).param("reserved", "reserved/" + actor)
+                .param("before", before).query(JournalEntry.class).list();
+        return items.size() > 25
+                ? new Journal(items.subList(0, 25), items.get(24).id())
+                : new Journal(items, null);
+    }
+
+    private long balance(String account) {
+        return db.sql("select balance from credit_account where id = :account").param("account", account)
+                .query(Long.class).single();
+    }
+
+    record Market(String id, String category, String question, OffsetDateTime closesAt, String status) {}
+    record Level(String outcome, String side, int price, long quantity) {}
+    record Rule(int version, String evidenceSource, String ruleText) {}
+    record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade) {}
+    record Position(String marketId, String question, String outcome, long available, long reserved) {}
+    record OpenOrder(String marketId, String question, long sequence, String outcome, String side,
+                     int price, long quantity, long remaining) {}
+    record Fill(String marketId, String question, OffsetDateTime acceptedAt, String side, String outcome,
+                int price, long quantity) {}
+    record Portfolio(long available, long reserved, List<Position> positions, List<OpenOrder> orders, List<Fill> fills) {}
+    record JournalEntry(String id, String question, OffsetDateTime acceptedAt, String reason, long availableDelta,
+                        long reservedDelta) {}
+    record Journal(List<JournalEntry> entries, String nextBefore) {}
+}

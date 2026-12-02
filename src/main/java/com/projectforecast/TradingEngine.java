@@ -78,7 +78,10 @@ public class TradingEngine {
     }
 
     private Market lockMarket(String id) {
-        return db.sql("select closes_at, closed, sequence from market where id = :id for update")
+        return db.sql("""
+                select closes_at, closed, sequence from market
+                where id = :id and publication_state = 'OPEN' for update
+                """)
                 .param("id", id).query((row, index) -> new Market(
                         row.getObject("closes_at", OffsetDateTime.class).toInstant(),
                         row.getBoolean("closed"), row.getLong("sequence"))).optional()

@@ -18,7 +18,10 @@ import static com.projectforecast.TradeCommand.Side.SELL;
 @SpringBootApplication
 public class ForecastApplication {
     public static void main(String[] args) {
-        SpringApplication.run(ForecastApplication.class, args).close();
+        var context = SpringApplication.run(ForecastApplication.class, args);
+        if (!context.getEnvironment().matchesProfiles("local-web")) {
+            context.close();
+        }
     }
 
     @Bean
@@ -51,7 +54,10 @@ public class ForecastApplication {
     @ConditionalOnProperty(name = "forecast.close-expired", havingValue = "true")
     ApplicationRunner closeExpired(TradingEngine engine, JdbcClient db, Clock clock) {
         return args -> {
-            var expired = db.sql("select id from market where not closed and closes_at <= :now order by id")
+            var expired = db.sql("""
+                    select id from market
+                    where publication_state = 'OPEN' and not closed and closes_at <= :now order by id
+                    """)
                     .param("now", OffsetDateTime.now(clock)).query(String.class).list();
             for (String id : expired) {
                 engine.execute(TradeCommand.close(id, "scheduled-close"));

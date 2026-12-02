@@ -56,3 +56,4 @@ appendonlydir/
 *.p12
 *.pfx
 *.jks
+/.forecast-local/
