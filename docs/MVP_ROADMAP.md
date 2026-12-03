@@ -16,3 +16,5 @@ Status: proposed sequence. Dates, staffing and budget are not committed.
 Legal research runs from stage 0 and may alter or block later stages. Engineering completion does not authorize stage 5 or 6. Set measurable pilot success thresholds and stop criteria before recruitment; do not invent them after observing results.
 
 Stages 0–1 have an [approved local scope and implementation](LOCAL_PROTOTYPE.md). [Stage 2](STAGE_2_VIRTUAL_EXPERIENCE.md) implements the local browser experience. [Stage 3](STAGE_3_RESOLUTION.md) adds resolution and settlement. [Stage 4 readiness](STAGE_4_PILOT_READINESS.md) delivers the synthetic rehearsal and a counsel handoff. External recruitment remains pending counsel review, security and accessibility review, support coverage and the other release gates.
+
+The next Stage 4 review uses the [draft counsel packet](PILOT_COUNSEL_PACKET.md) and [release checklist](PILOT_RELEASE_CHECKLIST.md). The operating entity and counsel appointment remain pending.
