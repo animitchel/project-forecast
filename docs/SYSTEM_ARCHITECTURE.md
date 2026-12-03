@@ -4,6 +4,8 @@ Status: target design. The [Stage 1 prototype](LOCAL_PROTOTYPE.md) implements Po
 
 [Stage 3](STAGE_3_RESOLUTION.md) adds append-only evidence and review records and a local settlement worker. A versioned payout plan and immutable redemptions let the worker reconcile and resume after restart while keeping PostgreSQL authoritative.
 
+[Stage 4 readiness](STAGE_4_PILOT_READINESS.md) adds a loopback synthetic cohort with hashed invite and recovery codes, atomic starting credits and separate market visibility. A PostgreSQL policy lock coordinates the pause with new trade transactions while preserving portfolio, cancellation and settlement paths.
+
 Use a modular monolith with Java/Spring Boot and PostgreSQL, a React/TypeScript browser client and Docker development environments. Redis may support caches, rate limits and ephemeral delivery, never authoritative balances or matching order. Choose supported versions and hosting after repository inspection and deployment requirements are known.
 
 ## Modules and durable records

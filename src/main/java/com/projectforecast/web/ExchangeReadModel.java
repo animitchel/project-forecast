@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import com.projectforecast.PilotPolicy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,24 +20,28 @@ class ExchangeReadModel {
     private static final String MARKETS = """
             select m.id, m.category, m.question, m.closes_at,
                 case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status
-            from market m where m.publication_state = 'OPEN'
+            from market m where m.publication_state = 'OPEN' and m.pilot_only = :pilot
             """;
     private final JdbcClient db;
     private final Clock clock;
+    private final PilotPolicy pilot;
 
-    ExchangeReadModel(JdbcClient db, Clock clock) {
+    ExchangeReadModel(JdbcClient db, Clock clock, PilotPolicy pilot) {
         this.db = db;
         this.clock = clock;
+        this.pilot = pilot;
     }
 
-    public List<Market> markets() {
+    public List<Market> markets(String actor) {
         return db.sql(MARKETS + " order by category, id").param("now", OffsetDateTime.now(clock))
+                .param("pilot", pilot.isMember(actor))
                 .query(Market.class).list();
     }
 
-    public MarketDetail market(String id) {
+    public MarketDetail market(String id, String actor) {
+        boolean member = pilot.isMember(actor);
         Market market = db.sql(MARKETS + " and m.id = :id").param("id", id)
-                .param("now", OffsetDateTime.now(clock)).query(Market.class).optional()
+                .param("now", OffsetDateTime.now(clock)).param("pilot", member).query(Market.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Market not found"));
         List<Level> levels = market.status().equals("CLOSED") ? List.of() : db.sql("""
                 select outcome, side, price, sum(remaining)::bigint as quantity
@@ -51,7 +56,9 @@ class ExchangeReadModel {
                     on c.market_id = f.market_id and c.sequence = f.taker_sequence
                 where f.market_id = :id
                 """).param("id", id).query((row, i) -> row.getObject(1, OffsetDateTime.class)).optional().orElse(null);
-        return new MarketDetail(market, levels, rule, lastTrade);
+        var window = pilot.status();
+        boolean paused = member && (!pilot.configured() || !window.active(clock.instant()) || window.paused());
+        return new MarketDetail(market, levels, rule, lastTrade, paused);
     }
 
     public Portfolio portfolio(String actor) {
@@ -86,7 +93,7 @@ class ExchangeReadModel {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history cursor");
         }
         var items = db.sql("""
-                select j.id::text as id, m.question, coalesce(c.accepted_at, r.redeemed_at) as accepted_at, j.reason,
+                select j.id::text as id, m.question, coalesce(c.accepted_at, r.redeemed_at, p.accepted_at) as accepted_at, j.reason,
                     case when j.credit_account = :available then j.amount
                          when j.debit_account = :available then -j.amount else 0 end as available_delta,
                     case when j.credit_account = :reserved then j.amount
@@ -94,6 +101,7 @@ class ExchangeReadModel {
                 from credit_journal j
                 left join settlement_item i on i.id = j.settlement_item_id
                 left join settlement_redemption r on r.item_id = i.id
+                left join pilot_member p on p.trader_id = j.pilot_trader_id
                 left join market m on m.id = coalesce(j.market_id, i.market_id)
                 left join trade_command c on c.market_id = j.market_id and c.sequence = j.command_sequence
                 where j.id < :before and (j.debit_account in (:available, :reserved)
@@ -114,7 +122,7 @@ class ExchangeReadModel {
     record Market(String id, String category, String question, OffsetDateTime closesAt, String status) {}
     record Level(String outcome, String side, int price, long quantity) {}
     record Rule(int version, String evidenceSource, String ruleText) {}
-    record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade) {}
+    record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade, boolean tradingPaused) {}
     record Position(String marketId, String question, String outcome, long available, long reserved) {}
     record OpenOrder(String marketId, String question, long sequence, String outcome, String side,
                      int price, long quantity, long remaining) {}

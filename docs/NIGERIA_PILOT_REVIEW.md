@@ -1,6 +1,6 @@
 # Nigeria virtual-pilot counsel brief
 
-Preliminary source review and questions for qualified Nigerian counsel. Sources accessed 2 December 2026. Product/operations owner is Mitchel Ani. The legal/compliance owner and counsel are open. The team still needs written review for the exact public pilot.
+Preliminary source review and questions for qualified Nigerian counsel. Sources accessed 2 December 2026. Mitchel Ani owns product/operations and legal/compliance coordination. Qualified counsel remains open. The proposed Lagos entertainment pilot and handoff materials are in the [Stage 4 plan](STAGE_4_PILOT_READINESS.md). The team still needs written review for the exact public pilot.
 
 ## Product facts to give counsel
 

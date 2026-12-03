@@ -36,7 +36,8 @@ final class StaffAuthentication extends DaoAuthenticationProvider {
     @Override
     protected void additionalAuthenticationChecks(UserDetails user, UsernamePasswordAuthenticationToken request) {
         super.additionalAuthenticationChecks(user, request);
-        if (user.getAuthorities().stream().noneMatch(role -> role.getAuthority().equals("ROLE_TRADER"))) {
+        if (user.getAuthorities().stream().noneMatch(role ->
+                role.getAuthority().equals("ROLE_TRADER") || role.getAuthority().equals("ROLE_PILOT_TRADER"))) {
             var details = request.getDetails();
             if (!(details instanceof Code secondFactor) || !consume(user.getUsername(), secondFactor.value())) {
                 throw new BadCredentialsException("Invalid credentials");

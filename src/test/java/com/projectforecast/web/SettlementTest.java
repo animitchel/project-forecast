@@ -202,6 +202,7 @@ class SettlementTest {
                     .run("--spring.flyway.schemas=" + schema, "--spring.datasource.hikari.schema=" + schema,
                             "--forecast.accounts-file=" + credentials.resolve("accounts.properties"),
                             "--server.port=0", "--forecast.cutoff-delay=PT1H", "--forecast.settlement-delay=PT1H",
+                            "--forecast.pilot-rehearsal=true",
                             "--spring.main.banner-mode=off", "--logging.level.root=ERROR");
             db = context.getBean(JdbcClient.class);
             engine = context.getBean(TradingEngine.class);
@@ -255,6 +256,11 @@ class SettlementTest {
         }
 
         void restoreDrill() throws IOException, InterruptedException {
+            var pilot = context.getBean(PilotRehearsal.class);
+            pilot.start("pilot-operator");
+            var invite = pilot.invite("pilot-operator");
+            pilot.enroll(new PilotRehearsal.EnrollInput(invite.code(), "restore-fixture-passphrase", "NG-LA", true,
+                    "rehearsal-terms-v1", "rehearsal-privacy-v1", true, true));
             String target = "forecast_restore_" + UUID.randomUUID().toString().replace("-", "");
             runDocker("createdb", "-U", "forecast_admin", target);
             try {
@@ -269,12 +275,14 @@ class SettlementTest {
                         set search_path to %s;
                         select b.status || ':' || c.balance || ':' ||
                           (select count(*) from settlement_redemption) || ':' ||
-                          (select sum(amount) from credit_journal where reason = 'SETTLEMENT')
+                          (select sum(amount) from credit_journal where reason = 'SETTLEMENT') || ':' ||
+                          (select count(*) from pilot_member) || ':' ||
+                          (select sum(amount) from credit_journal where reason = 'PILOT_GRANT')
                         from settlement_batch b join credit_account c on c.id = 'collateral/' || b.market_id;
                         """.formatted(schema);
                 assertThat(runDocker("psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "forecast_admin",
-                        "-d", target, "-c", sql).strip()).isEqualTo("PROCESSING:50:1:50");
-                System.out.println("Settlement restore drill verified one committed payout and 50 remaining collateral credits.");
+                        "-d", target, "-c", sql).strip()).isEqualTo("PROCESSING:50:1:50:1:1000");
+                System.out.println("Restore drill verified the partial payout, remaining collateral, and one pilot account grant.");
             } finally {
                 runDocker("dropdb", "-U", "forecast_admin", target);
             }

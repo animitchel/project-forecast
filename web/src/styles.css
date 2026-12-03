@@ -91,6 +91,12 @@ th { color: var(--muted); font-size: .875rem; }
 .resolution-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .65rem; }
 .resolution-terms dt { color: var(--muted); }
 .resolution-terms dd { margin: .2rem 0 0; font-weight: 640; overflow-wrap: anywhere; }
+.check { display: flex; align-items: flex-start; gap: .6rem; }
+.check input { width: auto; accent-color: #297e65; margin-top: .2rem; flex: 0 0 auto; }
+.login-form fieldset { border: 1px solid var(--line); border-radius: .45rem; min-width: 0; padding: .8rem; }
+.login-form fieldset p { margin-bottom: .75rem; }
+.login-form output, .session span { overflow-wrap: anywhere; min-width: 0; }
+.topbar .session { min-width: 0; }
 @media (max-width: 56rem) { .trade-grid { grid-template-columns: 1fr; } }
 @media (max-width: 43rem) {
   .topbar-inner { padding-block: .65rem; }

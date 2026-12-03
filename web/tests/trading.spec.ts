@@ -47,7 +47,9 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
       const { rows } = await db.query(`
         with postings as (
           select debit_account as account, -amount as delta from credit_journal
+          where reason = 'FIXTURE_GRANT' or market_id = 'fictional-final'
           union all select credit_account, amount from credit_journal
+          where reason = 'FIXTURE_GRANT' or market_id = 'fictional-final'
         )
         select account, sum(delta)::int as balance from postings group by account order by account
       `);

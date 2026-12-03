@@ -32,13 +32,13 @@ class ExchangeApi {
     }
 
     @GetMapping("/markets")
-    List<ExchangeReadModel.Market> markets() {
-        return reads.markets();
+    List<ExchangeReadModel.Market> markets(Principal user) {
+        return reads.markets(user.getName());
     }
 
     @GetMapping("/markets/{id}")
-    ExchangeReadModel.MarketDetail market(@PathVariable String id) {
-        return reads.market(id);
+    ExchangeReadModel.MarketDetail market(@PathVariable String id, Principal user) {
+        return reads.market(id, user.getName());
     }
 
     @GetMapping("/portfolio")

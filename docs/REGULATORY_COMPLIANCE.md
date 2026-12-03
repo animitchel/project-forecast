@@ -2,7 +2,7 @@
 
 Status: requirements and legal-research questions. This file is not legal advice or a finding that this product is lawful. No licence or exemption has been verified. Prior conversation claims about Nigerian, Lagos, Ghanaian or UK frameworks remain unverified here.
 
-See the [preliminary Nigerian source review and counsel brief](NIGERIA_PILOT_REVIEW.md) for the virtual pilot. The workstream still needs a named legal/compliance owner and qualified counsel.
+See the [preliminary Nigerian source review and counsel brief](NIGERIA_PILOT_REVIEW.md) and the [Stage 4 pilot proposal](STAGE_4_PILOT_READINESS.md). Mitchel Ani coordinates legal/compliance. Qualified counsel and written review remain pending.
 
 ## Hard gate
 No real-money deposits, withdrawals, orders, settlement, prizes or cash-equivalent incentives until all required licences and approvals have actually been obtained and checked for the exact operating entity, territories, categories, contract design, custody arrangement and payment flows. A legal opinion or pending application alone does not satisfy a licensing requirement. Do not assume one Nigerian approval covers every state or all of Nigeria. Ghana needs a separate assessment and authorization path.
@@ -20,4 +20,4 @@ Maintain a restricted evidence register containing: operator identity; licence n
 Proposed runtime gate: fail-closed eligibility matrix by operator, jurisdiction, category, product, currency and licence validity; separate virtual and money environments; money disabled by default. Recheck on order submission and payment actions, with authoritative server-side time. Licence expiry or revocation blocks new activity and triggers a counsel-approved orderly handling of existing positions and customer funds, not arbitrary confiscation or deletion.
 
 ## Responsibilities
-Founder appoints accountable legal/compliance and finance owners; currently unassigned. Engineering implements controls but cannot determine authorization. Record source dates and legal-review refresh deadlines. Launch is blocked while any required approval or critical owner is missing.
+Mitchel Ani is named for legal/compliance coordination, finance, and pilot support. Qualified counsel and required independent sign-offs remain distinct from those appointments. Engineering implements controls but cannot determine authorization. Record source dates and legal-review refresh deadlines. Launch is blocked while any required approval or critical owner is missing.

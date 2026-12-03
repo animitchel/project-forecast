@@ -27,6 +27,7 @@ export default defineConfig({
         SPRING_DATASOURCE_HIKARI_SCHEMA: schema,
         FORECAST_CUTOFF_DELAY: 'PT1S',
         FORECAST_SETTLEMENT_DELAY: 'PT1S',
+        FORECAST_PILOT_REHEARSAL: 'true',
       },
       timeout: 30_000,
     },

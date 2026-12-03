@@ -2,7 +2,7 @@
 
 Project Forecast is the internal MVP name. The team will choose the public brand together.
 
-**Status as of 3 December 2026.** The local virtual-credit browser exchange, staff market workflow, resolution, challenges and settlement are implemented. Public pilot, licences, provider contracts and production deployment are pending.
+**Status as of 3 December 2026.** The local virtual-credit exchange includes resolution, settlement and a default-disabled synthetic pilot rehearsal. Public pilot, licences, provider contracts and production deployment are pending.
 
 The agreed direction is a centralized naira-first peer-to-peer prediction market: Nigeria first, Ghana second, with politics, sports, entertainment and economic events supported by one binary trading model. Initial development uses virtual credits only. Real-money operation requires all applicable licences and approvals before activation.
 
@@ -46,6 +46,8 @@ Use `resolver` and `resolution-reviewer` for outcome decisions, with their own g
 
 The account file is created with owner-only permissions. Keep it with its disposable database or schema and keep it out of Git, screenshots and logs. To demo with a fresh schema, give each schema its own ignored credential file using `FORECAST_ACCOUNTS_FILE`.
 
+For the local pilot rehearsal only, add `--forecast.pilot-rehearsal=true` to the loopback Java launch command. Sign in as `pilot-operator` with its generated password and authenticator key, then start the rehearsal and issue a synthetic invitation. Use a separate browser profile for the trader. The same operator screen can pause new trading, review support cases and issue synthetic recovery codes. See the [Stage 4 rehearsal runbook](docs/STAGE_4_PILOT_READINESS.md).
+
 With the database running and the jar built, run the browser checks from `web`:
 
 ```sh
@@ -56,12 +58,12 @@ npm test
 
 The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
 
-Run `FORECAST_RESTORE_DRILL=1 mvn verify` from the repository root to include a backup/restore check of an interrupted VOID payout. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
+Run `FORECAST_RESTORE_DRILL=1 mvn verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
 
 ## Reading order
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)
-- [Compliance and release gates](docs/REGULATORY_COMPLIANCE.md)
+- [Compliance and release gates](docs/REGULATORY_COMPLIANCE.md) and [pilot readiness](docs/STAGE_4_PILOT_READINESS.md)
 - [Local prototype requirements and decisions](docs/LOCAL_PROTOTYPE.md) and [Nigeria pilot counsel brief](docs/NIGERIA_PILOT_REVIEW.md)
 - [Architecture](docs/SYSTEM_ARCHITECTURE.md), [trading](docs/TRADING_ENGINE.md), [settlement](docs/MARKET_RESOLUTION.md), and [Stage 3 acceptance criteria](docs/STAGE_3_RESOLUTION.md)
 - [Security](docs/SECURITY_REQUIREMENTS.md), [roadmap](docs/MVP_ROADMAP.md), [decisions](docs/DECISIONS.md)
