@@ -30,7 +30,8 @@ class LocalAccounts implements ApplicationRunner {
             PosixFilePermissions.fromString("rw-------");
     private static final List<Fixture> FIXTURES = List.of(new Fixture("alice", "TRADER"),
             new Fixture("bob", "TRADER"), new Fixture("market-author", "MARKET_AUTHOR"),
-            new Fixture("market-reviewer", "MARKET_REVIEWER"));
+            new Fixture("market-reviewer", "MARKET_REVIEWER"), new Fixture("resolver", "RESOLVER"),
+            new Fixture("resolution-reviewer", "RESOLUTION_REVIEWER"));
     private final JdbcClient db;
     private final PasswordEncoder passwords;
     private final Path file;

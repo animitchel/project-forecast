@@ -86,13 +86,15 @@ class ExchangeReadModel {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history cursor");
         }
         var items = db.sql("""
-                select j.id::text as id, m.question, c.accepted_at, j.reason,
+                select j.id::text as id, m.question, coalesce(c.accepted_at, r.redeemed_at) as accepted_at, j.reason,
                     case when j.credit_account = :available then j.amount
                          when j.debit_account = :available then -j.amount else 0 end as available_delta,
                     case when j.credit_account = :reserved then j.amount
                          when j.debit_account = :reserved then -j.amount else 0 end as reserved_delta
                 from credit_journal j
-                left join market m on m.id = j.market_id
+                left join settlement_item i on i.id = j.settlement_item_id
+                left join settlement_redemption r on r.item_id = i.id
+                left join market m on m.id = coalesce(j.market_id, i.market_id)
                 left join trade_command c on c.market_id = j.market_id and c.sequence = j.command_sequence
                 where j.id < :before and (j.debit_account in (:available, :reserved)
                     or j.credit_account in (:available, :reserved))

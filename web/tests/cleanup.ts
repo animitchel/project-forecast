@@ -12,6 +12,7 @@ export default async function cleanup() {
     const dir = process.env.FORECAST_E2E_DIR;
     if (dir && /^forecast-browser-[a-zA-Z0-9]+$/.test(basename(dir))) {
       await unlink(join(dir, 'accounts.properties')).catch(e => { if (e.code !== 'ENOENT') throw e; });
+      await unlink(join(dir, 'clock')).catch(e => { if (e.code !== 'ENOENT') throw e; });
       await rmdir(dir);
     }
   }

@@ -4,7 +4,8 @@ import { errorMessage, post } from './api';
 import { categories, date, useRead } from './read';
 
 type Market = { id: string; category: string; question: string; closesAt: string; closed: boolean;
-  state: 'DRAFT' | 'REVIEWED' | 'OPEN'; author: string; version: number; evidenceSource: string; ruleText: string };
+  state: 'DRAFT' | 'REVIEWED' | 'OPEN'; author: string; version: number; evidenceSource: string; ruleText: string;
+  fallbackSource: string | null; evidenceDeadline: string | null };
 type Audit = { marketId: string; state: Market['state']; actor: string; occurredAt: string };
 type Board = { markets: Market[]; audit: Audit[] };
 const labels = { DRAFT: 'Draft', REVIEWED: 'Reviewed', OPEN: 'Open' };
@@ -40,8 +41,10 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     const cutoff = new Date(String(data.get('cutoff')));
-    if (!Number.isFinite(cutoff.getTime()) || cutoff <= new Date()) {
-      setFeedback({ text: 'Choose a future cutoff.', bad: true });
+    const deadline = new Date(String(data.get('deadline')));
+    if (!Number.isFinite(cutoff.getTime()) || cutoff <= new Date()
+        || !Number.isFinite(deadline.getTime()) || deadline <= cutoff) {
+      setFeedback({ text: 'Choose a future cutoff and an evidence deadline after it.', bad: true });
       return;
     }
     if (await mutate('/staff/markets', 'Market draft created.', {
@@ -50,6 +53,8 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
       closesAt: cutoff.toISOString(),
       evidenceSource: data.get('source'),
       ruleText: data.get('rules'),
+      fallbackSource: data.get('fallback'),
+      evidenceDeadline: deadline.toISOString(),
     })) form.reset();
   }
 
@@ -69,6 +74,8 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
         <label>Cutoff (your local time)<input name="cutoff" type="datetime-local" required /></label>
       </div>
       <label>Evidence source<input name="source" required maxLength={240} /></label>
+      <label>Fallback evidence source<input name="fallback" required maxLength={240} /></label>
+      <label>Evidence deadline (your local time)<input name="deadline" type="datetime-local" required /></label>
       <label>Market rules<textarea name="rules" rows={4} required maxLength={4000} /></label>
       <button className="primary" disabled={busy}>Create draft</button>
     </form>}
@@ -87,15 +94,17 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
             <p><strong>Rule version {market.version}</strong></p>
             <p>{market.ruleText}</p>
             <p className="muted">Evidence source: {market.evidenceSource}</p>
+            {market.evidenceDeadline && <p className="muted">Fallback: {market.fallbackSource} · Evidence deadline {date(market.evidenceDeadline)}</p>}
+            {!market.evidenceDeadline && <p className="muted">Legacy market without resolution terms.</p>}
           </div>
           <ol className="audit" aria-label="Publication history">
             {events.map(entry => <li key={entry.state}>
               <strong>{labels[entry.state]}</strong> · {entry.actor} · {date(entry.occurredAt)}
             </li>)}
           </ol>
-          {!canAuthor && !expired && market.state === 'DRAFT' && <button disabled={busy}
+          {!canAuthor && !expired && market.evidenceDeadline && market.state === 'DRAFT' && <button disabled={busy}
             onClick={() => void mutate(`/staff/markets/${market.id}/review`, 'Market reviewed.')}>Mark reviewed</button>}
-          {!canAuthor && !expired && market.state === 'REVIEWED' && <button className="primary" disabled={busy}
+          {!canAuthor && !expired && market.evidenceDeadline && market.state === 'REVIEWED' && <button className="primary" disabled={busy}
             onClick={() => void mutate(`/staff/markets/${market.id}/open`, 'Market opened.')}>Open market</button>}
         </article>;
       })}

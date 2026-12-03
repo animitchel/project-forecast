@@ -5,6 +5,7 @@ import { api, ApiError, errorMessage, post } from './api';
 import type { Journal, Market, MarketDetail, Portfolio, Session, Side, Submit } from './api';
 import { categories, date, useRead } from './read';
 import { StaffWorkspace } from './StaffWorkspace';
+import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
 import './styles.css';
 
 const number = new Intl.NumberFormat('en');
@@ -13,6 +14,7 @@ const postingNames: Record<string, string> = {
   FIXTURE_GRANT: 'Starting credits', MINT: 'Pair backing locked', MERGE: 'Pair backing released',
   BUY_RESERVE: 'Order reserve', BUY_RELEASE: 'Reserve released', FILL: 'Fill consideration',
   PRICE_IMPROVEMENT: 'Price improvement',
+  SETTLEMENT: 'Settlement credit',
 };
 
 function App() {
@@ -92,7 +94,9 @@ function Staff({ session, signOut }: { session: Session; signOut(): void }) {
     <TopBar session={session} logout={() => void logout()} />
     <main className="shell">
       {error && <p className="error" role="alert">{error}</p>}
-      <StaffWorkspace canAuthor={session.authorities.includes('ROLE_MARKET_AUTHOR')} />
+      {session.authorities.some(role => role === 'ROLE_RESOLVER' || role === 'ROLE_RESOLUTION_REVIEWER')
+        ? <ResolutionWorkspace resolver={session.authorities.includes('ROLE_RESOLVER')} />
+        : <StaffWorkspace canAuthor={session.authorities.includes('ROLE_MARKET_AUTHOR')} />}
     </main>
   </>;
 }
@@ -234,6 +238,7 @@ function MarketPanel({ detail, submit, disabled }: { detail: MarketDetail; submi
         <p className="muted">Evidence source: {rule.evidenceSource}</p>
       </details>
     </section>
+    <TraderResolution marketId={market.id} closed={closed} />
     <div className="trade-grid">
       <section className="card">
         <h2>Order book</h2>

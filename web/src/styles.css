@@ -86,6 +86,11 @@ th { color: var(--muted); font-size: .875rem; }
 .staff-rule p { white-space: pre-wrap; }
 .audit { padding-left: 1.4rem; color: var(--muted); }
 .audit li { padding: .25rem 0; }
+.resolution h2 { margin-top: .4rem; }
+.resolution .evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
+.resolution-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: .65rem; }
+.resolution-terms dt { color: var(--muted); }
+.resolution-terms dd { margin: .2rem 0 0; font-weight: 640; overflow-wrap: anywhere; }
 @media (max-width: 56rem) { .trade-grid { grid-template-columns: 1fr; } }
 @media (max-width: 43rem) {
   .topbar-inner { padding-block: .65rem; }

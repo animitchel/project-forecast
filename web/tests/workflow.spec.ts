@@ -1,22 +1,10 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
-import { createHmac } from 'node:crypto';
-import { credentials, csrf, login, testDatabase } from './fixtures';
+import { authCode, credentials, csrf, login, testDatabase } from './fixtures';
 
 const question = 'Will the fictional harbour open by noon?';
 const rules = 'YES if the fictional harbour notice records an opening at or before noon UTC. Otherwise NO.';
 const source = 'Fictional Harbour Authority bulletin';
-
-async function authCode(user: string) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bits = Array.from(await credentials(user + '.otp'), c => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
-  const secret = Buffer.from(bits.match(/.{8}/g)!.map(byte => Number.parseInt(byte, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const digest = createHmac('sha1', secret).update(counter).digest();
-  const offset = digest.readUInt8(digest.length - 1) & 15;
-  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
-}
 
 async function directLogin(request: APIRequestContext, username: string, code?: string) {
   return request.post('/api/session/login', {
@@ -51,7 +39,9 @@ test('staff MFA and independent review govern publication and preserve the audit
     await author.getByLabel('Binary question').fill(question);
     await author.getByRole('combobox', { name: 'Category' }).selectOption('ECONOMICS');
     await author.getByLabel('Cutoff (your local time)').fill(new Date(Date.now() + 3_600_000).toISOString().slice(0, 16));
-    await author.getByLabel('Evidence source').fill(source);
+    await author.getByLabel('Evidence source', { exact: true }).fill(source);
+    await author.getByLabel('Fallback evidence source').fill('Fictional Mirror Bulletin');
+    await author.getByLabel('Evidence deadline (your local time)').fill(new Date(Date.now() + 7_200_000).toISOString().slice(0, 16));
     await author.getByLabel('Market rules').fill(rules);
     await author.getByRole('button', { name: 'Create draft' }).click();
     await expect(author.getByRole('status')).toHaveText('Market draft created.');

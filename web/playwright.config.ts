@@ -16,15 +16,17 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${webPort}`, ...devices['Desktop Chrome'] },
   webServer: [
     {
-      command: 'java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --spring.profiles.active=local-web',
+      command: 'java -Dloader.main=com.projectforecast.BrowserTestServer -Dloader.path=target/test-classes -cp target/project-forecast-0.1.0-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher --spring.profiles.active=local-web',
       cwd: '..',
       url: `http://127.0.0.1:${apiPort}/api/session/csrf`,
       env: {
         FORECAST_API_PORT: apiPort,
         FORECAST_ACCOUNTS_FILE: join(temporary, 'accounts.properties'),
+        FORECAST_E2E_CLOCK: join(temporary, 'clock'),
         SPRING_FLYWAY_SCHEMAS: schema,
         SPRING_DATASOURCE_HIKARI_SCHEMA: schema,
         FORECAST_CUTOFF_DELAY: 'PT1S',
+        FORECAST_SETTLEMENT_DELAY: 'PT1S',
       },
       timeout: 30_000,
     },
