@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.projectforecast.Settlement;
+import com.projectforecast.PilotPolicy;
 
 @Service
 @Profile("local-web")
@@ -38,11 +39,13 @@ class Resolutions {
     private final JdbcClient db;
     private final Settlement settlement;
     private final Clock clock;
+    private final PilotPolicy pilot;
 
-    Resolutions(JdbcClient db, Settlement settlement, Clock clock) {
+    Resolutions(JdbcClient db, Settlement settlement, Clock clock, PilotPolicy pilot) {
         this.db = db;
         this.settlement = settlement;
         this.clock = clock;
+        this.pilot = pilot;
     }
 
     @Transactional
@@ -90,6 +93,7 @@ class Resolutions {
     @Transactional
     public void challenge(String market, int version, String trader, String reason) {
         lockClosed(market);
+        requireTraderMarket(market, trader);
         Proposal proposal = active(market, version);
         boolean eligible = db.sql("""
                 select eligible from trader where id = :actor for update
@@ -146,10 +150,7 @@ class Resolutions {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TraderView traderView(String market, String trader) {
-        if (!db.sql("select exists(select 1 from market where id = :market and publication_state = 'OPEN')")
-                .param("market", market).query(Boolean.class).single()) {
-            throw error(HttpStatus.NOT_FOUND, "Market not found");
-        }
+        requireTraderMarket(market, trader);
         Terms terms = termsOrNull(market);
         if (terms == null) {
             return new TraderView(null, List.of(), null, null, false);
@@ -216,6 +217,14 @@ class Resolutions {
         if (closed == null) throw error(HttpStatus.NOT_FOUND, "Market not found");
         require(closed, "The cutoff job must close the market first");
         terms(market);
+    }
+
+    private void requireTraderMarket(String market, String trader) {
+        if (!db.sql("""
+                select exists(select 1 from market where id = :market and publication_state = 'OPEN' and pilot_only = :pilot)
+                """).param("market", market).param("pilot", pilot.isMember(trader)).query(Boolean.class).single()) {
+            throw error(HttpStatus.NOT_FOUND, "Market not found");
+        }
     }
 
     private Terms terms(String market) {

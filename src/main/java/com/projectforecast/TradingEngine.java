@@ -31,18 +31,23 @@ public class TradingEngine {
     private final CreditLedger ledger;
     private final OrderBook book;
     private final Clock clock;
+    private final PilotPolicy pilot;
 
-    TradingEngine(JdbcClient db, CreditLedger ledger, OrderBook book, Clock clock) {
+    TradingEngine(JdbcClient db, CreditLedger ledger, OrderBook book, Clock clock, PilotPolicy pilot) {
         this.db = db;
         this.ledger = ledger;
         this.book = book;
         this.clock = clock;
+        this.pilot = pilot;
     }
 
     @Transactional
     public long execute(TradeCommand command) {
         String marketId = command.market();
         Market market = lockMarket(marketId);
+        if (command.operation() != Operation.CLOSE) {
+            require(market.pilotOnly() == pilot.isMember(command.actor()), "Unknown market");
+        }
         var previous = withRequest(db.sql("""
                 select outcome, side, price, quantity, order_sequence, result from trade_command
                 where market_id = :market and actor = :actor and operation = :operation and request_key = :key
@@ -53,6 +58,8 @@ public class TradingEngine {
             return previous.orElseThrow().resultFor(command);
         }
 
+        boolean newActivity = command.operation() != Operation.CANCEL && command.operation() != Operation.CLOSE;
+        PilotPolicy.Window window = market.pilotOnly() && newActivity ? pilot.lockForTrade() : null;
         List<Order> affected = switch (command.operation()) {
             case ORDER -> executableMakers(command);
             case CLOSE -> book.open(marketId);
@@ -60,6 +67,10 @@ public class TradingEngine {
         };
         lockTraders(command, affected);
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (window != null) {
+            require(pilot.configured() && window.active(now) && !window.paused()
+                    && pilot.acceptedCurrentPolicy(command.actor()), "Pilot trading is unavailable");
+        }
         switch (command.operation()) {
             case MINT, MERGE, ORDER -> require(!market.closed() && now.isBefore(market.cutoff()), "Market is closed");
             case CLOSE -> require(!now.isBefore(market.cutoff()), "Market cutoff has not passed");
@@ -79,12 +90,12 @@ public class TradingEngine {
 
     private Market lockMarket(String id) {
         return db.sql("""
-                select closes_at, closed, sequence from market
+                select closes_at, closed, sequence, pilot_only from market
                 where id = :id and publication_state = 'OPEN' for update
                 """)
                 .param("id", id).query((row, index) -> new Market(
                         row.getObject("closes_at", OffsetDateTime.class).toInstant(),
-                        row.getBoolean("closed"), row.getLong("sequence"))).optional()
+                        row.getBoolean("closed"), row.getLong("sequence"), row.getBoolean("pilot_only"))).optional()
                 .orElseThrow(() -> new TradeCommand.RejectedCommand("Unknown market"));
     }
 
@@ -204,7 +215,7 @@ public class TradingEngine {
         return value == null ? "" : value.name();
     }
 
-    private record Market(Instant cutoff, boolean closed, long sequence) {}
+    private record Market(Instant cutoff, boolean closed, long sequence, boolean pilotOnly) {}
     private record Trader(String id, boolean eligible) {}
 
     private record Previous(String outcome, String side, int price, long quantity, long order, long result) {

@@ -9,7 +9,7 @@ import static com.projectforecast.TradeCommand.require;
 
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-class CreditLedger {
+public class CreditLedger {
     private final JdbcClient db;
 
     CreditLedger(JdbcClient db) {
@@ -39,6 +39,19 @@ class CreditLedger {
                 insert into credit_journal(debit_account, credit_account, amount, settlement_item_id, reason)
                 values (:from, :to, :amount, :item, 'SETTLEMENT')
                 """).param("from", from).param("to", to).param("amount", amount).param("item", item).update();
+    }
+
+    public void grantPilotCredits(String trader) {
+        String account = available(trader);
+        if (db.sql("update credit_account set balance = balance - 1000 where id = 'issuance'").update() != 1
+                || db.sql("update credit_account set balance = balance + 1000 where id = :account")
+                .param("account", account).update() != 1) {
+            throw new IllegalStateException("Pilot grant accounts are unavailable");
+        }
+        db.sql("""
+                insert into credit_journal(debit_account, credit_account, amount, reason, pilot_trader_id)
+                values ('issuance', :account, 1000, 'PILOT_GRANT', :trader)
+                """).param("account", account).param("trader", trader).update();
     }
 
     private void moveBalance(String from, String to, long amount) {

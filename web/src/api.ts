@@ -39,7 +39,7 @@ export type Side = 'BUY' | 'SELL';
 export type Market = { id: string; category: string; question: string; closesAt: string; status: 'OPEN' | 'CLOSED' };
 export type Level = { outcome: Outcome; side: Side; price: number; quantity: number };
 export type MarketDetail = { market: Market; levels: Level[]; lastTrade: string | null;
-  rule: { version: number; evidenceSource: string; ruleText: string } };
+  rule: { version: number; evidenceSource: string; ruleText: string }; tradingPaused: boolean };
 export type Position = { marketId: string; question: string; outcome: Outcome; available: number; reserved: number };
 export type Order = { marketId: string; question: string; sequence: number; outcome: Outcome; side: Side;
   price: number; quantity: number; remaining: number };

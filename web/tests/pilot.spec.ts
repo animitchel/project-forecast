@@ -1,0 +1,117 @@
+import { expect, test } from '@playwright/test';
+import { authCode, csrf, login, testDatabase } from './fixtures';
+
+const initialPassword = 'synthetic-pilot-first-password';
+const newPassword = 'synthetic-pilot-recovered-password';
+const market = '/api/markets/pilot-rehearsal-award';
+
+test('rehearses mobile invitation, pilot trading pause, support and session recovery', async ({ browser }) => {
+  test.setTimeout(85_000);
+  const adminContext = await browser.newContext();
+  const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
+  const recoveryContext = await browser.newContext();
+  const operator = await adminContext.newPage();
+  const trader = await mobile.newPage();
+  const recovery = await recoveryContext.newPage();
+  try {
+    await login(operator, 'pilot-operator', await authCode('pilot-operator'));
+    await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
+    await operator.getByRole('button', { name: 'Start two-week rehearsal' }).click();
+    await operator.getByRole('button', { name: 'Create synthetic invitation' }).click();
+    const invitation = operator.getByLabel('Code to copy');
+    await expect(invitation).toBeVisible();
+    const inviteCode = await invitation.inputValue();
+    await operator.getByRole('button', { name: 'Hide code' }).click();
+
+    const connection = await mobile.newCDPSession(trader);
+    await connection.send('Network.enable');
+    await connection.send('Network.emulateNetworkConditions', {
+      offline: false, latency: 150, downloadThroughput: 48_000, uploadThroughput: 16_000, connectionType: 'cellular3g',
+    });
+    await trader.goto('/');
+    const join = trader.getByRole('button', { name: 'Use rehearsal invitation' });
+    await join.focus();
+    await trader.keyboard.press('Enter');
+    const invitationInput = trader.getByLabel('Invitation code');
+    await invitationInput.fill(inviteCode);
+    await invitationInput.press('Tab');
+    await expect(trader.getByLabel('New password')).toBeFocused();
+    await trader.getByLabel('New password').fill(initialPassword);
+    await trader.getByRole('combobox', { name: 'Synthetic territory' }).selectOption('NG-LA');
+    await trader.getByRole('checkbox', { name: /synthetic participant/ }).check();
+    await trader.getByRole('checkbox', { name: /I accept/ }).check();
+    await trader.getByRole('checkbox', { name: /I acknowledge/ }).check();
+    await trader.getByRole('button', { name: 'Accept invitation' }).press('Enter');
+    const usernameOutput = trader.getByLabel('New rehearsal username');
+    await expect(usernameOutput).toHaveText(/^pilot-/);
+    const username = (await usernameOutput.textContent())!;
+    await trader.getByRole('button', { name: 'Back to sign in' }).click();
+    await trader.getByLabel('Username').fill(username);
+    await trader.getByLabel('Password', { exact: true }).fill(initialPassword);
+    await trader.getByRole('button', { name: 'Sign in' }).click();
+    await expect(trader.getByTestId('available')).toHaveText('1,000');
+    await expect(trader.getByRole('region', { name: 'Market catalogue' }).getByRole('button')).toHaveCount(1);
+    expect(await trader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect((await trader.request.get('/api/markets/fictional-award')).status()).toBe(404);
+    expect((await trader.request.get('/api/markets/fictional-award/resolution')).status()).toBe(404);
+    expect((await trader.request.get('/api/staff/pilot')).status()).toBe(403);
+    await connection.detach();
+
+    await trader.getByRole('button', { name: 'Place limit order' }).click();
+    await expect(trader.getByTestId('reserved')).toHaveText('60');
+    await operator.getByRole('button', { name: 'Pause pilot trading' }).click();
+    await expect(trader.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
+    expect((await trader.request.post(market + '/orders', {
+      data: { side: 'BUY', outcome: 'YES', price: 60, quantity: 1 },
+      headers: { ...await csrf(trader.request), 'Idempotency-Key': 'during-pause' },
+    })).status()).toBe(409);
+    await trader.getByRole('button', { name: 'Portfolio' }).click();
+    await trader.getByRole('button', { name: 'Cancel order' }).click();
+    await expect(trader.getByTestId('reserved')).toHaveText('0');
+    await expect(trader.getByTestId('available')).toHaveText('1,000');
+    await trader.getByRole('button', { name: 'Support', exact: true }).click();
+    await trader.getByLabel('Synthetic support message').fill('Synthetic case to rehearse account recovery.');
+    await trader.getByRole('button', { name: 'Send support request' }).click();
+    await expect(trader.getByText('Support case opened.')).toBeVisible();
+    await operator.getByRole('checkbox', { name: 'I verified this synthetic case.' }).check();
+    await operator.getByRole('button', { name: 'Issue recovery code' }).click();
+    const issued = operator.getByLabel('Code to copy');
+    await expect(issued).toBeVisible();
+    const recoveryCode = await issued.inputValue();
+    await operator.getByRole('button', { name: 'Hide code' }).click();
+    await operator.getByLabel('Support reply').fill('Verified the synthetic fixture and issued the recovery code.');
+    await operator.getByRole('button', { name: 'Reply and close' }).click();
+    await expect(trader.getByText(/Verified the synthetic fixture and issued the recovery code/)).toBeVisible();
+
+    await recovery.goto('/');
+    await recovery.getByRole('button', { name: 'Use recovery code' }).click();
+    await recovery.getByLabel('Recovery code').fill(recoveryCode);
+    await recovery.getByLabel('New password').fill(newPassword);
+    await recovery.getByRole('button', { name: 'Reset password' }).click();
+    await expect(recovery.getByText(/Password changed/)).toBeVisible();
+    expect((await trader.request.get('/api/portfolio')).status()).toBe(401);
+    expect((await recovery.request.post('/api/pilot/reset', {
+      data: { code: recoveryCode, password: initialPassword }, headers: await csrf(recovery.request),
+    })).status()).toBe(400);
+    expect((await recovery.request.post('/api/session/login', {
+      form: { username, password: initialPassword }, headers: await csrf(recovery.request),
+    })).status()).toBe(401);
+    await recovery.getByRole('button', { name: 'Back to sign in' }).click();
+    await recovery.getByLabel('Username').fill(username);
+    await recovery.getByLabel('Password', { exact: true }).fill(newPassword);
+    await recovery.getByRole('button', { name: 'Sign in' }).click();
+    await expect(recovery.getByTestId('available')).toHaveText('1,000');
+
+    const db = testDatabase();
+    await db.connect();
+    try {
+      const { rows } = await db.query(`
+        select count(*)::int as grants, sum(amount)::int as credits
+        from credit_journal where pilot_trader_id = $1
+      `, [username]);
+      expect(rows).toEqual([{ grants: 1, credits: 1000 }]);
+    } finally { await db.end(); }
+  } finally {
+    await Promise.all([adminContext.close(), mobile.close(), recoveryContext.close()]);
+  }
+});

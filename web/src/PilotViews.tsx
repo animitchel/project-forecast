@@ -1,0 +1,197 @@
+import { useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { errorMessage, post } from './api';
+import { date, useRead } from './read';
+
+type Description = { configured: boolean; enrollmentOpen: boolean; termsVersion: string; privacyVersion: string };
+type Code = { username: string; code: string; expiresAt: string };
+type Case = { id: string; traderId: string; topic: string; message: string; openedAt: string; reply: string | null };
+type Board = { configured: boolean; active: boolean; occupied: number; enrolled: number; cap: number;
+  window: { startsAt: string | null; endsAt: string | null; paused: boolean }; cases: Case[] };
+
+function useAction() {
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; error: boolean }>();
+  const inFlight = useRef(false);
+  async function run<T>(path: string, message: string, body?: unknown, result?: (value: T) => void) {
+    if (inFlight.current) return false;
+    inFlight.current = true;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const value = await post<T>(path, body);
+      result?.(value);
+      setNotice({ text: message, error: false });
+      return true;
+    } catch (error) {
+      setNotice({ text: errorMessage(error), error: true });
+      return false;
+    } finally {
+      setRevision(value => value + 1);
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  const feedback = notice && <p className={notice.error ? 'notice error' : 'notice'}
+    role={notice.error ? 'alert' : 'status'}>{notice.text}</p>;
+  return { run, busy, revision, feedback };
+}
+
+export function PilotEntry({ mode, close }: { mode: 'enroll' | 'reset'; close(): void }) {
+  const action = useAction();
+  const policy = useRead<Description>('/pilot', action.revision);
+  const [username, setUsername] = useState('');
+  const enroll = mode === 'enroll';
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const body = { code: String(data.get('code')).trim(), password: data.get('password') };
+    const accepted = enroll
+      ? await action.run<{ username: string }>('/pilot/enroll', 'Rehearsal account ready.', {
+        ...body, territory: data.get('territory'), syntheticAdult: data.has('adult'),
+        termsVersion: policy.value?.termsVersion, privacyVersion: policy.value?.privacyVersion,
+        acceptedTerms: data.has('terms'), acknowledgedPrivacy: data.has('privacy'),
+      }, result => setUsername(result.username))
+      : await action.run('/pilot/reset', 'Password changed. Sign in again with the new password.', body);
+    if (accepted) form.reset();
+  }
+
+  return <section className="card login-form">
+    <h2>{enroll ? 'Accept a rehearsal invitation' : 'Recover a rehearsal account'}</h2>
+    <p className="muted">Use synthetic details and a code from the rehearsal operator.</p>
+    {policy.error && <p className="error" role="alert">{policy.error}</p>}
+    {policy.value && !policy.value.configured && <p>This local rehearsal is disabled.</p>}
+    {action.feedback}
+    {username && <p>Your username <output aria-label="New rehearsal username">{username}</output></p>}
+    {policy.value?.configured && !username && <form className="draft-form" onSubmit={submit}>
+      <label>{enroll ? 'Invitation code' : 'Recovery code'}<input name="code" type="password" autoComplete="off"
+        required minLength={43} maxLength={43} /></label>
+      <label>New password<input name="password" type="password" autoComplete="new-password" required
+        minLength={12} maxLength={64} /></label>
+      {enroll && <>
+        <label>Synthetic territory<select name="territory" required defaultValue="">
+          <option value="" disabled>Choose a fixture territory</option>
+          <option value="NG-LA">Lagos State fixture</option><option value="OTHER">Outside Lagos fixture</option>
+        </select></label>
+        <label className="check"><input type="checkbox" name="adult" required />The synthetic participant is an adult.</label>
+        <fieldset><legend>Rehearsal terms</legend>
+          <p>Credits are free, non-purchasable, and non-redeemable. Direct transfers and prizes are unavailable.
+            This rehearsal uses a fictional market for up to two weeks.</p>
+          <label className="check"><input type="checkbox" name="terms" required />I accept {policy.value.termsVersion}.</label>
+        </fieldset>
+        <fieldset><legend>Rehearsal privacy notice</legend>
+          <p>The local app stores the synthetic account, eligibility selections, acknowledgements, trades,
+            and support messages. Keep real personal details out of this rehearsal.</p>
+          <label className="check"><input type="checkbox" name="privacy" required />I acknowledge {policy.value.privacyVersion}.</label>
+        </fieldset>
+        {!policy.value.enrollmentOpen && <p className="muted">Enrollment is currently unavailable.</p>}
+      </>}
+      <button className="primary" disabled={action.busy || (enroll && !policy.value.enrollmentOpen)}>
+        {enroll ? 'Accept invitation' : 'Reset password'}
+      </button>
+    </form>}
+    <button onClick={close}>Back to sign in</button>
+  </section>;
+}
+
+export function PilotSupport() {
+  const action = useAction();
+  const cases = useRead<Case[]>('/pilot/support', action.revision);
+  return <section className="stack">
+    <form className="card draft-form" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      if (await action.run('/pilot/support', 'Support case opened.', Object.fromEntries(new FormData(form)))) form.reset();
+    }}>
+      <h2>Request rehearsal support</h2>
+      <label>Support topic<select name="topic">
+        <option value="ACCOUNT">Account access</option><option value="TRADING">Trading</option>
+        <option value="RESOLUTION">Market resolution</option><option value="ACCESSIBILITY">Accessibility</option>
+      </select></label>
+      <label>Synthetic support message<textarea name="message" required maxLength={800} rows={3} /></label>
+      <button className="primary" disabled={action.busy}>Send support request</button>
+    </form>
+    {action.feedback}
+    {cases.error && <p className="error" role="alert">{cases.error}</p>}
+    {cases.value?.map(item => <article key={item.id} className="card"><CaseDetail item={item} /></article>)}
+  </section>;
+}
+
+export function PilotOperator() {
+  const action = useAction();
+  const read = useRead<Board>('/staff/pilot', action.revision);
+  const [code, setCode] = useState<Code>();
+  const admin = '/staff/pilot';
+  const board = read.value;
+  return <section className="staff-list">
+    <div className="page-heading"><div><span className="mode">Synthetic participants only</span><h1>Pilot rehearsal</h1></div></div>
+    {action.feedback}
+    {read.error && <p className="error" role="alert">{read.error}</p>}
+    {board && <section className="card stack">
+      <h2>Rehearsal window</h2>
+      <p>Lagos State fixture · Entertainment only · {board.cap} synthetic accounts and active invitations</p>
+      {!board.configured ? <p>The local rehearsal is disabled.</p> : !board.window.startsAt
+        ? <div><button className="primary" disabled={action.busy}
+          onClick={() => void action.run(admin + '/start', 'Rehearsal started.')}>Start two-week rehearsal</button></div>
+        : <>
+          <p>{board.active ? board.window.paused ? 'Pilot trading paused' : 'Pilot trading open' : 'Rehearsal ended'}
+            {board.window.endsAt && ` · Ends ${date(board.window.endsAt)}`}</p>
+          <p>{board.enrolled} enrolled · {board.occupied} of {board.cap} places used</p>
+          {board.active && <div className="pager">
+            <button disabled={action.busy} onClick={() => void action.run(
+              `${admin}/${board.window.paused ? 'resume' : 'pause'}`,
+              board.window.paused ? 'Pilot trading resumed.' : 'Pilot trading paused.')}>
+              {board.window.paused ? 'Resume pilot trading' : 'Pause pilot trading'}
+            </button>
+            {!board.window.paused && <button className="primary" disabled={action.busy || board.occupied >= board.cap}
+              onClick={() => void action.run<Code>(admin + '/invites', 'Synthetic invitation created.', undefined, setCode)}>
+              Create synthetic invitation
+            </button>}
+          </div>}
+        </>}
+    </section>}
+    {code && <section className="card stack">
+      <h2>One-time code</h2>
+      <p>{code.username} · Expires {date(code.expiresAt)}</p>
+      <label>Code to copy<input readOnly value={code.code} onFocus={event => event.currentTarget.select()} /></label>
+      <div><button onClick={() => setCode(undefined)}>Hide code</button></div>
+    </section>}
+    <section className="stack" aria-label="Support queue">
+      <h2>Support queue</h2>
+      {board?.cases.map(item => <article key={item.id} className="card stack">
+        <CaseDetail item={item} />
+        <p className="muted">{item.traderId}</p>
+        {!item.reply && board.configured && <>
+          {item.topic === 'ACCOUNT' && <form className="draft-form" onSubmit={event => {
+            event.preventDefault();
+            void action.run<Code>(`${admin}/support/${item.id}/recovery`, 'Recovery code created.',
+              { verifiedSyntheticCase: new FormData(event.currentTarget).has('verified') }, setCode);
+          }}>
+            <label className="check"><input type="checkbox" name="verified" required />I verified this synthetic case.</label>
+            <button disabled={action.busy}>Issue recovery code</button>
+          </form>}
+          <form className="draft-form" onSubmit={event => {
+            event.preventDefault();
+            void action.run(`${admin}/support/${item.id}/reply`, 'Support case closed.',
+              { message: new FormData(event.currentTarget).get('reply') });
+          }}>
+            <label>Support reply<textarea name="reply" rows={2} required maxLength={800} /></label>
+            <button disabled={action.busy}>Reply and close</button>
+          </form>
+        </>}
+      </article>)}
+    </section>
+  </section>;
+}
+
+function CaseDetail({ item }: { item: Case }) {
+  return <div className="resolution">
+    <h3>Case {item.id} · {item.topic.toLowerCase()}</h3>
+    <p className="muted">{item.reply ? 'Closed' : 'Open'} · {date(item.openedAt)}</p>
+    <p className="evidence">{item.message}</p>
+    {item.reply && <p className="evidence"><strong>Reply</strong> {item.reply}</p>}
+  </div>;
+}
