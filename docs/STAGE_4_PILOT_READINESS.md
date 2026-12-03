@@ -18,6 +18,8 @@ Confirmed on 3 December 2026. Mitchel Ani owns technical work, product/operation
 
 ## Counsel handoff
 
+Use the [draft counsel packet](PILOT_COUNSEL_PACKET.md) for the review request and the [release checklist](PILOT_RELEASE_CHECKLIST.md) to track evidence and sign-off.
+
 Refer to the [Nigerian source review](NIGERIA_PILOT_REVIEW.md) and [project release gates](REGULATORY_COMPLIANCE.md). Send the proposed operator, complete credit flow, sample entertainment market and resolution rules, draft user notices, fields collected, intended hosting and processor details, limits, support plan and recruitment copy for written review. Obtain an answer on classification, territorial and category scope, age and location checks, permissions, evidence and content rights, data safeguards, and the claims the team can make in recruitment. Record approved versions, date, named reviewers and open conditions in the restricted release register.
 
 The legal entity, consent language, proofing, notice retention, recruitment copy, production account recovery, host and backup targets, and any required authorization remain open. Keep approval records and personal information out of Git. The real-money release gate is separate, including independent sign-off for regulated actions.

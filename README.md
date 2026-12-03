@@ -64,6 +64,7 @@ Run `FORECAST_RESTORE_DRILL=1 mvn verify` from the repository root to include a 
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)
 - [Compliance and release gates](docs/REGULATORY_COMPLIANCE.md) and [pilot readiness](docs/STAGE_4_PILOT_READINESS.md)
+- [Draft pilot counsel packet](docs/PILOT_COUNSEL_PACKET.md) and [pilot release checklist](docs/PILOT_RELEASE_CHECKLIST.md)
 - [Local prototype requirements and decisions](docs/LOCAL_PROTOTYPE.md) and [Nigeria pilot counsel brief](docs/NIGERIA_PILOT_REVIEW.md)
 - [Architecture](docs/SYSTEM_ARCHITECTURE.md), [trading](docs/TRADING_ENGINE.md), [settlement](docs/MARKET_RESOLUTION.md), and [Stage 3 acceptance criteria](docs/STAGE_3_RESOLUTION.md)
 - [Security](docs/SECURITY_REQUIREMENTS.md), [roadmap](docs/MVP_ROADMAP.md), [decisions](docs/DECISIONS.md)
