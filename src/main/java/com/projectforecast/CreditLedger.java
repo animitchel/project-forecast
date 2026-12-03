@@ -20,6 +20,28 @@ class CreditLedger {
         if (amount == 0) {
             return;
         }
+        moveBalance(from, to, amount);
+        db.sql("""
+                insert into credit_journal(debit_account, credit_account, amount, market_id, command_sequence, reason)
+                values (:from, :to, :amount, :market, :sequence, :reason)
+                """).param("from", from).param("to", to).param("amount", amount).param("market", market)
+                .param("sequence", sequence).param("reason", reason).update();
+    }
+
+    void redeem(long item, String market, String trader, long amount) {
+        if (amount == 0) {
+            return;
+        }
+        String from = collateral(market);
+        String to = available(trader);
+        moveBalance(from, to, amount);
+        db.sql("""
+                insert into credit_journal(debit_account, credit_account, amount, settlement_item_id, reason)
+                values (:from, :to, :amount, :item, 'SETTLEMENT')
+                """).param("from", from).param("to", to).param("amount", amount).param("item", item).update();
+    }
+
+    private void moveBalance(String from, String to, long amount) {
         require(amount > 0 && !from.equals(to), "Invalid credit posting");
         int debited = db.sql("""
                 update credit_account set balance = balance - :amount
@@ -31,11 +53,6 @@ class CreditLedger {
         if (credited != 1) {
             throw new IllegalStateException("Credit account is missing: " + to);
         }
-        db.sql("""
-                insert into credit_journal(debit_account, credit_account, amount, market_id, command_sequence, reason)
-                values (:from, :to, :amount, :market, :sequence, :reason)
-                """).param("from", from).param("to", to).param("amount", amount).param("market", market)
-                .param("sequence", sequence).param("reason", reason).update();
     }
 
     static String available(String actor) {

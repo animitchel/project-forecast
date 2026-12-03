@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test';
+import { writeFile, rename, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { authCode, csrf, login, testDatabase } from './fixtures';
+
+const market = 'browser-resolution-demo';
+const question = 'Will the port gauge record 120 or more?';
+
+test('resolves a challenged market and reconciles both browser portfolios', async ({ browser }) => {
+  test.setTimeout(55_000);
+  const db = testDatabase();
+  await db.connect();
+  const directory = process.env.FORECAST_E2E_DIR!;
+  const clock = join(directory, 'clock');
+  const contexts = await Promise.all(Array.from({ length: 4 }, () => browser.newContext()));
+  const [alice, bob, resolver, reviewer] = await Promise.all(contexts.map(context => context.newPage()));
+  async function advance(seconds: number) {
+    await writeFile(clock + '.pending', String(seconds), { mode: 0o600 });
+    await rename(clock + '.pending', clock);
+  }
+  try {
+    await db.query(`
+      insert into market (id, category, question, closes_at, publication_state)
+        values ($1, 'ECONOMICS', $2, now() + interval '90 seconds', 'OPEN');
+    `, [market, question]);
+    await db.query("insert into market_rule(market_id, evidence_source, rule_text) values ($1, 'Port Gauge bulletin', 'YES at 120 or more.')", [market]);
+    await db.query("insert into resolution_terms(market_id, fallback_source, evidence_deadline) values ($1, 'Mirror bulletin', now() + interval '1 hour')", [market]);
+    await db.query("insert into credit_account(id) values ('collateral/' || $1)", [market]);
+
+    await Promise.all([login(alice!, 'alice'), login(bob!, 'bob'), login(resolver!, 'resolver', await authCode('resolver')),
+      login(reviewer!, 'resolution-reviewer', await authCode('resolution-reviewer'))]);
+    const initial = await Promise.all([alice!, bob!].map(async page =>
+      (await (await page.request.get('/api/portfolio')).json()).available as number));
+    for (const page of [alice!, bob!]) await page.getByRole('button', { name: question }).click();
+    await expect(alice!.getByText('Evidence deadline', { exact: true })).toBeVisible();
+    await alice!.getByRole('button', { name: 'Submit pair action' }).click();
+    await expect(alice!.getByText('1 pair minted.')).toBeVisible();
+    await alice!.getByRole('combobox', { name: 'Side', exact: true }).selectOption('SELL');
+    await alice!.getByRole('button', { name: 'Place limit order' }).click();
+    await expect(alice!.getByText('Limit order accepted.')).toBeVisible();
+    await bob!.getByLabel('Price (credits)').fill('70');
+    await bob!.getByLabel('Quantity', { exact: true }).fill('2');
+    await bob!.getByRole('button', { name: 'Place limit order' }).click();
+    await expect(bob!.getByTestId('reserved')).toHaveText('70');
+    await advance(120);
+
+    await resolver!.getByLabel('Evidence snapshot').fill('Port Gauge bulletin reports 123 at cutoff.');
+    await resolver!.getByLabel('Proposal rationale').fill('The recorded reading meets the threshold.');
+    await resolver!.getByRole('button', { name: 'Record proposal' }).click();
+    await expect(resolver!.getByText('Proposal recorded.')).toBeVisible();
+    await expect(bob!.getByText('Awaiting a published proposal.')).toBeVisible();
+    expect((await resolver!.request.post(`/api/staff/resolutions/${market}/1/publish`, {
+      headers: await csrf(resolver!.request),
+    })).status()).toBe(403);
+    await reviewer!.getByRole('button', { name: 'Publish proposal' }).click();
+    await expect(bob!.getByText(/Challenge deadline/)).toBeVisible();
+    await bob!.getByLabel('Challenge reason').fill('Please verify the bulletin date.');
+    await bob!.getByRole('button', { name: 'Submit challenge' }).click();
+    await expect(bob!.getByText('Your challenge: Awaiting decision')).toBeVisible();
+    await advance(49 * 3600);
+    expect((await reviewer!.request.post(`/api/staff/resolutions/${market}/1/finalize`, {
+      headers: await csrf(reviewer!.request),
+    })).status()).toBe(409);
+    await reviewer!.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('reject');
+    await reviewer!.getByLabel('Decision rationale').fill('The archived bulletin time matches the published rules.');
+    await reviewer!.getByRole('button', { name: 'Record decision' }).click();
+    await reviewer!.getByRole('button', { name: 'Approve final outcome' }).click();
+    await expect(bob!.getByRole('heading', { name: 'Settled' })).toBeVisible();
+    await expect(bob!.getByTestId('reserved')).toHaveText('0');
+    const amount = new Intl.NumberFormat('en');
+    await expect(bob!.getByTestId('available')).toHaveText(amount.format(initial[1]! + 40));
+    await expect(alice!.getByTestId('available')).toHaveText(amount.format(initial[0]! - 40));
+    await bob!.getByRole('button', { name: 'Portfolio' }).click();
+    await expect(bob!.getByRole('row').filter({ hasText: 'Settlement credit' })).toContainText('+100');
+    const { rows } = await db.query(`
+      select b.status, c.balance::int, count(r.item_id)::int as redeemed,
+        coalesce(sum(j.amount), 0)::int as posted
+      from settlement_batch b join credit_account c on c.id = 'collateral/' || b.market_id
+      join settlement_item i on i.market_id = b.market_id join settlement_redemption r on r.item_id = i.id
+      left join credit_journal j on j.settlement_item_id = i.id
+      where b.market_id = $1 group by b.status, c.balance
+    `, [market]);
+    expect(rows).toEqual([{ status: 'SETTLED', balance: 0, redeemed: 2, posted: 100 }]);
+  } finally {
+    await unlink(clock).catch(e => { if (e.code !== 'ENOENT') throw e; });
+    await Promise.all(contexts.map(context => context.close()));
+    await db.end();
+  }
+});

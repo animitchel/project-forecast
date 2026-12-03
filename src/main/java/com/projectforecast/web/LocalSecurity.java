@@ -58,6 +58,10 @@ class LocalSecurity {
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets").hasRole("MARKET_AUTHOR")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets/*/review", "/api/staff/markets/*/open")
                         .hasRole("MARKET_REVIEWER")
+                        .requestMatchers(HttpMethod.GET, "/api/staff/resolutions").hasAnyRole("RESOLVER", "RESOLUTION_REVIEWER")
+                        .requestMatchers(HttpMethod.POST, "/api/staff/resolutions/*/proposals").hasRole("RESOLVER")
+                        .requestMatchers(HttpMethod.POST, "/api/staff/resolutions/*/*/publish", "/api/staff/resolutions/*/*/finalize",
+                                "/api/staff/resolutions/*/*/challenges/*/decision").hasRole("RESOLUTION_REVIEWER")
                         .anyRequest().denyAll())
                 .requestCache(cache -> cache.disable())
                 .exceptionHandling(errors -> errors

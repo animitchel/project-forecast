@@ -2,6 +2,8 @@
 
 Status: proposed policy; counsel and product approval required before publishing contracts.
 
+The [Stage 3 local implementation](STAGE_3_RESOLUTION.md) applies the approved virtual-credit subset. It uses immutable text evidence snapshots and distinct MFA-protected resolution roles. Its polling worker reconciles and redeems positions in bounded transactions. Legacy markets without the required published terms are excluded from automated settlement.
+
 ## Market creation
 Before opening, publish an immutable rule version: precise binary question, category, territory, measurement period, UTC close time and human-readable local time, primary source and backup hierarchy, exact threshold and units, treatment of postponement/cancellation/ties/source revisions, evidence deadline, dispute window and void payout. Reject subjective or unverifiable questions. Do not silently amend an open contract; material defects require halt and the predefined correction/void policy.
 

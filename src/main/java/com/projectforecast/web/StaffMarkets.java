@@ -40,9 +40,11 @@ class StaffMarkets {
     public Board board() {
         List<Market> markets = db.sql("""
                 select m.id, m.category, m.question, m.closes_at,
-                    m.closed, m.publication_state as state, a.actor as author, r.version, r.evidence_source, r.rule_text
+                    m.closed, m.publication_state as state, a.actor as author, r.version, r.evidence_source, r.rule_text,
+                    t.fallback_source, t.evidence_deadline
                 from staff_market_audit a join market m on m.id = a.market_id
                 join market_rule r on r.market_id = m.id
+                left join resolution_terms t on t.market_id = m.id
                 where a.state = 'DRAFT'
                 order by a.occurred_at desc, m.id desc
                 """).query(Market.class).list();
@@ -57,10 +59,16 @@ class StaffMarkets {
     public String draft(String actor, Draft request) {
         String question = field(request.question(), 240, "Question");
         String source = field(request.evidenceSource(), 240, "Evidence source");
+        String fallback = field(request.fallbackSource(), 240, "Fallback source");
         String rules = field(request.ruleText(), 4000, "Market rules");
         OffsetDateTime now = now();
         if (request.category() == null || request.closesAt() == null || !request.closesAt().isAfter(now)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a category and a future cutoff");
+        }
+        if (source.equalsIgnoreCase(fallback) || request.evidenceDeadline() == null
+                || !request.evidenceDeadline().truncatedTo(ChronoUnit.MICROS)
+                .isAfter(request.closesAt().truncatedTo(ChronoUnit.MICROS))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a distinct fallback and an evidence deadline after cutoff");
         }
         String id = "simulation-" + UUID.randomUUID();
         db.sql("""
@@ -73,6 +81,9 @@ class StaffMarkets {
                 insert into market_rule (market_id, evidence_source, rule_text)
                 values (:id, :source, :rules)
                 """).param("id", id).param("source", source).param("rules", rules).update();
+        db.sql("""
+                insert into resolution_terms(market_id, fallback_source, evidence_deadline) values (:id, :source, :deadline)
+                """).param("id", id).param("source", fallback).param("deadline", request.evidenceDeadline()).update();
         audit(id, "DRAFT", actor, now);
         return id;
     }
@@ -80,7 +91,8 @@ class StaffMarkets {
     @Transactional
     public String move(String id, Step next, String actor) {
         var current = db.sql("""
-                select m.publication_state as state, m.closes_at, a.actor as author
+                select m.publication_state as state, m.closes_at, a.actor as author,
+                    exists(select 1 from resolution_terms t where t.market_id = m.id) as has_terms
                 from market m join staff_market_audit a on a.market_id = m.id and a.state = 'DRAFT'
                 where m.id = :id for update of m
                 """).param("id", id).query(CurrentStage.class).optional()
@@ -91,6 +103,9 @@ class StaffMarkets {
         OffsetDateTime now = now();
         if (!current.state().equals(next.previous) || !current.closesAt().isAfter(now)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The market is at the wrong stage or past its cutoff");
+        }
+        if (!current.hasTerms()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Create a new draft with published resolution terms");
         }
         db.sql("update market set publication_state = :state where id = :id")
                 .param("state", next.name()).param("id", id).update();
@@ -116,10 +131,12 @@ class StaffMarkets {
         return value.strip();
     }
 
-    record Draft(String question, Category category, OffsetDateTime closesAt, String evidenceSource, String ruleText) {}
+    record Draft(String question, Category category, OffsetDateTime closesAt, String evidenceSource, String ruleText,
+                 String fallbackSource, OffsetDateTime evidenceDeadline) {}
     record Board(List<Market> markets, List<Audit> audit) {}
     record Market(String id, String category, String question, OffsetDateTime closesAt, boolean closed, String state,
-                  String author, int version, String evidenceSource, String ruleText) {}
+                  String author, int version, String evidenceSource, String ruleText, String fallbackSource,
+                  OffsetDateTime evidenceDeadline) {}
     record Audit(String marketId, String state, String actor, OffsetDateTime occurredAt) {}
-    private record CurrentStage(String state, OffsetDateTime closesAt, String author) {}
+    private record CurrentStage(String state, OffsetDateTime closesAt, String author, boolean hasTerms) {}
 }

@@ -2,6 +2,8 @@
 
 Status: target design. The [Stage 1 prototype](LOCAL_PROTOTYPE.md) implements PostgreSQL-backed virtual trading through a local command-line runner and in-process services. The [Stage 2 local exchange](STAGE_2_VIRTUAL_EXPERIENCE.md) adds a session-authenticated API, browser read polling, portfolio and rule views, and staff-controlled market publication. Closing uses the same trading transaction in both local modes.
 
+[Stage 3](STAGE_3_RESOLUTION.md) adds append-only evidence and review records and a local settlement worker. A versioned payout plan and immutable redemptions let the worker reconcile and resume after restart while keeping PostgreSQL authoritative.
+
 Use a modular monolith with Java/Spring Boot and PostgreSQL, a React/TypeScript browser client and Docker development environments. Redis may support caches, rate limits and ephemeral delivery, never authoritative balances or matching order. Choose supported versions and hosting after repository inspection and deployment requirements are known.
 
 ## Modules and durable records

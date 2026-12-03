@@ -2,7 +2,7 @@
 
 Project Forecast is the internal MVP name. The team will choose the public brand together.
 
-**Status as of 2 December 2026.** The local virtual-credit browser exchange and staff market workflow are implemented. Resolution and settlement, public pilot, licences, provider contracts and production deployment are pending.
+**Status as of 3 December 2026.** The local virtual-credit browser exchange, staff market workflow, resolution, challenges and settlement are implemented. Public pilot, licences, provider contracts and production deployment are pending.
 
 The agreed direction is a centralized naira-first peer-to-peer prediction market: Nigeria first, Ghana second, with politics, sports, entertainment and economic events supported by one binary trading model. Initial development uses virtual credits only. Real-money operation requires all applicable licences and approvals before activation.
 
@@ -42,6 +42,8 @@ Open [the local exchange](http://127.0.0.1:5173/). Local setup generates separat
 
 For the staff workflow, use `market-author` and `market-reviewer`. In your authenticator app, manually add each account as time-based with its own `.otp` setup key from the same private file (six digits, 30-second period, SHA-1). Use its generated code with the account password at sign-in. Wait for the next code before signing into the same staff account again. The author drafts a market and the reviewer reviews and opens it. Use separate browser profiles to keep the staff sessions independent.
 
+Use `resolver` and `resolution-reviewer` for outcome decisions, with their own generated passwords and authenticator setup keys. To exercise the workflow, create a fictional market with a near-term cutoff, a distinct fallback source, and a later evidence deadline. Open it with the market reviewer, trade with the test accounts, then record and review evidence after cutoff. The real local app enforces the 48-hour challenge window. The automated browser test advances a clock available only on the test classpath.
+
 The account file is created with owner-only permissions. Keep it with its disposable database or schema and keep it out of Git, screenshots and logs. To demo with a fresh schema, give each schema its own ignored credential file using `FORECAST_ACCOUNTS_FILE`.
 
 With the database running and the jar built, run the browser checks from `web`:
@@ -54,12 +56,14 @@ npm test
 
 The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
 
+Run `FORECAST_RESTORE_DRILL=1 mvn verify` from the repository root to include a backup/restore check of an interrupted VOID payout. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
+
 ## Reading order
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)
 - [Compliance and release gates](docs/REGULATORY_COMPLIANCE.md)
 - [Local prototype requirements and decisions](docs/LOCAL_PROTOTYPE.md) and [Nigeria pilot counsel brief](docs/NIGERIA_PILOT_REVIEW.md)
-- [Architecture](docs/SYSTEM_ARCHITECTURE.md), [trading](docs/TRADING_ENGINE.md), [settlement](docs/MARKET_RESOLUTION.md)
+- [Architecture](docs/SYSTEM_ARCHITECTURE.md), [trading](docs/TRADING_ENGINE.md), [settlement](docs/MARKET_RESOLUTION.md), and [Stage 3 acceptance criteria](docs/STAGE_3_RESOLUTION.md)
 - [Security](docs/SECURITY_REQUIREMENTS.md), [roadmap](docs/MVP_ROADMAP.md), [decisions](docs/DECISIONS.md)
 
 ## Evidence labels
