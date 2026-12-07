@@ -85,7 +85,30 @@ class ExchangeReadModel {
                 where o.trader_id = :actor
                 order by c.audit_id desc, f.maker_sequence desc limit 25
                 """).param("actor", actor).query(Fill.class).list();
-        return new Portfolio(available, reserved, positions, orders, fills);
+        return new Portfolio(available, reserved, positions, orders, fills, closedOrders(actor));
+    }
+
+    private List<ClosedOrder> closedOrders(String actor) {
+        return db.sql("""
+                with recent as (
+                    select o.market_id, o.sequence, m.question, o.outcome, o.side, o.price, o.quantity, o.status,
+                        c.accepted_at, c.audit_id
+                    from trade_order o
+                    join market m on m.id = o.market_id
+                    join trade_command c on c.market_id = o.market_id and c.sequence = o.sequence
+                    where o.trader_id = :actor and m.pilot_only = :pilot and o.status in ('FILLED', 'CANCELLED')
+                    order by c.audit_id desc limit 25
+                )
+                select o.market_id, o.sequence, o.question, o.accepted_at, o.outcome, o.side, o.price, o.quantity,
+                    o.status, f.filled, o.quantity - f.filled as cancelled
+                from recent o
+                cross join lateral (
+                    select coalesce(sum(quantity), 0)::bigint as filled
+                    from trade_fill
+                    where market_id = o.market_id and (maker_sequence = o.sequence or taker_sequence = o.sequence)
+                ) f
+                order by o.audit_id desc
+                """).param("actor", actor).param("pilot", pilot.isMember(actor)).query(ClosedOrder.class).list();
     }
 
     public Journal journal(String actor, long before) {
@@ -128,7 +151,10 @@ class ExchangeReadModel {
                      int price, long quantity, long remaining) {}
     record Fill(String marketId, String question, OffsetDateTime acceptedAt, String side, String outcome,
                 int price, long quantity) {}
-    record Portfolio(long available, long reserved, List<Position> positions, List<OpenOrder> orders, List<Fill> fills) {}
+    record ClosedOrder(String marketId, long sequence, String question, OffsetDateTime acceptedAt, String outcome,
+                       String side, int price, long quantity, String status, long filled, long cancelled) {}
+    record Portfolio(long available, long reserved, List<Position> positions, List<OpenOrder> orders, List<Fill> fills,
+                     List<ClosedOrder> closedOrders) {}
     record JournalEntry(String id, String question, OffsetDateTime acceptedAt, String reason, long availableDelta,
                         long reservedDelta) {}
     record Journal(List<JournalEntry> entries, String nextBefore) {}

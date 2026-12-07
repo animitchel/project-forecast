@@ -38,8 +38,19 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     const positions = 'Market, Outcome, Available shares, Reserved shares';
     await expect(alice.getByRole('region', { name: positions }).getByRole('row').filter({ hasText: /fictional cup final.*NO/ })).toBeVisible();
     await expect(bob.getByRole('region', { name: positions }).getByRole('row').filter({ hasText: /fictional cup final.*YES/ })).toBeVisible();
-    await expect(bob.getByRole('row').filter({ hasText: /fictional cup final.*BUY.*YES.*60.*1/ })).toBeVisible();
+    await expect(bob.getByRole('region', { name: 'Recent fills', exact: true })
+      .getByRole('row').filter({ hasText: /fictional cup final.*BUY.*YES.*60.*1/ })).toBeVisible();
     await expect(bob.getByRole('row').filter({ hasText: 'Reserve released' })).toContainText('+70');
+    const bobHistory = bob.getByRole('region', { name: 'Recent closed orders', exact: true });
+    const aliceHistory = alice.getByRole('region', { name: 'Recent closed orders', exact: true });
+    await expect(bobHistory.getByRole('row').filter({ hasText: market }).getByRole('cell')).toHaveText([
+      /UTC$/, market, 'BUY YES', '70', 'Cancelled', '2', '1', '1',
+    ]);
+    await expect(aliceHistory.getByRole('row').filter({ hasText: market }).getByRole('cell')).toHaveText([
+      /UTC$/, market, 'SELL YES', '60', 'Filled', '1', '1', '0',
+    ]);
+    const { closedOrders } = await (await bob.request.get('/api/portfolio')).json();
+    expect(closedOrders).toEqual([expect.objectContaining({ marketId: 'fictional-final', side: 'BUY' })]);
 
     const db = testDatabase();
     await db.connect();
@@ -112,6 +123,12 @@ test('API enforces ownership, CSRF, integer input, idempotency and cutoff', asyn
       }).toBe(0);
       const { rows } = await db.query("select status from trade_order where market_id = 'cutoff-check'");
       expect(rows).toEqual([{ status: 'CANCELLED' }]);
+      const history = (await (await alice.request.get('/api/portfolio')).json()).closedOrders;
+      expect(history[0]).toMatchObject({
+        marketId: 'cutoff-check', sequence: result.result, status: 'CANCELLED', quantity: 1, filled: 0, cancelled: 1,
+      });
+      expect((await (await bob.request.get('/api/portfolio')).json()).closedOrders)
+        .not.toContainEqual(expect.objectContaining({ marketId: 'cutoff-check' }));
     } finally { await db.end(); }
   } finally {
     await aliceSession.close();

@@ -306,8 +306,20 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
             undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>Cancel order</button>])} />
         : <p className="muted">No open orders.</p>}
     </section>
-    <section className="card">
-      <h2>Recent fills</h2>
+    <section className="card" aria-labelledby="closed-orders">
+      <h2 id="closed-orders">Recent closed orders</h2>
+      {portfolio.closedOrders.length ? <>
+        <p className="muted">Up to 25 orders, newest submission first.</p>
+        <Table headings={['Submitted (UTC)', 'Market', 'Order', 'Limit (credits)', 'Status', 'Ordered', 'Filled', 'Cancelled']}
+          rows={portfolio.closedOrders.map(order => [
+            date(order.acceptedAt), order.question, `${order.side} ${order.outcome}`, number.format(order.price),
+            order.status === 'FILLED' ? 'Filled' : 'Cancelled', number.format(order.quantity),
+            number.format(order.filled), number.format(order.cancelled),
+          ])} />
+      </> : <p className="muted">No filled or cancelled orders yet.</p>}
+    </section>
+    <section className="card" aria-labelledby="recent-fills">
+      <h2 id="recent-fills">Recent fills</h2>
       {portfolio.fills.length ? <Table headings={['When (UTC)', 'Market', 'Side', 'Outcome', 'Price', 'Shares']}
         rows={portfolio.fills.map(fill => [date(fill.acceptedAt), fill.question, fill.side, fill.outcome,
           number.format(fill.price), number.format(fill.quantity)])} />

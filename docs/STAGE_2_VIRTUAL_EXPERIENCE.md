@@ -8,6 +8,12 @@ Scope approved on 2 December 2026 for one branch with three reviewable increment
 2. **Discovery and portfolio.** Users can filter all four fictional market categories, inspect rules, evidence source, cutoff, depth and recent trade information, and preview integer cost and fees before submitting. The portfolio shows available and reserved credits, positions, open orders, fills and paginated journal history. Both portfolios reconcile with PostgreSQL.
 3. **Staff market tools.** Two distinct staff identities use generated local passwords and authenticator-app MFA. An author creates a draft, and a separate reviewer reviews and opens it. Each successful transition is audited. Unpublished markets are hidden from traders and cannot receive trading commands. The rules and cutoff of an opened market are immutable. There are no resolution or payment actions.
 
+## Internal demo order history
+
+Portfolio shows the 25 most recently submitted orders that are filled or cancelled, including orders cancelled at cutoff. Each row shows the original quantity, the total filled as maker or taker, and the quantity cancelled. Traders see only their own orders in their market audience. Open orders and cancellation remain in the existing view. The history reads existing order and fill records without changing matching, balances or settlement.
+
+Acceptance checks cover a fully filled order, a partially filled order followed by cancellation, a cutoff cancellation with no fills, and isolation between accounts and market audiences.
+
 ## Decisions
 
 - Serve React and TypeScript via a loopback Vite development server that proxies same-origin API requests to the loopback Spring Boot API. Retain the standalone Stage 1 CLI. Poll read snapshots and refresh immediately after a mutation. Redis and live streams can be revisited when usage warrants them.
