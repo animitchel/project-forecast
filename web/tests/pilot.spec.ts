@@ -69,6 +69,10 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await trader.getByRole('button', { name: 'Cancel order' }).click();
     await expect(trader.getByTestId('reserved')).toHaveText('0');
     await expect(trader.getByTestId('available')).toHaveText('1,000');
+    const { closedOrders } = await (await trader.request.get('/api/portfolio')).json();
+    expect(closedOrders).toEqual([expect.objectContaining({
+      marketId: 'pilot-rehearsal-award', status: 'CANCELLED', filled: 0, cancelled: 1,
+    })]);
     await trader.getByRole('button', { name: 'Support', exact: true }).click();
     await trader.getByLabel('Synthetic support message').fill('Synthetic case to rehearse account recovery.');
     await trader.getByRole('button', { name: 'Send support request' }).click();

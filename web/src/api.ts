@@ -45,7 +45,11 @@ export type Order = { marketId: string; question: string; sequence: number; outc
   price: number; quantity: number; remaining: number };
 export type Fill = { marketId: string; question: string; acceptedAt: string; side: Side; outcome: Outcome;
   price: number; quantity: number };
-export type Portfolio = { available: number; reserved: number; positions: Position[]; orders: Order[]; fills: Fill[] };
+export type ClosedOrder = Omit<Order, 'remaining'> & {
+  acceptedAt: string; status: 'FILLED' | 'CANCELLED'; filled: number; cancelled: number;
+};
+export type Portfolio = { available: number; reserved: number; positions: Position[]; orders: Order[]; fills: Fill[];
+  closedOrders: ClosedOrder[] };
 export type JournalEntry = { id: string; question: string | null; acceptedAt: string | null; reason: string;
   availableDelta: number; reservedDelta: number };
 export type Journal = { entries: JournalEntry[]; nextBefore: string | null };
