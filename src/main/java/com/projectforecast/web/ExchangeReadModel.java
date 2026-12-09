@@ -51,6 +51,8 @@ class ExchangeReadModel {
                 """).param("id", id).query(Level.class).list();
         Rule rule = db.sql("select version, evidence_source, rule_text from market_rule where market_id = :id")
                 .param("id", id).query(Rule.class).single();
+        var settlementTerms = db.sql("select winning_payout, void_payout from resolution_terms where market_id = :id")
+                .param("id", id).query(PayoutTerms.class).optional().orElse(null);
         var lastTrade = db.sql("""
                 select max(c.accepted_at) from trade_fill f join trade_command c
                     on c.market_id = f.market_id and c.sequence = f.taker_sequence
@@ -58,7 +60,7 @@ class ExchangeReadModel {
                 """).param("id", id).query((row, i) -> row.getObject(1, OffsetDateTime.class)).optional().orElse(null);
         var window = pilot.status();
         boolean paused = member && (!pilot.configured() || !window.active(clock.instant()) || window.paused());
-        return new MarketDetail(market, levels, rule, lastTrade, paused);
+        return new MarketDetail(market, levels, rule, lastTrade, paused, settlementTerms);
     }
 
     public Portfolio portfolio(String actor) {
@@ -145,7 +147,9 @@ class ExchangeReadModel {
     record Market(String id, String category, String question, OffsetDateTime closesAt, String status) {}
     record Level(String outcome, String side, int price, long quantity) {}
     record Rule(int version, String evidenceSource, String ruleText) {}
-    record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade, boolean tradingPaused) {}
+    record PayoutTerms(int winningPayout, int voidPayout) {}
+    record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade, boolean tradingPaused,
+                        PayoutTerms settlementTerms) {}
     record Position(String marketId, String question, String outcome, long available, long reserved) {}
     record OpenOrder(String marketId, String question, long sequence, String outcome, String side,
                      int price, long quantity, long remaining) {}
