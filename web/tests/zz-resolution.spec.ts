@@ -40,6 +40,17 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(alice!.getByText('Limit order accepted.')).toBeVisible();
     await bob!.getByLabel('Price (credits)').fill('70');
     await bob!.getByLabel('Quantity', { exact: true }).fill('2');
+    const preview = bob!.getByRole('region', { name: 'Potential settlement' });
+    await expect(preview.getByRole('row').filter({ hasText: 'YES wins' }).getByRole('cell')).toHaveText(['200', '+60']);
+    await expect(preview.getByRole('row').filter({ hasText: 'YES loses' }).getByRole('cell')).toHaveText(['0', '-140']);
+    await expect(preview.getByRole('row').filter({ hasText: 'VOID' }).getByRole('cell')).toHaveText(['100', '-40']);
+    await expect(preview.getByText(/Partial fills reduce the quantity/)).toBeVisible();
+    await bob!.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption('NO');
+    await bob!.getByLabel('Price (credits)').fill('20');
+    await expect(preview.getByRole('row').filter({ hasText: 'NO wins' }).getByRole('cell')).toHaveText(['200', '+160']);
+    await expect(preview.getByRole('row').filter({ hasText: 'VOID' }).getByRole('cell')).toHaveText(['100', '+60']);
+    await bob!.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption('YES');
+    await bob!.getByLabel('Price (credits)').fill('70');
     await bob!.getByRole('button', { name: 'Place limit order' }).click();
     await expect(bob!.getByTestId('reserved')).toHaveText('70');
     await advance(120);

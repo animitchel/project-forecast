@@ -68,6 +68,10 @@ input, select, textarea { color: var(--ink); background: white; min-width: 0; wi
 .inline-form label { max-width: 12rem; }
 .ticket-summary { display: grid; gap: .35rem; margin: .9rem 0; padding: .65rem 0; border-block: 1px solid var(--line); }
 .ticket-summary span { display: flex; justify-content: space-between; gap: .5rem; }
+.order-preview { margin-bottom: .9rem; }
+.order-preview h3 { margin: .75rem 0 .4rem; }
+.order-preview table th, .order-preview table td { padding: .4rem .25rem; }
+.order-preview section p { margin-top: .6rem; }
 .table-scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
 td, th { padding: .55rem; border-bottom: 1px solid var(--line); }

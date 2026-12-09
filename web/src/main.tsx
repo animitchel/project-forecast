@@ -2,11 +2,12 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
-import type { Journal, Market, MarketDetail, Portfolio, Session, Side, Submit } from './api';
+import type { Journal, Market, MarketDetail, Outcome, Portfolio, Session, Side, Submit } from './api';
 import { categories, date, useRead } from './read';
 import { StaffWorkspace } from './StaffWorkspace';
 import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
 import { PilotEntry, PilotOperator, PilotSupport } from './PilotViews';
+import { OrderPreview, orderAmount } from './OrderPreview';
 import './styles.css';
 
 const number = new Intl.NumberFormat('en');
@@ -194,6 +195,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
           <div>
             {detail.error && <p role="alert" className="error">{detail.error}</p>}
             {detail.value && <MarketPanel key={detail.value.market.id} detail={detail.value} submit={submit}
+              portfolio={portfolio.error ? undefined : portfolio.value}
               disabled={busy || Boolean(pending) || Boolean(detail.error)} />}
           </div>
         </div>
@@ -214,20 +216,27 @@ function BalanceSummary({ portfolio }: { portfolio: Portfolio }) {
   </dl>;
 }
 
-function MarketPanel({ detail, submit, disabled }: { detail: MarketDetail; submit: Submit; disabled: boolean }) {
+function MarketPanel({ detail, submit, disabled, portfolio }: {
+  detail: MarketDetail; submit: Submit; disabled: boolean; portfolio: Portfolio | undefined;
+}) {
   const { market, levels, rule, lastTrade } = detail;
   const [side, setSide] = useState<Side>('BUY');
+  const [outcome, setOutcome] = useState<Outcome>('YES');
   const [price, setPrice] = useState('60');
   const [quantity, setQuantity] = useState('1');
   const closed = market.status === 'CLOSED';
   const ready = !closed && !disabled && !detail.tradingPaused;
-  const debit = number.format(Number(price) * Number(quantity));
+  const amount = orderAmount(price, quantity);
+  const available = portfolio && (side === 'BUY' ? portfolio.available
+    : portfolio.positions.find(position => position.marketId === market.id && position.outcome === outcome)?.available ?? 0);
+  const canSubmit = ready && amount !== undefined && available !== undefined
+    && available >= (side === 'BUY' ? amount.total : amount.shares);
 
   function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    if (!canSubmit || !amount) return;
     void submit(`/markets/${market.id}/orders`, {
-      outcome: data.get('outcome'), side, price: Number(price), quantity: Number(quantity),
+      outcome, side, price: amount.limit, quantity: amount.shares,
     }, () => 'Limit order accepted.');
   }
 
@@ -264,15 +273,13 @@ function MarketPanel({ detail, submit, disabled }: { detail: MarketDetail; submi
         <h2>Limit order</h2>
         <div className="form-grid">
           <label>Side<select value={side} onChange={e => setSide(e.target.value as Side)}><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
-          <label>Outcome<select name="outcome"><option value="YES">YES</option><option value="NO">NO</option></select></label>
+          <label>Outcome<select name="outcome" value={outcome} onChange={e => setOutcome(e.target.value as Outcome)}>
+            <option value="YES">YES</option><option value="NO">NO</option></select></label>
           <label>Price (credits)<input type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)} /></label>
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
         </div>
-        <div className="ticket-summary">
-          <span>{side === 'BUY' ? 'Maximum debit' : 'Shares reserved'} <strong>{side === 'BUY' ? `${debit} credits` : number.format(Number(quantity))}</strong></span>
-          <span>Fee <strong>0 credits</strong></span>
-        </div>
-        <button className="primary" disabled={!ready}>Place limit order</button>
+        <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} />
+        <button className="primary" disabled={!canSubmit}>Place limit order</button>
       </form>
     </div>
     <form className="card" aria-label="Complete pairs" onSubmit={pairs}>

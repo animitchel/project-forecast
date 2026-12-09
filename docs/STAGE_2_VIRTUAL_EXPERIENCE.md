@@ -14,6 +14,14 @@ Portfolio shows the 25 most recently submitted orders that are filled or cancell
 
 Acceptance checks cover a fully filled order, a partially filled order followed by cancellation, a cutoff cancellation with no fills, and isolation between accounts and market audiences.
 
+## Internal demo order preview
+
+Before submission, a buy order shows the maximum debit, the available credit balance, and the unsettled exposure for the requested quantity. Where a market has published resolution terms, show payout and net change for winning, losing and VOID outcomes assuming every requested share fills at the limit price and is held through final settlement. Partial fills scale these amounts to the filled quantity, and price improvement changes the actual cost. Legacy markets without published settlement terms show no hypothetical payout.
+
+A sell order shows the available shares for the selected outcome and the minimum proceeds if the entire order fills at the limit. Net gain on a sale needs acquisition cost history and is outside this preview. Invalid quantities, insufficient snapshot balances or shares, unavailable portfolio reads, market closure and rehearsal trading pauses disable submission in the browser. The server remains authoritative for current eligibility, inventory, reserves and execution.
+
+Acceptance checks cover both outcomes, full-fill scenarios, positive and negative VOID net changes, invalid inputs, insufficient or reserved inventory, and the legacy-market behavior.
+
 ## Decisions
 
 - Serve React and TypeScript via a loopback Vite development server that proxies same-origin API requests to the loopback Spring Boot API. Retain the standalone Stage 1 CLI. Poll read snapshots and refresh immediately after a mutation. Redis and live streams can be revisited when usage warrants them.
