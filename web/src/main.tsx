@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
-import type { Journal, Market, MarketDetail, Outcome, Portfolio, Session, Side, Submit } from './api';
+import type { Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
 import { categories, date, useRead } from './read';
 import { StaffWorkspace } from './StaffWorkspace';
 import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
@@ -332,8 +332,36 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
           number.format(fill.price), number.format(fill.quantity)])} />
         : <p className="muted">No fills yet.</p>}
     </section>
+    <PersonalSettlementHistory revision={revision} />
     <CreditHistory revision={revision} />
   </div>;
+}
+
+function PersonalSettlementHistory({ revision }: { revision: number }) {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const before = cursors.at(-1);
+  const history = useRead<SettlementHistory>(`/portfolio/settlements${before ? '?before=' + before : ''}`, revision);
+  const page = history.value;
+  const statuses = { REDEEMED: 'Redeemed', PENDING: 'Pending', BLOCKED: 'Blocked for review' };
+  return <section className="card" aria-labelledby="settlement-history">
+    <h2 id="settlement-history">Settlement history</h2>
+    <p className="muted">Final payout plans for your positions. Credits received are settlement credits, not net profit.</p>
+    {history.error && <p className="error" role="alert">{history.error}</p>}
+    {!history.error && !page && <p className="muted">Loading settlement history…</p>}
+    {page && (page.entries.length ? <Table headings={['Market', 'Position', 'Final outcome', 'Shares', 'Planned credits',
+      'Credits received', 'Status', 'Redeemed (UTC)']}
+      rows={page.entries.map(item => [item.question, item.outcome, `${item.finalOutcome} · v${item.version}`,
+        number.format(item.quantity), number.format(item.plannedCredits),
+        item.receivedCredits === null ? '—' : number.format(item.receivedCredits), statuses[item.status],
+        item.redeemedAt ? date(item.redeemedAt) : '—'])} />
+      : <p className="muted">No settlement receipts yet. Check the market’s resolution for any decision or blocked payout plan.</p>)}
+    {(cursors.length > 0 || page?.nextBefore) && <div className="pager">
+      <button disabled={!cursors.length} onClick={() => setCursors(value => value.slice(0, -1))}>Newer receipts</button>
+      <button disabled={!page?.nextBefore || Boolean(history.error)} onClick={() => {
+        if (page?.nextBefore) setCursors(value => [...value, page.nextBefore!]);
+      }}>Older receipts</button>
+    </div>}
+  </section>;
 }
 
 function CreditHistory({ revision }: { revision: number }) {

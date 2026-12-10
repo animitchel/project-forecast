@@ -19,6 +19,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await rename(clock + '.pending', clock);
   }
   try {
+    expect((await alice!.request.get('/api/portfolio/settlements')).status()).toBe(401);
     await db.query(`
       insert into market (id, category, question, closes_at, publication_state)
         values ($1, 'ECONOMICS', $2, now() + interval '90 seconds', 'OPEN');
@@ -29,6 +30,9 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
 
     await Promise.all([login(alice!, 'alice'), login(bob!, 'bob'), login(resolver!, 'resolver', await authCode('resolver')),
       login(reviewer!, 'resolution-reviewer', await authCode('resolution-reviewer'))]);
+    expect((await resolver!.request.get('/api/portfolio/settlements')).status()).toBe(403);
+    expect((await bob!.request.get('/api/portfolio/settlements?before=0')).status()).toBe(400);
+    expect((await bob!.request.get('/api/portfolio/settlements?before=not-a-cursor')).status()).toBe(400);
     const initial = await Promise.all([alice!, bob!].map(async page =>
       (await (await page.request.get('/api/portfolio')).json()).available as number));
     for (const page of [alice!, bob!]) await page.getByRole('button', { name: question }).click();
@@ -83,6 +87,13 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(alice!.getByTestId('available')).toHaveText(amount.format(initial[0]! - 40));
     await bob!.getByRole('button', { name: 'Portfolio' }).click();
     await expect(bob!.getByRole('row').filter({ hasText: 'Settlement credit' })).toContainText('+100');
+    await alice!.getByRole('button', { name: 'Portfolio' }).click();
+    const winning = bob!.getByRole('region', { name: 'Settlement history' }).getByRole('row').filter({ hasText: question });
+    const losing = alice!.getByRole('region', { name: 'Settlement history' }).getByRole('row').filter({ hasText: question });
+    await expect(winning.getByRole('cell')).toHaveText([question, 'YES', 'YES · v1', '1', '100', '100', 'Redeemed', /UTC/]);
+    await expect(losing.getByRole('cell')).toHaveText([question, 'NO', 'YES · v1', '1', '0', '0', 'Redeemed', /UTC/]);
+    await expect(bob!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);
+    await expect(alice!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);
     const { rows } = await db.query(`
       select b.status, c.balance::int, count(r.item_id)::int as redeemed,
         coalesce(sum(j.amount), 0)::int as posted

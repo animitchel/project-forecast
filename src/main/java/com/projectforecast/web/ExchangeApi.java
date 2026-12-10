@@ -51,6 +51,11 @@ class ExchangeApi {
         return reads.journal(user.getName(), before == null ? Long.MAX_VALUE : before);
     }
 
+    @GetMapping("/portfolio/settlements")
+    ExchangeReadModel.SettlementHistory settlements(Principal user, @RequestParam(required = false) Long before) {
+        return reads.settlements(user.getName(), before == null ? Long.MAX_VALUE : before);
+    }
+
     @PostMapping("/markets/{id}/pairs")
     Result pairs(@PathVariable String id, @RequestHeader("Idempotency-Key") String key,
                  @RequestBody PairRequest body, Principal user) {

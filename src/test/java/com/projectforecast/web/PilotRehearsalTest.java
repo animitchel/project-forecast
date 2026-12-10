@@ -156,6 +156,18 @@ class PilotRehearsalTest {
             assertThat(f.amount("collateral/" + MARKET)).isZero();
             assertThat(f.amount("available/" + alice)).isEqualTo(960);
             assertThat(f.amount("available/" + bob)).isEqualTo(1040);
+            var reads = f.ctx.getBean(ExchangeReadModel.class);
+            assertThat(reads.settlements(alice, Long.MAX_VALUE).entries()).singleElement()
+                    .satisfies(receipt -> {
+                        assertThat(receipt.outcome()).isEqualTo("NO");
+                        assertThat(receipt.receivedCredits()).isZero();
+                    });
+            assertThat(reads.settlements(bob, Long.MAX_VALUE).entries()).singleElement()
+                    .satisfies(receipt -> {
+                        assertThat(receipt.outcome()).isEqualTo("YES");
+                        assertThat(receipt.receivedCredits()).isEqualTo(100L);
+                    });
+            assertThat(reads.settlements("alice", Long.MAX_VALUE).entries()).isEmpty();
             assertThat(f.db.sql("select sum(balance)::bigint from credit_account").query(Long.class).single()).isZero();
         }
     }

@@ -55,4 +55,8 @@ export type Portfolio = { available: number; reserved: number; positions: Positi
 export type JournalEntry = { id: string; question: string | null; acceptedAt: string | null; reason: string;
   availableDelta: number; reservedDelta: number };
 export type Journal = { entries: JournalEntry[]; nextBefore: string | null };
+export type SettlementReceipt = { id: string; question: string; outcome: Outcome; finalOutcome: Outcome | 'VOID';
+  version: number; quantity: number; plannedCredits: number; receivedCredits: number | null;
+  redeemedAt: string | null; status: 'REDEEMED' | 'PENDING' | 'BLOCKED' };
+export type SettlementHistory = { entries: SettlementReceipt[]; nextBefore: string | null };
 export type Submit = (path: string, body: unknown, message: (result: number) => string) => Promise<void>;

@@ -139,6 +139,32 @@ class ExchangeReadModel {
                 : new Journal(items, null);
     }
 
+    public SettlementHistory settlements(String actor, long before) {
+        if (before < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid settlement history cursor");
+        }
+        var items = db.sql("""
+                select i.id::text as id, m.question, i.outcome, p.outcome as final_outcome,
+                    b.version, i.quantity, i.payout as planned_credits,
+                    case when r.item_id is not null then coalesce(j.amount, 0) end as received_credits,
+                    r.redeemed_at,
+                    case when r.item_id is not null then 'REDEEMED'
+                         when b.status = 'FAILED' then 'BLOCKED' else 'PENDING' end as status
+                from settlement_item i
+                join market m on m.id = i.market_id
+                join settlement_batch b on b.market_id = i.market_id
+                join resolution_proposal p on p.market_id = b.market_id and p.version = b.version
+                left join settlement_redemption r on r.item_id = i.id
+                left join credit_journal j on j.settlement_item_id = i.id and j.credit_account = :available
+                where i.trader_id = :actor and m.pilot_only = :pilot and i.id < :before
+                order by i.id desc limit 26
+                """).param("actor", actor).param("available", "available/" + actor)
+                .param("pilot", pilot.isMember(actor)).param("before", before).query(SettlementReceipt.class).list();
+        return items.size() > 25
+                ? new SettlementHistory(items.subList(0, 25), items.get(24).id())
+                : new SettlementHistory(items, null);
+    }
+
     private long balance(String account) {
         return db.sql("select balance from credit_account where id = :account").param("account", account)
                 .query(Long.class).single();
@@ -162,4 +188,8 @@ class ExchangeReadModel {
     record JournalEntry(String id, String question, OffsetDateTime acceptedAt, String reason, long availableDelta,
                         long reservedDelta) {}
     record Journal(List<JournalEntry> entries, String nextBefore) {}
+    record SettlementReceipt(String id, String question, String outcome, String finalOutcome, int version,
+                             long quantity, long plannedCredits, Long receivedCredits, OffsetDateTime redeemedAt,
+                             String status) {}
+    record SettlementHistory(List<SettlementReceipt> entries, String nextBefore) {}
 }

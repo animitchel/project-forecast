@@ -67,7 +67,7 @@ class LocalSecurity {
                         .requestMatchers("/api/pilot/support").hasRole("PILOT_TRADER")
                         .requestMatchers("/api/staff/pilot", "/api/staff/pilot/**").hasRole("PILOT_OPERATOR")
                         .requestMatchers("/api/session/me").authenticated()
-                        .requestMatchers("/api/markets/**", "/api/portfolio", "/api/portfolio/history")
+                        .requestMatchers("/api/markets/**", "/api/portfolio", "/api/portfolio/history", "/api/portfolio/settlements")
                         .hasAnyRole("TRADER", "PILOT_TRADER")
                         .requestMatchers(HttpMethod.GET, "/api/staff/markets").hasAnyRole("MARKET_AUTHOR", "MARKET_REVIEWER")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets").hasRole("MARKET_AUTHOR")

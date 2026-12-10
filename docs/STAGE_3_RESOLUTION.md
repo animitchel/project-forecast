@@ -16,6 +16,14 @@ Approved on 2 December 2026. Owner: Mitchel Ani. This milestone uses fictional e
 - Explicit final approval freezes the payout plan. The local worker processes it in bounded transactions. The UI reads progress and any reconciliation failure from PostgreSQL. Staff can investigate a blocked batch, but history is not editable through the application.
 - Keep the 48-hour window server-enforced. Automated tests advance an injected test clock. The deployed artifact has no test clock or endpoint for altering time.
 
+## Internal demo personal settlement history
+
+The trader portfolio includes a read-only, independently paginated history of the trader's own frozen settlement items, newest item ID first. Each receipt shows its market, held outcome, final outcome and version, share quantity, planned credits, actual credited amount and redemption time in UTC. A redeemed losing position has zero credited amount; an unredeemed item has no credited amount or redemption time. Mark unredeemed items pending or blocked according to the batch; an already redeemed item remains redeemed even if another item is blocked. If reconciliation failed before a payout plan was created, there is no receipt to display; the existing market resolution view explains the failure.
+
+Use the existing immutable payout items, final resolution, redemption records and ledger postings, with a consistent PostgreSQL read snapshot. Filter on authenticated trader and matching market audience. Use an exclusive string cursor for the bigint item identifier, at most 25 receipts per page. No new accounting, payout writes, profit estimates, or changes to release gates.
+
+Acceptance checks cover YES, NO and VOID, losing positions with zero credits, pending and blocked items, interrupted settlement and restart/replay, account and audience isolation, page boundaries and invalid cursors. The browser journey checks winning and losing receipts against the existing journal and portfolio balances.
+
 ## Testing and recovery
 
 - Run `mvn verify` with the Compose database available. Run `npm run build` and `npm test` in `web` for the browser walkthrough and regressions.
