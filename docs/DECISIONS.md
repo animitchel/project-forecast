@@ -37,6 +37,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D021 — Accepted for internal rehearsal, 11 December 2026.** Mitchel Ani approved aggregate rehearsal performance reporting from existing synthetic records. Use an operator-only read snapshot rather than analytics SDKs or additional personal data; count distinct maker/taker participants and each matched fill once. Measure elapsed support time rather than business-day compliance until coverage is agreed, and leave proposed pilot targets provisional. See the [metric definitions](STAGE_4_PILOT_READINESS.md#internal-rehearsal-performance-dashboard). No public pilot approval follows from synthetic observations.
 
+**D022 — Accepted for internal rehearsal, 11 December 2026.** Mitchel Ani approved independent trading resumption. Supersedes the single-operator resumption arrangement described by D020 while retaining immediate manual pause authority. A separate MFA reviewer can inspect incidents and credit integrity only, and approve or reject a versioned, expiring request; approval checks reconciliation and records the decision atomically with reopening. Rejecting, expiring or superseding a request does not reopen trading. See the [incident recovery workflow](STAGE_4_PILOT_READINESS.md#internal-independent-trading-resumption). Independent production reviewer appointment and R8 sign-off remain pending.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

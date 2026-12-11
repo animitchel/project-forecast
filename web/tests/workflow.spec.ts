@@ -34,6 +34,8 @@ test('staff MFA and independent review govern publication and preserve the audit
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     expect((await author.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
+    expect((await author.request.get('/api/staff/pilot/incidents')).status()).toBe(403);
+    expect((await trader.request.get('/api/staff/pilot/incidents')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/markets')).status()).toBe(403);
     expect((await author.request.get('/api/portfolio')).status()).toBe(403);
     expect((await reviewer.request.post('/api/staff/markets', {

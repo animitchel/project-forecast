@@ -84,18 +84,6 @@ class PilotRehearsal {
     }
 
     @Transactional
-    public void pause(String operator, boolean paused) {
-        configured();
-        var window = policy.lockForOperator();
-        var now = now();
-        require(window.active(now.toInstant()), HttpStatus.CONFLICT, "There is no active rehearsal window");
-        if (window.paused() != paused) {
-            db.sql("update pilot_rehearsal set paused = :pause where singleton").param("pause", paused).update();
-            audit(operator, paused ? "PAUSE" : "RESUME", null, now);
-        }
-    }
-
-    @Transactional
     public Token invite(String operator) {
         configured();
         var window = policy.lockForOperator();

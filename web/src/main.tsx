@@ -6,7 +6,7 @@ import type { Journal, Market, MarketDetail, Outcome, Portfolio, Session, Settle
 import { categories, date, useRead } from './read';
 import { StaffWorkspace } from './StaffWorkspace';
 import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
-import { PilotEntry, PilotOperator, PilotSupport } from './PilotViews';
+import { PilotEntry, PilotOperator, PilotResumeReviewer, PilotSupport } from './PilotViews';
 import { OrderPreview, orderAmount } from './OrderPreview';
 import './styles.css';
 
@@ -104,6 +104,7 @@ function Staff({ session, signOut }: { session: Session; signOut(): void }) {
     <main className="shell">
       {error && <p className="error" role="alert">{error}</p>}
       {session.authorities.includes('ROLE_PILOT_OPERATOR') ? <PilotOperator />
+        : session.authorities.includes('ROLE_PILOT_RESUME_REVIEWER') ? <PilotResumeReviewer />
         : session.authorities.some(role => role === 'ROLE_RESOLVER' || role === 'ROLE_RESOLUTION_REVIEWER')
         ? <ResolutionWorkspace resolver={session.authorities.includes('ROLE_RESOLVER')} />
         : <StaffWorkspace canAuthor={session.authorities.includes('ROLE_MARKET_AUTHOR')} />}
