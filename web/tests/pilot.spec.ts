@@ -14,9 +14,13 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
   const trader = await mobile.newPage();
   const recovery = await recoveryContext.newPage();
   try {
+    expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
     await login(operator, 'pilot-operator', await authCode('pilot-operator'));
     await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
+    const integrity = operator.getByRole('region', { name: 'Credit integrity and reconciliation' });
+    await expect(integrity.getByText('Start the rehearsal to view integrity checks.')).toBeVisible();
     await operator.getByRole('button', { name: 'Start two-week rehearsal' }).click();
+    await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
     await operator.getByRole('button', { name: 'Create synthetic invitation' }).click();
     const invitation = operator.getByLabel('Code to copy');
     await expect(invitation).toBeVisible();
@@ -55,19 +59,37 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/markets/fictional-award')).status()).toBe(404);
     expect((await trader.request.get('/api/markets/fictional-award/resolution')).status()).toBe(404);
     expect((await trader.request.get('/api/staff/pilot')).status()).toBe(403);
+    expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     await connection.detach();
 
     await trader.getByRole('button', { name: 'Place limit order' }).click();
     await expect(trader.getByTestId('reserved')).toHaveText('60');
-    await operator.getByRole('button', { name: 'Pause pilot trading' }).click();
-    await expect(trader.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
-    expect((await trader.request.post(market + '/orders', {
-      data: { side: 'BUY', outcome: 'YES', price: 60, quantity: 1 },
-      headers: { ...await csrf(trader.request), 'Idempotency-Key': 'during-pause' },
-    })).status()).toBe(409);
-    await trader.getByRole('button', { name: 'Portfolio' }).click();
-    await trader.getByRole('button', { name: 'Cancel order' }).click();
-    await expect(trader.getByTestId('reserved')).toHaveText('0');
+    const reserved = integrity.getByRole('row').filter({ hasText: 'Reserved credits vs journal' });
+    await expect(reserved.getByRole('cell')).toHaveText(['60 credits', '60 credits', '0', 'Balanced']);
+    const drill = testDatabase();
+    await drill.connect();
+    try {
+      // Deliberate isolated test-only discrepancy. The dashboard must not repair it or auto-pause.
+      await drill.query('update credit_account set balance = balance + 1 where id = $1', ['available/' + username]);
+      await expect(integrity.getByRole('alert')).toContainText('integrity checks need review');
+      await expect(integrity.getByRole('row').filter({ hasText: 'Available credits vs journal' })).toContainText('Review required');
+      await expect(operator.getByRole('button', { name: 'Pause pilot trading' })).toBeEnabled();
+      await operator.getByRole('button', { name: 'Pause pilot trading' }).click();
+      await expect(trader.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
+      expect((await trader.request.post(market + '/orders', {
+        data: { side: 'BUY', outcome: 'YES', price: 60, quantity: 1 },
+        headers: { ...await csrf(trader.request), 'Idempotency-Key': 'during-pause' },
+      })).status()).toBe(409);
+      await trader.getByRole('button', { name: 'Portfolio' }).click();
+      await trader.getByRole('button', { name: 'Cancel order' }).click();
+      await expect(trader.getByTestId('reserved')).toHaveText('0');
+      await expect(trader.getByTestId('available')).toHaveText('1,001');
+      await expect(reserved.getByRole('cell')).toHaveText(['0 credits', '0 credits', '0', 'Balanced']);
+      await expect(integrity.getByRole('alert')).toBeVisible();
+      // Restore the test fixture only; no application repair route exists.
+      await drill.query('update credit_account set balance = balance - 1 where id = $1', ['available/' + username]);
+      await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
+    } finally { await drill.end(); }
     await expect(trader.getByTestId('available')).toHaveText('1,000');
     const { closedOrders } = await (await trader.request.get('/api/portfolio')).json();
     expect(closedOrders).toEqual([expect.objectContaining({

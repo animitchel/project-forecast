@@ -46,7 +46,7 @@ Use `resolver` and `resolution-reviewer` for outcome decisions, with their own g
 
 The account file is created with owner-only permissions. Keep it with its disposable database or schema and keep it out of Git, screenshots and logs. To demo with a fresh schema, give each schema its own ignored credential file using `FORECAST_ACCOUNTS_FILE`.
 
-For the local pilot rehearsal only, add `--forecast.pilot-rehearsal=true` to the loopback Java launch command. Sign in as `pilot-operator` with its generated password and authenticator key, then start the rehearsal and issue a synthetic invitation. Use a separate browser profile for the trader. The same operator screen can pause new trading, review support cases and issue synthetic recovery codes. See the [Stage 4 rehearsal runbook](docs/STAGE_4_PILOT_READINESS.md).
+For the local pilot rehearsal only, add `--forecast.pilot-rehearsal=true` to the loopback Java launch command. Sign in as `pilot-operator` with its generated password and authenticator key, then start the rehearsal and issue a synthetic invitation. Use a separate browser profile for the trader. The same operator screen can inspect timestamped read-only credit integrity checks, pause new trading, review support cases and issue synthetic recovery codes. A discrepancy requires operator review; the dashboard never repairs balances or automatically pauses trading. See the [Stage 4 rehearsal runbook](docs/STAGE_4_PILOT_READINESS.md).
 
 With the database running and the jar built, run the browser checks from `web`:
 

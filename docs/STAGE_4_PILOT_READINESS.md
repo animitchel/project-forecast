@@ -16,6 +16,16 @@ Confirmed on 3 December 2026. Mitchel Ani owns technical work, product/operation
 - Use PostgreSQL for eligibility, one-time grants, and policy state. Retain the existing market writer, double-entry journal, HTTP rate limits, staff MFA and resolution roles. The pause holds new reservations and pair commands while allowing existing liabilities to run through normal cancellation and settlement.
 - The operator copies synthetic invite and recovery codes to a separate browser profile. Codes are never sent by the app. Use a short-lived recovery code after checking the synthetic support case. Actual proofing, notices, retention, operations coverage and lawful hosting require review.
 
+## Internal rehearsal credit integrity dashboard
+
+The MFA-authenticated pilot operator can inspect a timestamped, read-only reconciliation snapshot after the local rehearsal starts, including during a pause or after the window ends. Disabled or unstarted rehearsals show no measurements. Compute all checks within a single repeatable-read PostgreSQL transaction; scope inputs to synthetic members and the dedicated pilot market, never expose fixture account balances, tokens or credentials.
+
+- Verify one 1,000-credit journal grant per enrolled member and the cohort's total issued credits against available, reserved and collateral balances. Compare each required account with its own signed journal total (missing accounts and offsetting individual discrepancies must fail, even when aggregate totals agree).
+- Compare each member's buy reserve against remaining open buy orders and each pilot position's share reserve against remaining open sell orders, in integer units. Check market collateral against both outstanding complete-set sides before a payout plan; after planning, compare collateral to outstanding unredeemed payout obligations, not the original share counts. Flag blocked settlement batches separately.
+- Display expected and observed quantities, failing-check counts and clear pause/review guidance. A failed or unavailable snapshot is not a healthy result. This is an observation and rehearsal tool, not an automatic pause, repair, approval or payout mechanism. Existing authorization, cancellation, settlement, and release controls remain unchanged.
+
+Acceptance checks: disabled and unstarted state; healthy grant, mint, order, fill, cancellation and partial/final settlement; incorrect/missing grants or accounts, offsetting ledger mismatches, reserve and collateral discrepancies, failed settlement; denied access by other roles. Rehearse a discrepancy in a disposable test schema, pause new exposure, preserve exits, and verify the UI reports the integrity check without changing state. No production sign-off follows from this snapshot.
+
 ## Counsel handoff
 
 Use the [draft counsel packet](PILOT_COUNSEL_PACKET.md) for the review request and the [release checklist](PILOT_RELEASE_CHECKLIST.md) to track evidence and sign-off.

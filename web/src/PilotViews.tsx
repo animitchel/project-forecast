@@ -8,6 +8,40 @@ type Code = { username: string; code: string; expiresAt: string };
 type Case = { id: string; traderId: string; topic: string; message: string; openedAt: string; reply: string | null };
 type Board = { configured: boolean; active: boolean; occupied: number; enrolled: number; cap: number;
   window: { startsAt: string | null; endsAt: string | null; paused: boolean }; cases: Case[] };
+type IntegrityCheck = { label: string; unit: 'credits' | 'count'; expected: number; actual: number; discrepancies: number };
+type IntegritySnapshot = { state: 'DISABLED' | 'NOT_STARTED' | 'AVAILABLE'; checkedAt: string | null; checks: IntegrityCheck[] };
+const number = new Intl.NumberFormat('en');
+
+function CreditIntegrity({ revision }: { revision: number }) {
+  const read = useRead<IntegritySnapshot>('/staff/pilot/reconciliation', revision);
+  const snapshot = read.value;
+  const failed = (check: IntegrityCheck) => check.discrepancies > 0 || check.expected !== check.actual;
+  const issues = snapshot?.checks.filter(failed).length ?? 0;
+  return <section className="card stack" aria-labelledby="credit-integrity">
+    <h2 id="credit-integrity">Credit integrity and reconciliation</h2>
+    <p className="muted">Synthetic rehearsal only · read-only checks · virtual credits</p>
+    {read.error ? <p className="error" role="alert">Integrity snapshot unavailable. Do not treat this as a healthy result. {read.error}</p>
+      : !snapshot ? <p>Loading integrity checks…</p>
+      : snapshot.state !== 'AVAILABLE' ? <p>{snapshot.state === 'DISABLED' ? 'Rehearsal disabled.' : 'Start the rehearsal to view integrity checks.'}</p>
+      : <>
+        <p className="muted">Checked {snapshot.checkedAt ? date(snapshot.checkedAt) : '—'}</p>
+        {issues > 0 ? <p className="notice error" role="alert">{issues} integrity {issues === 1 ? 'check needs' : 'checks need'} review.
+          Pause new trading if active, preserve records and investigate before resuming.</p>
+          : <p>All {snapshot.checks.length} integrity checks balanced.</p>}
+        <div className="table-scroll" role="region" aria-label="Integrity checks" tabIndex={0}><table>
+          <thead><tr>{['Check', 'Expected', 'Observed', 'Discrepancies', 'Status'].map(heading => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
+          <tbody>{snapshot.checks.map(check => <tr key={check.label}>
+            <th scope="row">{check.label}</th>
+            <td>{number.format(check.expected)}{check.unit === 'credits' ? ' credits' : ''}</td>
+            <td>{number.format(check.actual)}{check.unit === 'credits' ? ' credits' : ''}</td>
+            <td>{number.format(check.discrepancies)}</td>
+            <td className={failed(check) ? 'error' : ''}>{failed(check) ? 'Review required' : 'Balanced'}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <p className="muted">This snapshot does not pause trading automatically, repair balances or approve a public pilot.</p>
+      </>}
+  </section>;
+}
 
 function useAction() {
   const [revision, setRevision] = useState(0);
@@ -153,6 +187,7 @@ export function PilotOperator() {
           </div>}
         </>}
     </section>}
+    <CreditIntegrity revision={action.revision} />
     {code && <section className="card stack">
       <h2>One-time code</h2>
       <p>{code.username} · Expires {date(code.expiresAt)}</p>

@@ -30,6 +30,8 @@ test('staff MFA and independent review govern publication and preserve the audit
     expect((await directLogin(deniedContext.request, 'market-author', authorCode)).status()).toBe(401);
     await login(reviewer, 'market-reviewer', await authCode('market-reviewer'));
     await login(trader, 'bob');
+    expect((await author.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
+    expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/markets')).status()).toBe(403);
     expect((await author.request.get('/api/portfolio')).status()).toBe(403);
     expect((await reviewer.request.post('/api/staff/markets', {

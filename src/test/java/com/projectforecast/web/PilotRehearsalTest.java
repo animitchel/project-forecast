@@ -45,14 +45,19 @@ class PilotRehearsalTest {
                     .hasMessageContaining("disabled");
             assertThat(f.pilot.board().enrolled()).isZero();
             assertThat(f.amount("issuance")).isEqualTo(-2000);
+            assertThat(f.snapshot().state()).isEqualTo("DISABLED");
+            assertThat(f.snapshot().checks()).isEmpty();
         }
     }
 
     @Test
     void verifiesEligibilityAcknowledgementsAndConcurrentInviteReplayExactlyOnce() throws Exception {
         try (var f = new Fixture(temp, true)) {
+            assertThat(f.snapshot().state()).isEqualTo("NOT_STARTED");
+            assertThat(f.snapshot().checks()).isEmpty();
             assertThatThrownBy(() -> f.pilot.invite(OPERATOR)).hasMessageContaining("unavailable");
             f.pilot.start(OPERATOR);
+            f.assertHealthy();
             var code = f.pilot.invite(OPERATOR);
             assertThatThrownBy(() -> f.pilot.enroll(input(code.code(), "OTHER", true, true))).hasMessageContaining("Lagos");
             assertThatThrownBy(() -> f.pilot.enroll(input(code.code(), PilotPolicy.TERRITORY, false, true)))
@@ -76,6 +81,8 @@ class PilotRehearsalTest {
                     .query(Long.class).single()).isEqualTo(1);
             assertThat(f.db.sql("select terms_version || ':' || privacy_version from pilot_member")
                     .query(String.class).single()).isEqualTo(PilotPolicy.TERMS + ":" + PilotPolicy.PRIVACY);
+            f.assertHealthy();
+            assertThat(f.check("Synthetic grants").expected()).isEqualTo(1000);
         }
     }
 
@@ -126,18 +133,24 @@ class PilotRehearsalTest {
             f.pilot.start(OPERATOR);
             String alice = f.enroll();
             String bob = f.enroll();
+            f.assertHealthy();
             assertThatThrownBy(() -> f.trading.execute(TradeCommand.pairs(MARKET, "alice", MINT, "wrong-audience", 1)))
                     .hasMessageContaining("Unknown market");
             assertThatThrownBy(() -> f.trading.execute(TradeCommand.pairs("fictional-award", alice, MINT, "wrong-audience", 1)))
                     .hasMessageContaining("Unknown market");
             f.trading.execute(TradeCommand.pairs(MARKET, alice, MINT, "mint", 1));
             f.trading.execute(TradeCommand.order(MARKET, alice, "ask", YES, SELL, 60, 1));
+            f.assertHealthy();
             long order = f.trading.execute(TradeCommand.order(MARKET, bob, "bid", YES, BUY, 70, 2));
+            f.assertHealthy();
+            assertThat(f.check("Reserved credits vs journal").actual()).isEqualTo(70);
+            assertThat(f.check("Market collateral vs journal").actual()).isEqualTo(100);
             f.pilot.pause(OPERATOR, true);
             assertThatThrownBy(() -> f.trading.execute(TradeCommand.order(MARKET, bob, "new", YES, BUY, 70, 1)))
                     .hasMessageContaining("unavailable");
             assertThat(f.trading.execute(TradeCommand.cancel(MARKET, bob, "cancel", order))).isEqualTo(1);
             assertThat(f.amount("reserved/" + bob)).isZero();
+            f.assertHealthy();
             f.clock.now = f.clock.now.plus(14, ChronoUnit.DAYS);
             f.trading.execute(TradeCommand.close(MARKET, "close"));
             int version = f.resolutions.propose(MARKET, "resolver",
@@ -152,7 +165,11 @@ class PilotRehearsalTest {
                     new Resolutions.DecisionInput(false, "The bulletin identifies the best-film winner."));
             f.clock.now = f.clock.now.plus(48, ChronoUnit.HOURS);
             f.resolutions.finalizeOutcome(MARKET, version, "resolution-reviewer");
+            f.assertHealthy();
+            assertThat(f.settlement.process(MARKET, 1)).isFalse();
+            f.assertHealthy();
             assertThat(f.settlement.process(MARKET, 10)).isTrue();
+            f.assertHealthy();
             assertThat(f.amount("collateral/" + MARKET)).isZero();
             assertThat(f.amount("available/" + alice)).isEqualTo(960);
             assertThat(f.amount("available/" + bob)).isEqualTo(1040);
@@ -169,6 +186,82 @@ class PilotRehearsalTest {
                     });
             assertThat(reads.settlements("alice", Long.MAX_VALUE).entries()).isEmpty();
             assertThat(f.db.sql("select sum(balance)::bigint from credit_account").query(Long.class).single()).isZero();
+        }
+    }
+
+    @Test
+    void detectsOffsettingAccountErrorsMissingGrantAndMissingAccount() {
+        try (var f = new Fixture(temp, true)) {
+            f.pilot.start(OPERATOR);
+            String one = f.enroll();
+            String two = f.enroll();
+            // An unrelated fixture balance is outside this dashboard's audience.
+            f.db.sql("update credit_account set balance = 2 where id = 'available/alice'").update();
+            f.assertHealthy();
+            f.db.sql("update credit_account set balance = balance + 1 where id = :id").param("id", "available/" + one).update();
+            f.db.sql("update credit_account set balance = balance - 1 where id = :id").param("id", "available/" + two).update();
+            var available = f.check("Available credits vs journal");
+            assertThat(available.expected()).isEqualTo(2000);
+            assertThat(available.actual()).isEqualTo(2000);
+            assertThat(available.discrepancies()).isEqualTo(2);
+            assertThat(f.check("Cohort credit conservation").discrepancies()).isZero();
+            f.db.sql("delete from credit_account where id = :id").param("id", "reserved/" + one).update();
+            assertThat(f.check("Reserved credits vs journal").discrepancies()).isEqualTo(1);
+            assertThat(f.check("Buy reserve mismatches").actual()).isEqualTo(1);
+
+            // Create an incomplete synthetic enrollment in this isolated schema, without rewriting the journal.
+            var invite = f.pilot.invite(OPERATOR);
+            f.db.sql("insert into trader(id, eligible) values (:id, true)").param("id", invite.username()).update();
+            f.db.sql("""
+                    insert into pilot_member(trader_id, invite_hash, territory, synthetic_adult, terms_version, privacy_version, accepted_at)
+                    select username, token_hash, 'NG-LA', true, :terms, :privacy, issued_at from pilot_invite where username = :id
+                    """).param("id", invite.username()).param("terms", PilotPolicy.TERMS).param("privacy", PilotPolicy.PRIVACY).update();
+            var grants = f.check("Synthetic grants");
+            assertThat(grants.expected()).isEqualTo(3000);
+            assertThat(grants.actual()).isEqualTo(2000);
+            assertThat(grants.discrepancies()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void detectsReserveAndCollateralErrorsAndBlockedPartialSettlement() {
+        try (var f = new Fixture(temp, true)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            f.trading.execute(TradeCommand.pairs(MARKET, trader, MINT, "mint", 1));
+            long buy = f.trading.execute(TradeCommand.order(MARKET, trader, "bid", YES, BUY, 40, 1));
+            f.assertHealthy();
+            f.db.sql("update credit_account set balance = 39 where id = :id").param("id", "reserved/" + trader).update();
+            assertThat(f.check("Buy reserve mismatches").actual()).isEqualTo(1);
+            f.db.sql("update credit_account set balance = 40 where id = :id").param("id", "reserved/" + trader).update();
+            f.trading.execute(TradeCommand.cancel(MARKET, trader, "cancel-buy", buy));
+            f.db.sql("update credit_account set balance = 99 where id = :id").param("id", "collateral/" + MARKET).update();
+            assertThat(f.check("Collateral backing mismatches").actual()).isEqualTo(1);
+            f.db.sql("update credit_account set balance = 100 where id = :id").param("id", "collateral/" + MARKET).update();
+            long sell = f.trading.execute(TradeCommand.order(MARKET, trader, "ask", YES, SELL, 60, 1));
+            f.assertHealthy();
+            // Deliberate test-only corruption of the stored share reserve without changing total shares.
+            f.db.sql("update position set reserved = 0, available = 1 where trader_id = :trader and outcome = 'YES' and market_id = :market")
+                    .param("trader", trader).param("market", MARKET).update();
+            assertThat(f.check("Sell share reserve mismatches").actual()).isEqualTo(1);
+            f.db.sql("update position set reserved = 1, available = 0 where trader_id = :trader and outcome = 'YES' and market_id = :market")
+                    .param("trader", trader).param("market", MARKET).update();
+            f.trading.execute(TradeCommand.cancel(MARKET, trader, "cancel", sell));
+            f.clock.now = f.clock.now.plus(14, ChronoUnit.DAYS);
+            f.trading.execute(TradeCommand.close(MARKET, "close"));
+            int version = f.resolutions.propose(MARKET, "resolver", new Resolutions.ProposalInput(
+                    Resolutions.Outcome.VOID, Resolutions.Source.PRIMARY, "The fictional award was cancelled.", "Published VOID rule applies."));
+            f.resolutions.publish(MARKET, version, "resolution-reviewer");
+            f.clock.now = f.clock.now.plus(48, ChronoUnit.HOURS);
+            f.resolutions.finalizeOutcome(MARKET, version, "resolution-reviewer");
+            assertThat(f.settlement.process(MARKET, 1)).isFalse();
+            f.assertHealthy();
+            assertThat(f.check("Market collateral vs journal").actual()).isEqualTo(50);
+            f.db.sql("update credit_account set balance = 49 where id = :id").param("id", "collateral/" + MARKET).update();
+            assertThat(f.check("Collateral backing mismatches").actual()).isEqualTo(1);
+            assertThat(f.settlement.process(MARKET, 1)).isFalse();
+            assertThat(f.check("Blocked settlements").actual()).isEqualTo(1);
+            assertThat(f.amount("collateral/" + MARKET)).isEqualTo(49);
         }
     }
 
@@ -209,6 +302,24 @@ class PilotRehearsalTest {
 
         long amount(String id) {
             return db.sql("select balance from credit_account where id = :id").param("id", id).query(Long.class).single();
+        }
+
+        PilotReconciliation.Snapshot snapshot() {
+            return ctx.getBean(PilotReconciliation.class).snapshot();
+        }
+
+        PilotReconciliation.Check check(String label) {
+            return snapshot().checks().stream().filter(check -> check.label().equals(label)).findFirst().orElseThrow();
+        }
+
+        void assertHealthy() {
+            var snapshot = snapshot();
+            assertThat(snapshot.state()).isEqualTo("AVAILABLE");
+            assertThat(snapshot.checkedAt()).isNotNull();
+            assertThat(snapshot.checks()).hasSize(9).allSatisfy(check -> {
+                assertThat(check.discrepancies()).as(check.label()).isZero();
+                assertThat(check.actual()).as(check.label()).isEqualTo(check.expected());
+            });
         }
 
         @Override public void close() {
