@@ -39,6 +39,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D022 — Accepted for internal rehearsal, 11 December 2026.** Mitchel Ani approved independent trading resumption. Supersedes the single-operator resumption arrangement described by D020 while retaining immediate manual pause authority. A separate MFA reviewer can inspect incidents and credit integrity only, and approve or reject a versioned, expiring request; approval checks reconciliation and records the decision atomically with reopening. Rejecting, expiring or superseding a request does not reopen trading. See the [incident recovery workflow](STAGE_4_PILOT_READINESS.md#internal-independent-trading-resumption). Independent production reviewer appointment and R8 sign-off remain pending.
 
+**D023 — Accepted for internal development, 11 December 2026.** Mitchel Ani approved GitHub continuous verification of the local demo. Reuse the existing Compose database, Maven and locked frontend build rather than introducing an external test service or deployment pipeline. Verify the review branch and PR merge candidate with read-only permissions, ephemeral synthetic data and no sensitive artifacts. See the [CI plan](CI.md). Required repository checks, production deployment and release approvals remain separate decisions.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

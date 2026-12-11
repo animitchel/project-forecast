@@ -1,0 +1,33 @@
+# Continuous integration (internal demo)
+
+Approved scope: verify the existing internal demo on clean GitHub-hosted Linux runners; do not deploy, publish artifacts, access production systems, or merge anything.
+
+## Requirements and acceptance criteria
+
+- Run on pushes to `main` and `aniM/**`, and pull requests targeting `main`. Check the ordinary pull-request merge candidate, not a privileged `pull_request_target` event. Cancel superseded runs of the same ref; keep the branch and PR checks independent.
+- Set up Java 25 and Node.js 24, start an isolated disposable PostgreSQL 18 Compose project, wait for its health check, run the existing Maven build and integration suite including the restore drill, then perform a locked frontend dependency install, build and Chromium end-to-end suite. Fail if any check fails. Always attempt to tear down the run's Compose project and volume after database startup was attempted. Use a finite job timeout.
+- Use read-only repository permission, no persisted checkout credential, and official setup actions pinned to verified commit SHAs. Cache dependencies only, not generated credentials, compiled output, browser recordings or database data. No secrets, deployment credentials, real-money features or external enrollment are introduced. Do not upload test artifacts (which may include synthetic account or one-time code material).
+- Show results in the GitHub Actions job and step logs. A successful run is engineering verification, not launch or legal sign-off. Branch protection is a separate repository decision; the workflow must not modify it.
+- Validate the workflow structure and run its underlying commands against a fresh disposable local database; confirm the matching GitHub Actions commit/run if accessible. Distinguish provider results from local runs.
+
+## Local reproduction
+
+Use the repository's Java 25, Node.js 24, Maven and Docker Compose prerequisites. From the root of a fresh local test checkout, choose an unused port and unique Compose project name (do not reuse a project that holds data you want to preserve):
+
+```sh
+export COMPOSE_PROJECT_NAME=forecast-ci-local
+export FORECAST_DB_PORT=55433
+docker compose up -d --wait db
+FORECAST_RESTORE_DRILL=1 mvn -B -ntp clean verify
+cd web
+npm ci
+npx playwright install chromium --only-shell
+npm run build
+npm test
+cd ..
+docker compose down --volumes --remove-orphans
+```
+
+Only remove volumes for that expressly disposable test project. On Linux CI, Playwright also installs its browser system dependencies. No credentials need to be added to the repository. If a run fails, inspect the failing step and reproduce it in a clean test checkout; do not weaken a test or an eligibility gate to obtain a passing result.
+
+Pinned action releases verified 11 December 2026: [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1), [setup-java v6.3.0](https://github.com/actions/setup-java/releases/tag/v6.3.0), [setup-node v7.2.0](https://github.com/actions/setup-node/releases/tag/v7.2.0). Review new releases and update their immutable commit pins explicitly; do not replace them with moving tags.
