@@ -1,22 +1,31 @@
 import { expect, test } from '@playwright/test';
-import { authCode, csrf, login, testDatabase } from './fixtures';
+import { authCode, credentials, csrf, login, testDatabase } from './fixtures';
 
 const initialPassword = 'synthetic-pilot-first-password';
 const newPassword = 'synthetic-pilot-recovered-password';
 const market = '/api/markets/pilot-rehearsal-award';
 
 test('rehearses mobile invitation, pilot trading pause, support and session recovery', async ({ browser }) => {
-  test.setTimeout(85_000);
+  test.setTimeout(100_000);
   const adminContext = await browser.newContext();
   const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
   const recoveryContext = await browser.newContext();
+  const reviewerContext = await browser.newContext();
   const operator = await adminContext.newPage();
   const trader = await mobile.newPage();
   const recovery = await recoveryContext.newPage();
+  const reviewer = await reviewerContext.newPage();
   try {
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(401);
     await login(operator, 'pilot-operator', await authCode('pilot-operator'));
+    expect((await reviewer.request.post('/api/session/login', { headers: await csrf(reviewer.request),
+      form: { username: 'pilot-resume-reviewer', password: await credentials('pilot-resume-reviewer') } })).status()).toBe(401);
+    await login(reviewer, 'pilot-resume-reviewer', await authCode('pilot-resume-reviewer'));
+    await expect(reviewer.getByRole('heading', { name: 'Independent resumption review' })).toBeVisible();
+    expect((await reviewer.request.get('/api/staff/pilot')).status()).toBe(403);
+    expect((await reviewer.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
+    expect((await reviewer.request.post('/api/staff/pilot/pause', { headers: await csrf(reviewer.request), data: { reason: 'Not allowed' } })).status()).toBe(403);
     await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
     const integrity = operator.getByRole('region', { name: 'Credit integrity and reconciliation' });
     const metrics = operator.getByRole('region', { name: 'Rehearsal performance' });
@@ -85,6 +94,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
       await expect(integrity.getByRole('alert')).toContainText('integrity checks need review');
       await expect(integrity.getByRole('row').filter({ hasText: 'Available credits vs journal' })).toContainText('Review required');
       await expect(operator.getByRole('button', { name: 'Pause pilot trading' })).toBeEnabled();
+      await operator.getByLabel('Pause reason').fill('Synthetic ledger discrepancy drill.');
       await operator.getByRole('button', { name: 'Pause pilot trading' }).click();
       await expect(trader.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
       expect((await trader.request.post(market + '/orders', {
@@ -97,6 +107,16 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
       await expect(trader.getByTestId('available')).toHaveText('1,001');
       await expect(reserved.getByRole('cell')).toHaveText(['0 credits', '0 credits', '0', 'Balanced']);
       await expect(integrity.getByRole('alert')).toBeVisible();
+      await operator.getByLabel('Investigation and resumption rationale').fill('Synthetic investigation recorded.');
+      await operator.getByRole('button', { name: 'Request resumption' }).click();
+      await expect(operator.getByText('Resumption requested.')).toBeVisible();
+      const incident = await (await operator.request.get('/api/staff/pilot/incidents')).json();
+      const requestId = incident.requests[0].id;
+      const decisionPath = `/api/staff/pilot/resume-requests/${requestId}/decision`;
+      expect((await operator.request.post('/api/staff/pilot/resume', { headers: await csrf(operator.request) })).status()).toBe(403);
+      expect((await operator.request.post(decisionPath, { headers: await csrf(operator.request), data: { approved: true, reason: 'Self approval' } })).status()).toBe(403);
+      expect((await reviewer.request.post(decisionPath, { headers: await csrf(reviewer.request), data: { approved: true, reason: 'Unbalanced fixture' } })).status()).toBe(409);
+      expect((await (await operator.request.get('/api/staff/pilot/incidents')).json()).paused).toBe(true);
       // Restore the test fixture only; no application repair route exists.
       await drill.query('update credit_account set balance = balance - 1 where id = $1', ['available/' + username]);
       await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
@@ -155,7 +175,17 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     } finally { await db.end(); }
 
     // A second synthetic account completes a matched trade with the recovered account.
-    await operator.getByRole('button', { name: 'Resume pilot trading' }).click();
+    await reviewer.getByLabel('Resumption decision').selectOption('reject');
+    await reviewer.getByLabel('Review rationale').fill('Require updated reconciliation evidence.');
+    await reviewer.getByRole('button', { name: 'Record resumption decision' }).click();
+    await expect(reviewer.getByText('Resumption rejected.')).toBeVisible();
+    await operator.getByLabel('Investigation and resumption rationale').fill('Synthetic fixture now reconciles.');
+    await operator.getByRole('button', { name: 'Request resumption' }).click();
+    await expect(operator.getByText('Resumption requested.')).toBeVisible();
+    await reviewer.getByLabel('Resumption decision').selectOption('approve');
+    await reviewer.getByLabel('Review rationale').fill('Independent review confirmed all checks.');
+    await reviewer.getByRole('button', { name: 'Record resumption decision' }).click();
+    await expect(reviewer.getByText('Pilot trading resumed by independent approval.')).toBeVisible();
     await expect(operator.getByRole('button', { name: 'Pause pilot trading' })).toBeEnabled();
     const invite = await operator.request.post('/api/staff/pilot/invites', { headers: await csrf(operator.request) });
     expect(invite.status()).toBe(201);
@@ -183,6 +213,6 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(metric('Matched shares')).toHaveText('1');
     await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
   } finally {
-    await Promise.all([adminContext.close(), mobile.close(), recoveryContext.close()]);
+    await Promise.all([adminContext.close(), mobile.close(), recoveryContext.close(), reviewerContext.close()]);
   }
 });

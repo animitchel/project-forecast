@@ -21,7 +21,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.server.ResponseStatusException;
 
 import static com.projectforecast.TradeCommand.Operation.MINT;
 import static com.projectforecast.TradeCommand.Outcome.YES;
@@ -32,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PilotRehearsalTest {
     private static final String OPERATOR = "pilot-operator";
+    private static final String REVIEWER = "pilot-resume-reviewer";
     private static final String MARKET = PilotPolicy.MARKET;
     private static final String PASSWORD = "synthetic-test-passphrase";
     @TempDir Path temp;
@@ -49,6 +53,7 @@ class PilotRehearsalTest {
             assertThat(f.snapshot().checks()).isEmpty();
             assertThat(f.metrics().state()).isEqualTo("DISABLED");
             assertThat(f.metrics().trading()).isNull();
+            assertThatThrownBy(() -> f.incidents.pause(OPERATOR, "Synthetic incident.")).hasMessageContaining("disabled");
         }
     }
 
@@ -147,7 +152,7 @@ class PilotRehearsalTest {
             f.assertHealthy();
             assertThat(f.check("Reserved credits vs journal").actual()).isEqualTo(70);
             assertThat(f.check("Market collateral vs journal").actual()).isEqualTo(100);
-            f.pilot.pause(OPERATOR, true);
+            f.incidents.pause(OPERATOR, "Synthetic operational drill.");
             assertThatThrownBy(() -> f.trading.execute(TradeCommand.order(MARKET, bob, "new", YES, BUY, 70, 1)))
                     .hasMessageContaining("unavailable");
             assertThat(f.trading.execute(TradeCommand.cancel(MARKET, bob, "cancel", order))).isEqualTo(1);
@@ -244,7 +249,7 @@ class PilotRehearsalTest {
             f.pilot.reply(OPERATOR, caseTwo, "Synthetic answer.");
             assertThat(f.metrics().support()).isEqualTo(new PilotMetrics.Support(2, 0, 2, 20.0));
 
-            f.pilot.pause(OPERATOR, true);
+            f.incidents.pause(OPERATOR, "Synthetic metrics drill.");
             assertThat(f.metrics().trading()).isEqualTo(expected);
             f.clock.now = start.plus(14, ChronoUnit.DAYS);
             assertThat(f.metrics().endsAt().toInstant()).isEqualTo(f.clock.now);
@@ -256,6 +261,90 @@ class PilotRehearsalTest {
             f.pilot.reply(OPERATOR, afterEnd, "Post-window reply.");
             assertThat(f.metrics().support()).isEqualTo(new PilotMetrics.Support(4, 1, 3, 30.0));
             assertThat(f.metrics().trading()).isEqualTo(expected);
+            f.assertHealthy();
+        }
+    }
+
+    @Test
+    void independentResumptionRejectsLegacyStaleExpiredAndRejectedRequests() {
+        try (var f = new Fixture(temp, true)) {
+            f.pilot.start(OPERATOR);
+            // A pre-V10 paused window has no incident. Never manufacture approval or reopen it.
+            f.db.sql("update pilot_rehearsal set paused = true where singleton").update();
+            assertThat(f.incidents.board().paused()).isTrue();
+            assertThat(f.incidents.board().incident()).isNull();
+            assertThatThrownBy(() -> f.incidents.request(OPERATOR, 1, "No incident")).hasMessageContaining("current paused incident");
+            assertThatThrownBy(() -> f.incidents.pause(OPERATOR, " ")).hasMessageContaining("synthetic reason");
+            assertThatThrownBy(() -> f.incidents.pause(REVIEWER, "Unauthorised pause")).hasMessageContaining("staff role");
+            f.incidents.pause(OPERATOR, "Recorded legacy pause.");
+            long incident = f.incidents.board().incident().id();
+            assertThatThrownBy(() -> f.incidents.request(REVIEWER, incident, "Unauthorised request")).hasMessageContaining("staff role");
+            f.incidents.request(OPERATOR, incident, "Investigation complete.");
+            long first = f.incidents.board().requests().getFirst().id();
+            assertThatThrownBy(() -> f.incidents.request(OPERATOR, incident, "Duplicate request")).hasMessageContaining("already pending");
+            assertThatThrownBy(() -> f.incidents.decide(OPERATOR, first, true, "Self approval")).hasMessageContaining("staff role");
+            f.incidents.decide(REVIEWER, first, false, "More evidence needed.");
+            assertThat(f.incidents.board().requests().getFirst().approved()).isFalse();
+            assertThat(f.incidents.board().paused()).isTrue();
+            f.incidents.request(OPERATOR, incident, "Additional evidence.");
+            long second = f.incidents.board().requests().getFirst().id();
+            f.clock.now = f.clock.now.plus(24, ChronoUnit.HOURS);
+            assertThatThrownBy(() -> f.incidents.decide(REVIEWER, second, true, "Too late")).hasMessageContaining("expired");
+            f.incidents.request(OPERATOR, incident, "Fresh evidence.");
+            long third = f.incidents.board().requests().getFirst().id();
+            f.incidents.pause(OPERATOR, "New incident supersedes request.");
+            assertThatThrownBy(() -> f.incidents.decide(REVIEWER, third, true, "Old incident")).hasMessageContaining("current paused incident");
+            long current = f.incidents.board().incident().id();
+            assertThat(current).isNotEqualTo(incident);
+            f.incidents.request(OPERATOR, current, "New incident investigated.");
+            long last = f.incidents.board().requests().getFirst().id();
+            f.clock.now = f.clock.now.plus(14, ChronoUnit.DAYS);
+            assertThatThrownBy(() -> f.incidents.decide(REVIEWER, last, true, "Window ended")).hasMessageContaining("active rehearsal window");
+            assertThat(f.incidents.board().paused()).isTrue();
+            assertThat(f.db.sql("select count(*) from pilot_resume_request").query(Long.class).single()).isEqualTo(4);
+            assertThat(f.db.sql("select count(*) from pilot_resume_decision").query(Long.class).single()).isEqualTo(1);
+            assertThatThrownBy(() -> f.db.sql("update pilot_pause_incident set reason = 'rewritten'").update()).isInstanceOf(DataAccessException.class);
+            assertThatThrownBy(() -> f.db.sql("delete from pilot_resume_request").update()).isInstanceOf(DataAccessException.class);
+            assertThatThrownBy(() -> f.db.sql("update pilot_resume_decision set approved = true").update()).isInstanceOf(DataAccessException.class);
+        }
+    }
+
+    @Test
+    void approvalRechecksIntegrityAndConcurrentApprovalResumesExactlyOnce() throws Exception {
+        try (var f = new Fixture(temp, true)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            f.incidents.pause(OPERATOR, "Investigate test discrepancy.");
+            f.incidents.request(OPERATOR, f.incidents.board().incident().id(), "Test verification request.");
+            long request = f.incidents.board().requests().getFirst().id();
+            f.db.sql("update credit_account set balance = 999 where id = :id").param("id", "available/" + trader).update();
+            assertThatThrownBy(() -> f.incidents.decide(REVIEWER, request, true, "Attempt while unbalanced"))
+                    .hasMessageContaining("Credit integrity must reconcile");
+            assertThat(f.incidents.board().paused()).isTrue();
+            assertThat(f.incidents.board().requests().getFirst().approved()).isNull();
+            // Restore only the deliberately corrupted disposable fixture.
+            f.db.sql("update credit_account set balance = 1000 where id = :id").param("id", "available/" + trader).update();
+            var barrier = new CyclicBarrier(2);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                java.util.concurrent.Callable<Boolean> approve = () -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    try { f.incidents.decide(REVIEWER, request, true, "Independently reconciled."); return true; }
+                    catch (ResponseStatusException | ConcurrencyFailureException conflict) { return false; }
+                };
+                var one = pool.submit(approve);
+                var two = pool.submit(approve);
+                assertThat(java.util.List.of(one.get(10, TimeUnit.SECONDS), two.get(10, TimeUnit.SECONDS))).containsExactlyInAnyOrder(true, false);
+            }
+            assertThat(f.incidents.board().paused()).isFalse();
+            var decision = f.incidents.board().requests().getFirst();
+            assertThat(decision.approved()).isTrue();
+            assertThat(decision.reviewer()).isEqualTo(REVIEWER);
+            assertThat(decision.checkedAt()).isNotNull();
+            assertThat(f.db.sql("select count(*) from pilot_audit where action = 'RESUME' and actor = :reviewer")
+                    .param("reviewer", REVIEWER).query(Long.class).single()).isEqualTo(1);
+            assertThatThrownBy(() -> f.incidents.decide(REVIEWER, request, true, "Replay")).isInstanceOf(ResponseStatusException.class);
+            f.trading.execute(TradeCommand.order(MARKET, trader, "post-review-order", YES, BUY, 60, 1));
+            assertThat(f.amount("reserved/" + trader)).isEqualTo(60);
             f.assertHealthy();
         }
     }
@@ -347,6 +436,7 @@ class PilotRehearsalTest {
         final ConfigurableApplicationContext ctx;
         final JdbcClient db;
         final PilotRehearsal pilot;
+        final PilotIncidents incidents;
         final TradingEngine trading;
         final Resolutions resolutions;
         final Settlement settlement;
@@ -362,6 +452,7 @@ class PilotRehearsalTest {
                             "--forecast.pilot-rehearsal=" + enabled);
             db = ctx.getBean(JdbcClient.class);
             pilot = ctx.getBean(PilotRehearsal.class);
+            incidents = ctx.getBean(PilotIncidents.class);
             trading = ctx.getBean(TradingEngine.class);
             resolutions = ctx.getBean(Resolutions.class);
             settlement = ctx.getBean(Settlement.class);

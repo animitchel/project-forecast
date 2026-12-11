@@ -4,7 +4,10 @@ import java.security.Principal;
 import java.util.List;
 
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,11 +23,13 @@ class PilotApi {
     private final PilotRehearsal pilot;
     private final PilotReconciliation reconciliation;
     private final PilotMetrics metrics;
+    private final PilotIncidents incidents;
 
-    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation, PilotMetrics metrics) {
+    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation, PilotMetrics metrics, PilotIncidents incidents) {
         this.pilot = pilot;
         this.reconciliation = reconciliation;
         this.metrics = metrics;
+        this.incidents = incidents;
     }
 
     @GetMapping("/pilot")
@@ -61,11 +66,27 @@ class PilotApi {
 
     @PostMapping("/staff/pilot/pause")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void pause(Principal operator) { pilot.pause(operator.getName(), true); }
+    void pause(Principal operator, @RequestBody Reason request) { incidents.pause(operator.getName(), request.reason()); }
 
-    @PostMapping("/staff/pilot/resume")
+    @GetMapping("/staff/pilot/incidents")
+    PilotIncidents.Board incidents() { return incidents.board(); }
+
+    @PostMapping("/staff/pilot/incidents/{id}/resume-requests")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void resume(Principal operator) { pilot.pause(operator.getName(), false); }
+    void requestResume(Principal operator, @PathVariable long id, @RequestBody Reason request) {
+        incidents.request(operator.getName(), id, request.reason());
+    }
+
+    @PostMapping("/staff/pilot/resume-requests/{id}/decision")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void decideResume(Principal reviewer, @PathVariable long id, @RequestBody Decision request) {
+        incidents.decide(reviewer.getName(), id, request.approved(), request.reason());
+    }
+
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    ProblemDetail concurrentChange() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Concurrent rehearsal change. Refresh before retrying.");
+    }
 
     @PostMapping("/staff/pilot/invites")
     @ResponseStatus(HttpStatus.CREATED)
@@ -84,6 +105,8 @@ class PilotApi {
     }
 
     record Reply(String message) {}
+    record Reason(String reason) {}
+    record Decision(Boolean approved, String reason) {}
     record Verification(boolean verifiedSyntheticCase) {}
     record CaseNumber(String id) {}
 }
