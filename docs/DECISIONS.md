@@ -33,6 +33,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D019 — Accepted for Stage 4 rehearsal, 3 December 2026.** Mitchel Ani approved Lagos State, entertainment only, up to 20 invited adults and two weeks as the proposal for counsel, with the roles recorded above. The default-disabled, loopback rehearsal uses synthetic decisions and an isolated market audience. Keeping the rehearsal and public policy separate avoids relying on a self-attestation or fixture control for real eligibility. Public scope and readiness must be reviewed independently of this change. See the [Stage 4 plan](STAGE_4_PILOT_READINESS.md).
 
+**D020 — Accepted for internal rehearsal, 11 December 2026.** Mitchel Ani approved a read-only pilot operator credit integrity dashboard. Use a consistent database snapshot and existing journal, reserve, collateral and redemption records rather than a new accounting store or automated balance repair. Keep the operator's manual pause authority unchanged; an alert is not automatic suspension or independent resumption approval. See the [rehearsal checks](STAGE_4_PILOT_READINESS.md#internal-rehearsal-credit-integrity-dashboard). Production monitoring and release sign-off remain open.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
