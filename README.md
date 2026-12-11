@@ -72,6 +72,7 @@ The browser suite includes automated accessibility scans and keyboard/narrow-vie
 - [Local prototype requirements and decisions](docs/LOCAL_PROTOTYPE.md) and [Nigeria pilot counsel brief](docs/NIGERIA_PILOT_REVIEW.md)
 - [Architecture](docs/SYSTEM_ARCHITECTURE.md), [trading](docs/TRADING_ENGINE.md), [settlement](docs/MARKET_RESOLUTION.md), and [Stage 3 acceptance criteria](docs/STAGE_3_RESOLUTION.md)
 - [Security](docs/SECURITY_REQUIREMENTS.md), [roadmap](docs/MVP_ROADMAP.md), [decisions](docs/DECISIONS.md)
+- [Partial internal assurance evidence](docs/INTERNAL_ASSURANCE.md) and open review follow-ups
 
 ## Evidence labels
 **Confirmed scope** means requested in this task or supported by the retrieved planning conversation, not externally validated. **Observed** means inspected locally. **Proposed** is an engineering or business recommendation awaiting review. **Hypothesis** requires research. **Verified external fact** requires a primary source, access date, jurisdiction and applicability notes. No current legal or market-size claims are presented as verified external facts in this pack.

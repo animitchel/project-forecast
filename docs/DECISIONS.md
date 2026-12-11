@@ -43,6 +43,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D024 — Accepted for internal development, 11 December 2026.** Mitchel Ani approved incremental accessibility improvements using the existing frontend and Playwright infrastructure, with WCAG 2.2 AA as an engineering target and a locked test-only axe dependency. Retain functional regression coverage and add keyboard and responsive checks; do not infer conformance or release approval from automated results. See the [accessibility scope](ACCESSIBILITY.md). Independent assistive-technology review and R6 sign-off remain pending.
 
+**D025 — Accepted assessment scope, 11 December 2026.** Mitchel Ani approved an internal security and operational review of the synthetic demo, with detailed evidence restricted and validated, narrowly scoped remediation preferred over speculative patches. The [partial assurance baseline](INTERNAL_ASSURANCE.md) records observed dependency, secret-pattern and CI checks, a provisional threat map, and pending registered source review. No security audit or release gate has been signed off.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
