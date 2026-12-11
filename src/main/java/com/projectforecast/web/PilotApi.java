@@ -19,10 +19,12 @@ import org.springframework.web.bind.annotation.RestController;
 class PilotApi {
     private final PilotRehearsal pilot;
     private final PilotReconciliation reconciliation;
+    private final PilotMetrics metrics;
 
-    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation) {
+    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation, PilotMetrics metrics) {
         this.pilot = pilot;
         this.reconciliation = reconciliation;
+        this.metrics = metrics;
     }
 
     @GetMapping("/pilot")
@@ -49,6 +51,9 @@ class PilotApi {
 
     @GetMapping("/staff/pilot/reconciliation")
     PilotReconciliation.Snapshot reconciliation() { return reconciliation.snapshot(); }
+
+    @GetMapping("/staff/pilot/metrics")
+    PilotMetrics.Snapshot metrics() { return metrics.snapshot(); }
 
     @PostMapping("/staff/pilot/start")
     @ResponseStatus(HttpStatus.NO_CONTENT)

@@ -15,12 +15,18 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
   const recovery = await recoveryContext.newPage();
   try {
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
+    expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(401);
     await login(operator, 'pilot-operator', await authCode('pilot-operator'));
     await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
     const integrity = operator.getByRole('region', { name: 'Credit integrity and reconciliation' });
+    const metrics = operator.getByRole('region', { name: 'Rehearsal performance' });
+    const metric = (name: string) => metrics.getByRole('row').filter({ has: operator.getByRole('rowheader', { name, exact: true }) }).getByRole('cell');
     await expect(integrity.getByText('Start the rehearsal to view integrity checks.')).toBeVisible();
+    await expect(metrics.getByText('Start the rehearsal to view performance metrics.')).toBeVisible();
     await operator.getByRole('button', { name: 'Start two-week rehearsal' }).click();
     await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
+    await expect(metric('First-trade completion rate')).toHaveText('Not available');
+    await expect(metric('Median time to first fill')).toHaveText('Not available (0 filled participants)');
     await operator.getByRole('button', { name: 'Create synthetic invitation' }).click();
     const invitation = operator.getByLabel('Code to copy');
     await expect(invitation).toBeVisible();
@@ -60,10 +66,15 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/markets/fictional-award/resolution')).status()).toBe(404);
     expect((await trader.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
+    expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     await connection.detach();
 
     await trader.getByRole('button', { name: 'Place limit order' }).click();
     await expect(trader.getByTestId('reserved')).toHaveText('60');
+    await expect(metric('Enrolled participants')).toHaveText('1');
+    await expect(metric('Participants placing orders')).toHaveText('1');
+    await expect(metric('First-trade completion rate')).toHaveText('0%');
+    await expect(metric('Currently open orders')).toHaveText('1');
     const reserved = integrity.getByRole('row').filter({ hasText: 'Reserved credits vs journal' });
     await expect(reserved.getByRole('cell')).toHaveText(['60 credits', '60 credits', '0', 'Balanced']);
     const drill = testDatabase();
@@ -91,6 +102,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
       await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
     } finally { await drill.end(); }
     await expect(trader.getByTestId('available')).toHaveText('1,000');
+    await expect(metric('Cancelled orders')).toHaveText('1');
     const { closedOrders } = await (await trader.request.get('/api/portfolio')).json();
     expect(closedOrders).toEqual([expect.objectContaining({
       marketId: 'pilot-rehearsal-award', status: 'CANCELLED', filled: 0, cancelled: 1,
@@ -99,6 +111,8 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await trader.getByLabel('Synthetic support message').fill('Synthetic case to rehearse account recovery.');
     await trader.getByRole('button', { name: 'Send support request' }).click();
     await expect(trader.getByText('Support case opened.')).toBeVisible();
+    await expect(metric('Open cases')).toHaveText('1');
+    await expect(metric('Median time to reply')).toHaveText('Not available (0 closed cases)');
     await operator.getByRole('checkbox', { name: 'I verified this synthetic case.' }).check();
     await operator.getByRole('button', { name: 'Issue recovery code' }).click();
     const issued = operator.getByLabel('Code to copy');
@@ -108,6 +122,8 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await operator.getByLabel('Support reply').fill('Verified the synthetic fixture and issued the recovery code.');
     await operator.getByRole('button', { name: 'Reply and close' }).click();
     await expect(trader.getByText(/Verified the synthetic fixture and issued the recovery code/)).toBeVisible();
+    await expect(metric('Closed cases')).toHaveText('1');
+    await expect(metric('Median time to reply')).toHaveText(/\d.*\(1 closed case\)/);
 
     await recovery.goto('/');
     await recovery.getByRole('button', { name: 'Use recovery code' }).click();
@@ -137,6 +153,35 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
       `, [username]);
       expect(rows).toEqual([{ grants: 1, credits: 1000 }]);
     } finally { await db.end(); }
+
+    // A second synthetic account completes a matched trade with the recovered account.
+    await operator.getByRole('button', { name: 'Resume pilot trading' }).click();
+    await expect(operator.getByRole('button', { name: 'Pause pilot trading' })).toBeEnabled();
+    const invite = await operator.request.post('/api/staff/pilot/invites', { headers: await csrf(operator.request) });
+    expect(invite.status()).toBe(201);
+    const { code } = await invite.json();
+    const policy = await (await trader.request.get('/api/pilot')).json();
+    const enrollment = await trader.request.post('/api/pilot/enroll', {
+      headers: await csrf(trader.request), data: { code, password: initialPassword, territory: 'NG-LA', syntheticAdult: true,
+        termsVersion: policy.termsVersion, privacyVersion: policy.privacyVersion, acceptedTerms: true, acknowledgedPrivacy: true },
+    });
+    expect(enrollment.ok()).toBe(true);
+    const second = (await enrollment.json()).username;
+    expect((await trader.request.post('/api/session/login', { headers: await csrf(trader.request),
+      form: { username: second, password: initialPassword } })).status()).toBe(204);
+    expect((await trader.request.post(market + '/pairs', { headers: { ...await csrf(trader.request), 'Idempotency-Key': 'metrics-mint' },
+      data: { operation: 'MINT', quantity: 1 } })).ok()).toBe(true);
+    expect((await trader.request.post(market + '/orders', { headers: { ...await csrf(trader.request), 'Idempotency-Key': 'metrics-sell' },
+      data: { outcome: 'YES', side: 'SELL', price: 60, quantity: 1 } })).ok()).toBe(true);
+    expect((await recovery.request.post(market + '/orders', { headers: { ...await csrf(recovery.request), 'Idempotency-Key': 'metrics-buy' },
+      data: { outcome: 'YES', side: 'BUY', price: 60, quantity: 1 } })).ok()).toBe(true);
+    await expect(metric('Enrolled participants')).toHaveText('2');
+    await expect(metric('Participants completing a fill')).toHaveText('2');
+    await expect(metric('First-trade completion rate')).toHaveText('100%');
+    await expect(metric('Median time to first fill')).toHaveText(/\d.*\(2 filled participants\)/);
+    await expect(metric('Matched fills')).toHaveText('1');
+    await expect(metric('Matched shares')).toHaveText('1');
+    await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
   } finally {
     await Promise.all([adminContext.close(), mobile.close(), recoveryContext.close()]);
   }

@@ -48,6 +48,22 @@ Agree thresholds and support coverage before recruitment. Initial targets for co
 
 Concentrate early liquidity in a few clearly resolvable markets. Allow support and resolution to continue beyond the trading window while challenges and settlement complete. Mitchel Ani coordinates the go/no-go with counsel and records the outcome. The targets above are proposals, not observed pilot results.
 
+## Internal rehearsal performance dashboard
+
+The MFA-authenticated pilot operator can read an aggregate, timestamped performance snapshot once the local rehearsal starts. Disabled/unstarted states have no measurements. Use a repeatable-read PostgreSQL snapshot of the existing synthetic records, not analytics tracking or new identity/survey data. Show the UTC cohort window and the observation time, including after pause or expiry.
+
+| Metric | Definition |
+| --- | --- |
+| Enrolled | Distinct synthetic members whose acceptance is within the rehearsal trading window and no later than the observation time. Active invitations are not enrollment. |
+| Ordering/filled participants | Distinct enrolled members with at least one accepted limit order / at least one matched fill (maker or taker) in the dedicated pilot market during the window. Report filled/enrolled and the count without a fill; no rate if none enrolled. |
+| Time to first fill | Per filled participant, elapsed time from earliest accepted order (including subsequently cancelled orders) to earliest fill, timestamped by the taker command. Report median elapsed seconds, averaging the two middle values for even samples; include the sample count and show unavailable for zero filled participants. |
+| Order and fill activity | Count accepted orders within the window, their current open/cancelled/filled status, distinct fill records and total shares matched once per fill, not per side. A partial fill counts as a fill regardless of later cancellation. |
+| Support | Count cohort cases opened from enrollment through observation, including after trading ends. Open cases lack a reply; closed cases have a reply. Report median elapsed time to reply for closed cases only, with sample count. Do not claim business-day compliance until coverage is agreed. |
+
+Trade activity is restricted to the half-open trading window (start inclusive, end exclusive) and observation time. Current order statuses and support can change after the window. Proposed 60% / 24-hour targets remain provisional context only; this dashboard is not a release decision. Comprehension surveys, production metrics, independent resumption and legal review remain separate.
+
+Acceptance checks: disabled and unstarted, empty enrollment and no-fill samples, distinct makers/takers across multiple matches and retries, cancelled and partially filled orders, exact odd/even medians, fixture-market isolation, support before/after trading cutoff, inactive history, and denied access for other roles. Browser checks confirm display and sample sizes. No modification to trading, recovery, eligibility or ledger state.
+
 ## Synthetic rehearsal runbook
 
 1. Start the loopback web app with `--forecast.pilot-rehearsal=true` and the local browser process. Sign in as `pilot-operator` using the generated password and authenticator key. Use a fresh disposable database or schema for another rehearsal.

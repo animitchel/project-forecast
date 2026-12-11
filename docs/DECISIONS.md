@@ -35,6 +35,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D020 — Accepted for internal rehearsal, 11 December 2026.** Mitchel Ani approved a read-only pilot operator credit integrity dashboard. Use a consistent database snapshot and existing journal, reserve, collateral and redemption records rather than a new accounting store or automated balance repair. Keep the operator's manual pause authority unchanged; an alert is not automatic suspension or independent resumption approval. See the [rehearsal checks](STAGE_4_PILOT_READINESS.md#internal-rehearsal-credit-integrity-dashboard). Production monitoring and release sign-off remain open.
 
+**D021 — Accepted for internal rehearsal, 11 December 2026.** Mitchel Ani approved aggregate rehearsal performance reporting from existing synthetic records. Use an operator-only read snapshot rather than analytics SDKs or additional personal data; count distinct maker/taker participants and each matched fill once. Measure elapsed support time rather than business-day compliance until coverage is agreed, and leave proposed pilot targets provisional. See the [metric definitions](STAGE_4_PILOT_READINESS.md#internal-rehearsal-performance-dashboard). No public pilot approval follows from synthetic observations.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
