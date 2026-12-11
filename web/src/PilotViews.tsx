@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, post } from './api';
 import { date, useRead } from './read';
+import { PilotMetricsView } from './PilotMetricsView';
 
 type Description = { configured: boolean; enrollmentOpen: boolean; termsVersion: string; privacyVersion: string };
 type Code = { username: string; code: string; expiresAt: string };
@@ -188,6 +189,7 @@ export function PilotOperator() {
         </>}
     </section>}
     <CreditIntegrity revision={action.revision} />
+    <PilotMetricsView revision={action.revision} />
     {code && <section className="card stack">
       <h2>One-time code</h2>
       <p>{code.username} · Expires {date(code.expiresAt)}</p>

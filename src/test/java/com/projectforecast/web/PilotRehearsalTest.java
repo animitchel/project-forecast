@@ -47,6 +47,8 @@ class PilotRehearsalTest {
             assertThat(f.amount("issuance")).isEqualTo(-2000);
             assertThat(f.snapshot().state()).isEqualTo("DISABLED");
             assertThat(f.snapshot().checks()).isEmpty();
+            assertThat(f.metrics().state()).isEqualTo("DISABLED");
+            assertThat(f.metrics().trading()).isNull();
         }
     }
 
@@ -190,6 +192,75 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void measuresDistinctTradingParticipantsAndSupportAcrossTheRehearsalWindow() {
+        try (var f = new Fixture(temp, true)) {
+            assertThat(f.metrics().state()).isEqualTo("NOT_STARTED");
+            assertThat(f.metrics().trading()).isNull();
+            f.pilot.start(OPERATOR);
+            var start = f.clock.now;
+            assertThat(f.metrics().trading()).isEqualTo(new PilotMetrics.Trading(0, 0, 0, null, 0, 0, 0, 0, 0, 0));
+            assertThat(f.metrics().support()).isEqualTo(new PilotMetrics.Support(0, 0, 0, null));
+            String maker = f.enroll();
+            String taker = f.enroll();
+            String later = f.enroll();
+            f.enroll(); // enrolled, but never submits an order
+            f.pilot.invite(OPERATOR); // unredeemed invite must not count
+
+            // Real fill in an unrelated fictional market must not be included.
+            f.trading.execute(TradeCommand.pairs("fictional-award", "alice", MINT, "fixture-mint", 1));
+            f.trading.execute(TradeCommand.order("fictional-award", "alice", "fixture-ask", YES, SELL, 60, 1));
+            f.trading.execute(TradeCommand.order("fictional-award", "bob", "fixture-bid", YES, BUY, 60, 1));
+            assertThat(f.metrics().trading()).isEqualTo(new PilotMetrics.Trading(4, 0, 0, null, 0, 0, 0, 0, 0, 0));
+
+            f.trading.execute(TradeCommand.pairs(MARKET, maker, MINT, "mint", 4));
+            f.clock.now = start.plusSeconds(10);
+            long ask = f.trading.execute(TradeCommand.order(MARKET, maker, "ask", YES, SELL, 60, 4));
+            f.clock.now = start.plusSeconds(20);
+            long early = f.trading.execute(TradeCommand.order(MARKET, later, "unfilled", YES, BUY, 10, 1));
+            f.trading.execute(TradeCommand.cancel(MARKET, later, "cancel-early", early));
+            assertThat(f.metrics().trading()).isEqualTo(new PilotMetrics.Trading(4, 2, 0, null, 2, 1, 0, 1, 0, 0));
+            f.clock.now = start.plusSeconds(30);
+            var first = TradeCommand.order(MARKET, taker, "first", YES, BUY, 70, 1);
+            assertThat(f.trading.execute(first)).isEqualTo(f.trading.execute(first));
+            assertThat(f.metrics().trading()).isEqualTo(new PilotMetrics.Trading(4, 3, 2, 10.0, 3, 1, 1, 1, 1, 1));
+            f.clock.now = start.plusSeconds(50);
+            f.trading.execute(TradeCommand.order(MARKET, taker, "again", YES, BUY, 70, 1));
+            f.clock.now = start.plusSeconds(70);
+            f.trading.execute(TradeCommand.order(MARKET, later, "late", YES, BUY, 70, 1));
+            f.trading.execute(TradeCommand.cancel(MARKET, maker, "cancel-partial", ask));
+            var expected = new PilotMetrics.Trading(4, 3, 3, 20.0, 5, 0, 3, 2, 3, 3);
+            assertThat(f.metrics().trading()).isEqualTo(expected);
+            assertThat(f.metrics().startsAt().toInstant()).isEqualTo(start);
+            assertThat(f.metrics().observedAt().toInstant()).isEqualTo(f.clock.now);
+
+            var input = new PilotRehearsal.CaseInput(PilotRehearsal.Topic.TRADING, "Synthetic metric fixture.");
+            long caseOne = Long.parseLong(f.pilot.openCase(maker, input));
+            long caseTwo = Long.parseLong(f.pilot.openCase(taker, input));
+            assertThat(f.metrics().support()).isEqualTo(new PilotMetrics.Support(2, 2, 0, null));
+            f.clock.now = start.plusSeconds(80);
+            f.pilot.reply(OPERATOR, caseOne, "Synthetic answer.");
+            assertThat(f.metrics().support()).isEqualTo(new PilotMetrics.Support(2, 1, 1, 10.0));
+            f.clock.now = start.plusSeconds(100);
+            f.pilot.reply(OPERATOR, caseTwo, "Synthetic answer.");
+            assertThat(f.metrics().support()).isEqualTo(new PilotMetrics.Support(2, 0, 2, 20.0));
+
+            f.pilot.pause(OPERATOR, true);
+            assertThat(f.metrics().trading()).isEqualTo(expected);
+            f.clock.now = start.plus(14, ChronoUnit.DAYS);
+            assertThat(f.metrics().endsAt().toInstant()).isEqualTo(f.clock.now);
+            f.trading.execute(TradeCommand.close(MARKET, "end"));
+            assertThat(f.metrics().trading()).isEqualTo(expected);
+            long afterEnd = Long.parseLong(f.pilot.openCase(later, input));
+            f.pilot.openCase(later, input);
+            f.clock.now = f.clock.now.plusSeconds(40);
+            f.pilot.reply(OPERATOR, afterEnd, "Post-window reply.");
+            assertThat(f.metrics().support()).isEqualTo(new PilotMetrics.Support(4, 1, 3, 30.0));
+            assertThat(f.metrics().trading()).isEqualTo(expected);
+            f.assertHealthy();
+        }
+    }
+
+    @Test
     void detectsOffsettingAccountErrorsMissingGrantAndMissingAccount() {
         try (var f = new Fixture(temp, true)) {
             f.pilot.start(OPERATOR);
@@ -306,6 +377,10 @@ class PilotRehearsalTest {
 
         PilotReconciliation.Snapshot snapshot() {
             return ctx.getBean(PilotReconciliation.class).snapshot();
+        }
+
+        PilotMetrics.Snapshot metrics() {
+            return ctx.getBean(PilotMetrics.class).snapshot();
         }
 
         PilotReconciliation.Check check(String label) {
