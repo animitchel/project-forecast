@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import com.projectforecast.ForecastApplication;
+import com.projectforecast.IsolatedSchemas;
 import com.projectforecast.Settlement;
 import com.projectforecast.TradeCommand;
 import com.projectforecast.TradingEngine;
@@ -398,9 +399,7 @@ class SettlementTest {
 
         @Override
         public void close() {
-            try (var running = context) {
-                db.sql("drop schema " + schema + " cascade").update();
-            }
+            IsolatedSchemas.close(context, schema);
         }
     }
 

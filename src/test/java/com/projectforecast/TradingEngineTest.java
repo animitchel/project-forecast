@@ -333,10 +333,7 @@ class TradingEngineTest {
 
         @Override
         public void close() {
-            try (context) {
-                // Each test owns only its randomly named schema.
-                db.sql("drop schema " + schema + " cascade").update();
-            }
+            IsolatedSchemas.close(context, schema);
         }
     }
 

@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import com.projectforecast.ForecastApplication;
+import com.projectforecast.IsolatedSchemas;
 import com.projectforecast.PilotPolicy;
 import com.projectforecast.Settlement;
 import com.projectforecast.TradeCommand;
@@ -489,7 +490,7 @@ class PilotRehearsalTest {
         }
 
         @Override public void close() {
-            try (ctx) { db.sql("drop schema " + schema + " cascade").update(); }
+            IsolatedSchemas.close(ctx, schema);
         }
     }
 
