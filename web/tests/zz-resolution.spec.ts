@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assertAccessible } from './accessibility';
 import { writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { authCode, csrf, login, testDatabase } from './fixtures';
@@ -7,7 +8,7 @@ const market = 'browser-resolution-demo';
 const question = 'Will the port gauge record 120 or more?';
 
 test('resolves a challenged market and reconciles both browser portfolios', async ({ browser }) => {
-  test.setTimeout(55_000);
+  test.setTimeout(90_000);
   const db = testDatabase();
   await db.connect();
   const directory = process.env.FORECAST_E2E_DIR!;
@@ -49,6 +50,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(preview.getByRole('row').filter({ hasText: 'YES loses' }).getByRole('cell')).toHaveText(['0', '-140']);
     await expect(preview.getByRole('row').filter({ hasText: 'VOID' }).getByRole('cell')).toHaveText(['100', '-40']);
     await expect(preview.getByText(/Partial fills reduce the quantity/)).toBeVisible();
+    await assertAccessible(bob!, 'published settlement preview');
     await bob!.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption('NO');
     await bob!.getByLabel('Price (credits)').fill('20');
     await expect(preview.getByRole('row').filter({ hasText: 'NO wins' }).getByRole('cell')).toHaveText(['200', '+160']);
@@ -61,6 +63,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
 
     await resolver!.getByLabel('Evidence snapshot').fill('Port Gauge bulletin reports 123 at cutoff.');
     await resolver!.getByLabel('Proposal rationale').fill('The recorded reading meets the threshold.');
+    await assertAccessible(resolver!, 'resolver evidence proposal');
     await resolver!.getByRole('button', { name: 'Record proposal' }).click();
     await expect(resolver!.getByText('Proposal recorded.')).toBeVisible();
     await expect(bob!.getByText('Awaiting a published proposal.')).toBeVisible();
@@ -69,6 +72,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     })).status()).toBe(403);
     await reviewer!.getByRole('button', { name: 'Publish proposal' }).click();
     await expect(bob!.getByText(/Challenge deadline/)).toBeVisible();
+    await assertAccessible(bob!, 'trader challenge form');
     await bob!.getByLabel('Challenge reason').fill('Please verify the bulletin date.');
     await bob!.getByRole('button', { name: 'Submit challenge' }).click();
     await expect(bob!.getByText('Your challenge: Awaiting decision')).toBeVisible();
@@ -77,6 +81,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       headers: await csrf(reviewer!.request),
     })).status()).toBe(409);
     await reviewer!.getByRole('combobox', { name: 'Decision', exact: true }).selectOption('reject');
+    await assertAccessible(reviewer!, 'resolution reviewer challenge decision');
     await reviewer!.getByLabel('Decision rationale').fill('The archived bulletin time matches the published rules.');
     await reviewer!.getByRole('button', { name: 'Record decision' }).click();
     await reviewer!.getByRole('button', { name: 'Approve final outcome' }).click();
@@ -92,6 +97,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     const losing = alice!.getByRole('region', { name: 'Settlement history' }).getByRole('row').filter({ hasText: question });
     await expect(winning.getByRole('cell')).toHaveText([question, 'YES', 'YES · v1', '1', '100', '100', 'Redeemed', /UTC/]);
     await expect(losing.getByRole('cell')).toHaveText([question, 'NO', 'YES · v1', '1', '0', '0', 'Redeemed', /UTC/]);
+    await assertAccessible(bob!, 'settlement receipt history');
     await expect(bob!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);
     await expect(alice!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);
     const { rows } = await db.query(`

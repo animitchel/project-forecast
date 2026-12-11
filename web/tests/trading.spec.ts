@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { csrf, login, testDatabase } from './fixtures';
+import { assertAccessible, assertReflow } from './accessibility';
 
 const market = 'Will the River Foxes win the fictional cup final?';
 
 test('two traders mint, partially fill, cancel and reconcile balances and shares', async ({ browser }) => {
+  test.setTimeout(75_000);
   const aliceSession = await browser.newContext();
   const bobSession = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const alice = await aliceSession.newPage();
@@ -16,9 +18,14 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByText(/Payout preview unavailable/)).toBeVisible();
     await expect(bob.getByRole('region', { name: 'Potential settlement' })).toHaveCount(0);
     await bob.getByLabel('Quantity', { exact: true }).fill('0');
+    await expect(bob.getByLabel('Quantity', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await expect(bob.getByLabel('Quantity', { exact: true })).toHaveAccessibleDescription(/Check the price and quantity/);
+    await expect(bob.getByLabel('Price (credits)')).toHaveAttribute('aria-invalid', 'false');
     await expect(bob.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
     await bob.getByLabel('Quantity', { exact: true }).fill('10000');
     await expect(bob.getByText('Insufficient available credits.')).toBeVisible();
+    await expect(bob.getByLabel('Quantity', { exact: true })).toHaveAccessibleDescription(/Insufficient available credits/);
+    await assertAccessible(bob, 'invalid buy order');
     await expect(bob.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
     await alice.getByRole('button', { name: 'Submit pair action' }).click();
     await expect(alice.getByRole('status')).toHaveText('1 pair minted.');
@@ -58,7 +65,11 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByRole('region', { name: 'Recent fills', exact: true })
       .getByRole('row').filter({ hasText: /fictional cup final.*BUY.*YES.*60.*1/ })).toBeVisible();
     await expect(bob.getByRole('row').filter({ hasText: 'Reserve released' })).toContainText('+70');
+    await assertAccessible(bob, 'populated portfolio and history');
+    await bob.setViewportSize({ width: 320, height: 780 });
+    await assertReflow(bob);
     const bobHistory = bob.getByRole('region', { name: 'Recent closed orders', exact: true });
+    await expect(bobHistory.getByRole('region').first()).toHaveAttribute('tabindex', '0');
     const aliceHistory = alice.getByRole('region', { name: 'Recent closed orders', exact: true });
     await expect(bobHistory.getByRole('row').filter({ hasText: market }).getByRole('cell')).toHaveText([
       /UTC$/, market, 'BUY YES', '70', 'Cancelled', '2', '1', '1',

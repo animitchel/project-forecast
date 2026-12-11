@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, post } from './api';
 import { date, useRead } from './read';
@@ -146,6 +146,8 @@ export function PilotEntry({ mode, close }: { mode: 'enroll' | 'reset'; close():
   const action = useAction();
   const policy = useRead<Description>('/pilot', action.revision);
   const [username, setUsername] = useState('');
+  const enrolledUsername = useRef<HTMLOutputElement>(null);
+  useEffect(() => { if (username) enrolledUsername.current?.focus(); }, [username]);
   const enroll = mode === 'enroll';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -163,18 +165,20 @@ export function PilotEntry({ mode, close }: { mode: 'enroll' | 'reset'; close():
     if (accepted) form.reset();
   }
 
-  return <section className="card login-form">
-    <h2>{enroll ? 'Accept a rehearsal invitation' : 'Recover a rehearsal account'}</h2>
-    <p className="muted">Use synthetic details and a code from the rehearsal operator.</p>
+  return <section className="card login-form" aria-labelledby="entry-heading">
+    <h2 id="entry-heading" tabIndex={-1}>{enroll ? 'Accept a rehearsal invitation' : 'Recover a rehearsal account'}</h2>
+    <p className="muted" id="rehearsal-entry-help">Use synthetic details and a code from the rehearsal operator.</p>
     {policy.error && <p className="error" role="alert">{policy.error}</p>}
+    {!policy.value && !policy.error && <p role="status">Loading rehearsal policy…</p>}
     {policy.value && !policy.value.configured && <p>This local rehearsal is disabled.</p>}
     {action.feedback}
-    {username && <p>Your username <output aria-label="New rehearsal username">{username}</output></p>}
-    {policy.value?.configured && !username && <form className="draft-form" onSubmit={submit}>
+    {username && <p>Your username <output ref={enrolledUsername} tabIndex={-1} aria-label="New rehearsal username">{username}</output></p>}
+    {policy.value?.configured && !username && <form className="draft-form" aria-labelledby="entry-heading" onSubmit={submit}>
       <label>{enroll ? 'Invitation code' : 'Recovery code'}<input name="code" type="password" autoComplete="off"
-        required minLength={43} maxLength={43} /></label>
+        required minLength={43} maxLength={43} aria-describedby="rehearsal-entry-help" /></label>
       <label>New password<input name="password" type="password" autoComplete="new-password" required
-        minLength={12} maxLength={64} /></label>
+        minLength={12} maxLength={64} aria-describedby="rehearsal-password-help" /></label>
+      <p className="muted" id="rehearsal-password-help">Use a synthetic password of 12 to 64 UTF-8 bytes, at least 12 characters.</p>
       {enroll && <>
         <label>Synthetic territory<select name="territory" required defaultValue="">
           <option value="" disabled>Choose a fixture territory</option>
@@ -205,12 +209,12 @@ export function PilotSupport() {
   const action = useAction();
   const cases = useRead<Case[]>('/pilot/support', action.revision);
   return <section className="stack">
-    <form className="card draft-form" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
+    <form className="card draft-form" aria-labelledby="support-heading" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       const form = event.currentTarget;
       if (await action.run('/pilot/support', 'Support case opened.', Object.fromEntries(new FormData(form)))) form.reset();
     }}>
-      <h2>Request rehearsal support</h2>
+      <h2 id="support-heading">Request rehearsal support</h2>
       <label>Support topic<select name="topic">
         <option value="ACCOUNT">Account access</option><option value="TRADING">Trading</option>
         <option value="RESOLUTION">Market resolution</option><option value="ACCESSIBILITY">Accessibility</option>

@@ -62,6 +62,8 @@ Run `FORECAST_RESTORE_DRILL=1 mvn verify` from the repository root to include a 
 
 GitHub Actions runs the backend, recovery, frontend build and Chromium checks on review branch pushes, pull requests to `main` and `main` updates. See the [CI requirements and local reproduction](docs/CI.md). CI verifies the synthetic demo only; it does not deploy or grant release approval.
 
+The browser suite includes automated accessibility scans and keyboard/narrow-viewport checks of synthetic journeys. See the [accessibility scope and limitations](docs/ACCESSIBILITY.md); passing automated scans is not full accessibility or release sign-off.
+
 ## Reading order
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)

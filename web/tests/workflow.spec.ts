@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { assertAccessible } from './accessibility';
 import type { APIRequestContext } from '@playwright/test';
 import { authCode, credentials, csrf, login, testDatabase } from './fixtures';
 
@@ -14,6 +15,7 @@ async function directLogin(request: APIRequestContext, username: string, code?: 
 }
 
 test('staff MFA and independent review govern publication and preserve the audit trail', async ({ browser }) => {
+  test.setTimeout(75_000);
   const authorContext = await browser.newContext({ timezoneId: 'UTC' });
   const reviewerContext = await browser.newContext();
   const traderContext = await browser.newContext();
@@ -49,6 +51,7 @@ test('staff MFA and independent review govern publication and preserve the audit
     await author.getByLabel('Fallback evidence source').fill('Fictional Mirror Bulletin');
     await author.getByLabel('Evidence deadline (your local time)').fill(new Date(Date.now() + 7_200_000).toISOString().slice(0, 16));
     await author.getByLabel('Market rules').fill(rules);
+    await assertAccessible(author, 'market author form');
     await author.getByRole('button', { name: 'Create draft' }).click();
     await expect(author.getByRole('status')).toHaveText('Market draft created.');
     const board = await (await author.request.get('/api/staff/markets')).json();
@@ -71,6 +74,7 @@ test('staff MFA and independent review govern publication and preserve the audit
     await reviewer.getByRole('button', { name: 'Open market' }).click();
     await expect(reviewer.getByRole('status')).toHaveText('Market opened.');
     await expect(reviewer.getByRole('list', { name: 'Publication history' }).getByRole('listitem')).toHaveCount(3);
+    await assertAccessible(reviewer, 'market review history');
     await trader.getByRole('button', { name: question }).click();
     await trader.getByText('Market rules · Version 1').click();
     await expect(trader.getByText(rules, { exact: true })).toBeVisible();
