@@ -1,6 +1,6 @@
 # Security requirements
 
-Status: proposed baseline; no security audit has occurred.
+Status: proposed baseline; no completed source security audit. See the [partial internal assurance evidence](INTERNAL_ASSURANCE.md) and its pending source review and independent sign-off.
 
 The [Stage 2 simulation](STAGE_2_VIRTUAL_EXPERIENCE.md) uses generated test identities, server-side sessions, CSRF protection, local rate limits, separate staff permissions and replay-protected staff TOTP. These controls support local testing with fictional data. A public pilot requires its own review.
 
