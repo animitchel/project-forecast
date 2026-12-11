@@ -41,6 +41,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D023 — Accepted for internal development, 11 December 2026.** Mitchel Ani approved GitHub continuous verification of the local demo. Reuse the existing Compose database, Maven and locked frontend build rather than introducing an external test service or deployment pipeline. Verify the review branch and PR merge candidate with read-only permissions, ephemeral synthetic data and no sensitive artifacts. See the [CI plan](CI.md). Required repository checks, production deployment and release approvals remain separate decisions.
 
+**D024 — Accepted for internal development, 11 December 2026.** Mitchel Ani approved incremental accessibility improvements using the existing frontend and Playwright infrastructure, with WCAG 2.2 AA as an engineering target and a locked test-only axe dependency. Retain functional regression coverage and add keyboard and responsive checks; do not infer conformance or release approval from automated results. See the [accessibility scope](ACCESSIBILITY.md). Independent assistive-technology review and R6 sign-off remain pending.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

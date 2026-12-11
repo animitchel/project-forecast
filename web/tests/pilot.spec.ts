@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { authCode, credentials, csrf, login, testDatabase } from './fixtures';
+import { assertAccessible, assertReflow } from './accessibility';
 
 const initialPassword = 'synthetic-pilot-first-password';
 const newPassword = 'synthetic-pilot-recovered-password';
 const market = '/api/markets/pilot-rehearsal-award';
 
 test('rehearses mobile invitation, pilot trading pause, support and session recovery', async ({ browser }) => {
-  test.setTimeout(100_000);
+  test.setTimeout(150_000);
   const adminContext = await browser.newContext();
   const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
   const recoveryContext = await browser.newContext();
@@ -36,6 +37,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
     await expect(metric('First-trade completion rate')).toHaveText('Not available');
     await expect(metric('Median time to first fill')).toHaveText('Not available (0 filled participants)');
+    await assertAccessible(operator, 'pilot operator initial dashboard');
     await operator.getByRole('button', { name: 'Create synthetic invitation' }).click();
     const invitation = operator.getByLabel('Code to copy');
     await expect(invitation).toBeVisible();
@@ -48,10 +50,18 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
       offline: false, latency: 150, downloadThroughput: 48_000, uploadThroughput: 16_000, connectionType: 'cellular3g',
     });
     await trader.goto('/');
+    await expect(trader.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await assertReflow(trader);
+    await assertAccessible(trader, 'mobile sign-in');
     const join = trader.getByRole('button', { name: 'Use rehearsal invitation' });
     await join.focus();
     await trader.keyboard.press('Enter');
     const invitationInput = trader.getByLabel('Invitation code');
+    await expect(trader.getByRole('heading', { name: 'Accept a rehearsal invitation' })).toBeFocused();
+    await expect(invitationInput).toBeVisible();
+    await trader.keyboard.press('Tab');
+    await expect(invitationInput).toBeFocused();
+    await assertAccessible(trader, 'synthetic enrollment');
     await invitationInput.fill(inviteCode);
     await invitationInput.press('Tab');
     await expect(trader.getByLabel('New password')).toBeFocused();
@@ -63,22 +73,38 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await trader.getByRole('button', { name: 'Accept invitation' }).press('Enter');
     const usernameOutput = trader.getByLabel('New rehearsal username');
     await expect(usernameOutput).toHaveText(/^pilot-/);
+    await expect(usernameOutput).toBeFocused();
     const username = (await usernameOutput.textContent())!;
     await trader.getByRole('button', { name: 'Back to sign in' }).click();
+    await expect(trader.getByRole('heading', { name: 'Sign in' })).toBeFocused();
     await trader.getByLabel('Username').fill(username);
     await trader.getByLabel('Password', { exact: true }).fill(initialPassword);
     await trader.getByRole('button', { name: 'Sign in' }).click();
     await expect(trader.getByTestId('available')).toHaveText('1,000');
+    await expect(trader.getByRole('main')).toBeFocused();
     await expect(trader.getByRole('region', { name: 'Market catalogue' }).getByRole('button')).toHaveCount(1);
     expect(await trader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await assertAccessible(trader, 'mobile pilot market and order preview');
     expect((await trader.request.get('/api/markets/fictional-award')).status()).toBe(404);
     expect((await trader.request.get('/api/markets/fictional-award/resolution')).status()).toBe(404);
     expect((await trader.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     await connection.detach();
-
-    await trader.getByRole('button', { name: 'Place limit order' }).click();
+    await trader.setViewportSize({ width: 320, height: 780 });
+    await trader.reload();
+    await expect(trader.getByTestId('available')).toHaveText('1,000');
+    await trader.keyboard.press('Tab');
+    await expect(trader.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+    await trader.keyboard.press('Enter');
+    await expect(trader.getByRole('main')).toBeFocused();
+    await assertReflow(trader);
+    await trader.getByLabel('Quantity', { exact: true }).focus();
+    await trader.keyboard.press('Tab');
+    await expect(trader.getByRole('region', { name: 'Payout scenario table' })).toBeFocused();
+    await trader.keyboard.press('Tab');
+    await expect(trader.getByRole('button', { name: 'Place limit order' })).toBeFocused();
+    await trader.keyboard.press('Enter');
     await expect(trader.getByTestId('reserved')).toHaveText('60');
     await expect(metric('Enrolled participants')).toHaveText('1');
     await expect(metric('Participants placing orders')).toHaveText('1');
@@ -101,9 +127,15 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
         data: { side: 'BUY', outcome: 'YES', price: 60, quantity: 1 },
         headers: { ...await csrf(trader.request), 'Idempotency-Key': 'during-pause' },
       })).status()).toBe(409);
-      await trader.getByRole('button', { name: 'Portfolio' }).click();
-      await trader.getByRole('button', { name: 'Cancel order' }).click();
+      await trader.getByRole('button', { name: 'Portfolio' }).focus();
+      await trader.keyboard.press('Enter');
+      await expect(trader.getByRole('heading', { name: 'Portfolio', exact: true })).toBeFocused();
+      await trader.getByRole('button', { name: 'Cancel order' }).focus();
+      await trader.keyboard.press('Enter');
       await expect(trader.getByTestId('reserved')).toHaveText('0');
+      await expect(trader.getByText('1 unfilled share cancelled.')).toBeFocused();
+      await assertReflow(trader);
+      await assertAccessible(trader, 'mobile paused portfolio');
       await expect(trader.getByTestId('available')).toHaveText('1,001');
       await expect(reserved.getByRole('cell')).toHaveText(['0 credits', '0 credits', '0', 'Balanced']);
       await expect(integrity.getByRole('alert')).toBeVisible();
@@ -127,11 +159,21 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect(closedOrders).toEqual([expect.objectContaining({
       marketId: 'pilot-rehearsal-award', status: 'CANCELLED', filled: 0, cancelled: 1,
     })]);
-    await trader.getByRole('button', { name: 'Support', exact: true }).click();
+    await trader.getByRole('button', { name: 'Support', exact: true }).focus();
+    await trader.keyboard.press('Enter');
+    await expect(trader.getByRole('heading', { name: 'Support', exact: true })).toBeFocused();
+    await trader.keyboard.press('Tab');
+    await expect(trader.getByLabel('Support topic')).toBeFocused();
+    await trader.keyboard.press('Tab');
+    await expect(trader.getByLabel('Synthetic support message')).toBeFocused();
     await trader.getByLabel('Synthetic support message').fill('Synthetic case to rehearse account recovery.');
-    await trader.getByRole('button', { name: 'Send support request' }).click();
+    await trader.keyboard.press('Tab');
+    await expect(trader.getByRole('button', { name: 'Send support request' })).toBeFocused();
+    await trader.keyboard.press('Enter');
     await expect(trader.getByText('Support case opened.')).toBeVisible();
     await expect(metric('Open cases')).toHaveText('1');
+    await assertAccessible(trader, 'mobile support and case');
+    await assertReflow(trader);
     await expect(metric('Median time to reply')).toHaveText('Not available (0 closed cases)');
     await operator.getByRole('checkbox', { name: 'I verified this synthetic case.' }).check();
     await operator.getByRole('button', { name: 'Issue recovery code' }).click();
@@ -147,6 +189,8 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
 
     await recovery.goto('/');
     await recovery.getByRole('button', { name: 'Use recovery code' }).click();
+    await expect(recovery.getByLabel('Recovery code')).toBeVisible();
+    await assertAccessible(recovery, 'synthetic recovery form');
     await recovery.getByLabel('Recovery code').fill(recoveryCode);
     await recovery.getByLabel('New password').fill(newPassword);
     await recovery.getByRole('button', { name: 'Reset password' }).click();
@@ -176,6 +220,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
 
     // A second synthetic account completes a matched trade with the recovered account.
     await reviewer.getByLabel('Resumption decision').selectOption('reject');
+    await assertAccessible(reviewer, 'independent review request');
     await reviewer.getByLabel('Review rationale').fill('Require updated reconciliation evidence.');
     await reviewer.getByRole('button', { name: 'Record resumption decision' }).click();
     await expect(reviewer.getByText('Resumption rejected.')).toBeVisible();
