@@ -60,6 +60,8 @@ The browser suite starts its own servers on ports 8087 and 5187 and creates an i
 
 Run `FORECAST_RESTORE_DRILL=1 mvn verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
 
+GitHub Actions runs the backend, recovery, frontend build and Chromium checks on review branch pushes, pull requests to `main` and `main` updates. See the [CI requirements and local reproduction](docs/CI.md). CI verifies the synthetic demo only; it does not deploy or grant release approval.
+
 ## Reading order
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)
