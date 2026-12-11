@@ -47,12 +47,12 @@ jobs:
 
       - name: Start isolated PostgreSQL
         id: database
-        run: docker compose up -d --wait db
+        run: ./local/with-db.sh docker compose up -d --wait db
 
       - name: Build backend and run integration and recovery tests
         env:
           FORECAST_RESTORE_DRILL: '1'
-        run: mvn -B -ntp clean verify
+        run: ./local/with-db.sh mvn -B -ntp clean verify
 
       - name: Install locked frontend dependencies
         working-directory: web
@@ -68,8 +68,8 @@ jobs:
 
       - name: Run browser regression tests
         working-directory: web
-        run: npm test
+        run: ../local/with-db.sh npm test
 
       - name: Remove disposable test database
         if: ${{ always() && (steps.database.outcome == 'success' || steps.database.outcome == 'failure' || steps.database.outcome == 'cancelled') }}
-        run: docker compose down --volumes --remove-orphans
+        run: ./local/with-db.sh docker compose down --volumes --remove-orphans

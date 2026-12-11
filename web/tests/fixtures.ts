@@ -11,13 +11,13 @@ export function testSchema() {
   return schema;
 }
 
-export function testDatabase() {
+export function testDatabase(owner = false) {
   return new Client({
     connectionString: process.env.FORECAST_DB_URL?.replace(/^jdbc:/, ''),
     host: '127.0.0.1',
     port: Number(process.env.FORECAST_DB_PORT ?? 55432),
-    user: process.env.FORECAST_DB_USER ?? 'forecast',
-    password: process.env.FORECAST_DB_PASSWORD,
+    user: owner ? 'forecast' : (process.env.FORECAST_DB_USER ?? 'forecast_app'),
+    password: owner ? process.env.FORECAST_MIGRATION_PASSWORD : process.env.FORECAST_DB_PASSWORD,
     database: 'forecast',
     options: '-c search_path=' + testSchema(),
   });

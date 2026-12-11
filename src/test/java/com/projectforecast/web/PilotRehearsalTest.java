@@ -366,7 +366,7 @@ class PilotRehearsalTest {
             assertThat(available.actual()).isEqualTo(2000);
             assertThat(available.discrepancies()).isEqualTo(2);
             assertThat(f.check("Cohort credit conservation").discrepancies()).isZero();
-            f.db.sql("delete from credit_account where id = :id").param("id", "reserved/" + one).update();
+            IsolatedSchemas.owner(f.ctx, f.schema).sql("delete from credit_account where id = :id").param("id", "reserved/" + one).update();
             assertThat(f.check("Reserved credits vs journal").discrepancies()).isEqualTo(1);
             assertThat(f.check("Buy reserve mismatches").actual()).isEqualTo(1);
 

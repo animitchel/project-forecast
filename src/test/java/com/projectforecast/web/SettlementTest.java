@@ -169,12 +169,13 @@ class SettlementTest {
         try (var fixture = new Fixture(credentials)) {
             fixture.tradeAndClose();
             fixture.approve(Resolutions.Outcome.VOID);
-            fixture.db.sql("""
+            var owner = IsolatedSchemas.owner(fixture.context, fixture.schema);
+            owner.sql("""
                     create function interrupt_redemption() returns trigger language plpgsql as $$
                     begin raise exception 'simulated interruption'; end;
                     $$
                     """).update();
-            fixture.db.sql("""
+            owner.sql("""
                     create trigger interrupt_redemption before insert on settlement_redemption
                     for each row execute function interrupt_redemption()
                     """).update();
@@ -184,7 +185,7 @@ class SettlementTest {
             assertThat(fixture.balance("available/alice")).isEqualTo(960);
             assertThat(fixture.count("settlement_redemption")).isZero();
             fixture.assertLedger();
-            fixture.db.sql("drop trigger interrupt_redemption on settlement_redemption").update();
+            owner.sql("drop trigger interrupt_redemption on settlement_redemption").update();
             assertThat(fixture.settlement.process(MARKET, 2)).isTrue();
             fixture.assertLedger();
         }
