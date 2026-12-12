@@ -143,6 +143,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const [filter, setFilter] = useState(new URLSearchParams());
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
+  const [accepted, setAccepted] = useState<{ marketId: string; sequence: number }>();
   const [pending, setPending] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
@@ -170,9 +171,11 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
+    setAccepted(undefined);
     setFeedback(undefined);
     try {
       const { result } = await post<{ result: number }>(action.path, action.body, action.key);
+      if (action.path.endsWith('/orders')) setAccepted({ marketId: action.path.split('/')[2]!, sequence: result });
       setPending(undefined);
       focusFeedback.current = action.path.endsWith('/cancel');
       setFeedback({ text: action.message(result), bad: false });
@@ -213,7 +216,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         {portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
       </div>
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
-        {feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
+        {accepted ? <OrderStatus {...accepted} portfolio={portfolio.error ? undefined : portfolio.value} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
       </div>}
       {view === 'support' ? <PilotSupport /> : view === 'markets' ?
         <div className="stack">
@@ -242,6 +245,19 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   </>;
 }
 
+function OrderStatus({ marketId, sequence, portfolio }: { marketId: string; sequence: number; portfolio?: Portfolio }) {
+  const matches = (order: { marketId: string; sequence: number }) => order.marketId === marketId && order.sequence === sequence;
+  const active = portfolio?.orders.find(matches);
+  const closed = portfolio?.closedOrders.find(matches);
+  const label = active ? active.remaining === active.quantity ? 'Resting' : 'Partially filled'
+    : closed?.status === 'FILLED' ? 'Filled' : 'Cancelled';
+  const order = active ?? closed;
+  return <>Order #{sequence} accepted. {order
+    ? <>{order.question} · {label} · {active ? active.quantity - active.remaining : closed!.filled} of {order.quantity} filled.
+      {active && ' ' + active.remaining + ' waiting for a match.'}</>
+    : 'Check your order history for execution details.'} <a href="#portfolio">View orders</a></>;
+}
+
 function BalanceSummary({ portfolio }: { portfolio: Portfolio }) {
   return <dl className="balance" aria-label="Credit balances">
     <div><dt>Available credits</dt><dd data-testid="available">{number.format(portfolio.available)}</dd></div>
@@ -255,8 +271,10 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   const { market, levels, rule, lastTrade } = detail;
   const [side, setSide] = useState<Side>('BUY');
   const [outcome, setOutcome] = useState<Outcome>('YES');
-  const [price, setPrice] = useState('60');
+  const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [review, setReview] = useState(false);
+  const limitInput = useRef<HTMLInputElement>(null);
   const closed = market.status === 'CLOSED';
   const ready = !closed && !disabled && !detail.tradingPaused;
   const amount = orderAmount(price, quantity);
@@ -271,9 +289,11 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit || !amount) return;
+    if (!review) { setReview(true); return; }
+    setReview(false);
     void submit(`/markets/${market.id}/orders`, {
       outcome, side, price: amount.limit, quantity: amount.shares,
-    }, () => 'Limit order accepted.');
+    }, sequence => 'Order #' + sequence + ' accepted.');
   }
 
   function pairs(event: FormEvent<HTMLFormElement>) {
@@ -297,6 +317,14 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
         <p className="muted">Evidence source: {rule.evidenceSource}</p>
       </details>
     </section>
+    <details className="card">
+      <summary>How to make your first prediction</summary>
+      <p>Use free practice credits only. You cannot buy, transfer or redeem them. Choose YES if you expect the event to happen, or NO otherwise.</p>
+      <p>Choose a selling offer or enter your own maximum buy price. A match needs a seller of the same outcome.
+        Unfilled orders reserve credits until cancelled or closed. You can cancel the remainder in Portfolio.</p>
+      {detail.settlementTerms && <p>For example, buying one YES at 40 costs 40 if filled at that price. If held to settlement,
+        YES pays {detail.settlementTerms.winningPayout}, NO pays zero and VOID pays {detail.settlementTerms.voidPayout} credits.</p>}
+    </details>
     <MarketPrices detail={detail} />
     <TraderResolution marketId={market.id} closed={closed} />
     <div className="trade-grid">
@@ -304,21 +332,36 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
         <h2>Order book</h2>
         {levels.length === 0 ? <p className="muted">No resting orders.</p> :
           <Table headings={['Outcome', 'Side', 'Price', 'Shares']} rows={levels.map(level =>
-            [level.outcome, level.side, number.format(level.price), number.format(level.quantity)])} />}
+            [level.outcome, level.side, <button disabled={!ready}
+              aria-label={'Use ' + level.outcome + ' ' + level.side + ' quote at ' + level.price}
+              onClick={() => {
+                setReview(false);
+                setSide(level.side === 'SELL' ? 'BUY' : 'SELL');
+                setOutcome(level.outcome);
+                setPrice(String(level.price));
+                limitInput.current?.focus();
+              }}>{level.price}</button>, number.format(level.quantity)])} />}
       </section>
-      <form className="card" aria-label="Limit order" onSubmit={place}>
+      <form className="card" aria-label="Limit order" onChange={() => setReview(false)} onSubmit={place}>
         <h2>Limit order</h2>
         <div className="form-grid">
-          <label>Side<select value={side} onChange={e => setSide(e.target.value as Side)} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
-          <label>Outcome<select name="outcome" value={outcome} onChange={e => setOutcome(e.target.value as Outcome)} aria-describedby="order-validation">
+          <label>Side<select value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
+          <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
             <option value="YES">YES</option><option value="NO">NO</option></select></label>
-          <label>Price (credits)<input type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
+          <label>Price (credits)<input ref={limitInput} placeholder="Choose a limit" type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
             aria-invalid={!validPrice(price)} aria-describedby="order-input-help order-validation" /></label>
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
             aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
         </div>
         <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
-        <button className="primary" disabled={!canSubmit} aria-describedby="order-validation">Place limit order</button>
+        {review && amount && <div id="review-summary" className="notice" aria-live="polite">
+          <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
+          <p>{market.question}</p>
+          <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
+            {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
+        </div>}
+        <button className="primary" disabled={!canSubmit} aria-describedby={review ? 'order-validation review-summary' : 'order-validation'}>
+          {review ? 'Place limit order' : 'Review order'}</button>
       </form>
     </div>
     <form className="card" aria-label="Complete pairs" onSubmit={pairs}>

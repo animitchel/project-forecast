@@ -42,8 +42,10 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await alice!.getByRole('button', { name: 'Submit pair action' }).click();
     await expect(alice!.getByText('1 pair minted.')).toBeVisible();
     await alice!.getByRole('combobox', { name: 'Side', exact: true }).selectOption('SELL');
+    await alice!.getByLabel('Price (credits)').fill('60');
+    await alice!.getByRole('button', { name: 'Review order' }).click();
     await alice!.getByRole('button', { name: 'Place limit order' }).click();
-    await expect(alice!.getByText('Limit order accepted.')).toBeVisible();
+    await expect(alice!.getByText(/Resting · 0 of 1 filled/)).toBeVisible();
     await bob!.getByLabel('Price (credits)').fill('70');
     await bob!.getByLabel('Quantity', { exact: true }).fill('2');
     const preview = bob!.getByRole('region', { name: 'Potential settlement' });
@@ -58,6 +60,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(preview.getByRole('row').filter({ hasText: 'VOID' }).getByRole('cell')).toHaveText(['100', '+60']);
     await bob!.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption('YES');
     await bob!.getByLabel('Price (credits)').fill('70');
+    await bob!.getByRole('button', { name: 'Review order' }).click();
     await bob!.getByRole('button', { name: 'Place limit order' }).click();
     await expect(bob!.getByTestId('reserved')).toHaveText('70');
     await advance(120);
