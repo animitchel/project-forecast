@@ -48,6 +48,8 @@ The [Dockerfile](../local/postgres/image/Dockerfile) uses the official PostgreSQ
 
 Stop application writes and back up valued data before replacing the secure container. Keep the same project, credentials and volume. Run the startup command above with `--build` after image updates. A restart can reuse the old image. This change keeps PostgreSQL 18.7, the data path and initialization scripts. Never delete a volume to fix a build failure.
 
+Use the [residual risk review](POSTGRES_SUPPLY_CHAIN_REVIEW.md) for the comparison baseline and outstanding target checks.
+
 For each refresh, verify the official index and platform manifests, review Debian updates and verify the new snapshot signature and hash. Update the pins and package list together. Build uncached for Linux AMD64 and ARM64, compare base and derived images using the same advisory data, review residual matches and repeat the volume, integration and restore checks. Keep detailed evidence restricted. Frozen inputs require explicit updates as fixes appear.
 
 ## Legacy database transition
