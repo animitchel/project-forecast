@@ -2,7 +2,7 @@
 
 Status: proposed baseline; no completed source security audit. See the [partial internal assurance evidence](INTERNAL_ASSURANCE.md) and its pending source review and independent sign-off.
 
-The [Stage 2 simulation](STAGE_2_VIRTUAL_EXPERIENCE.md) uses generated test identities, server-side sessions, CSRF protection, local rate limits, separate staff permissions and replay-protected staff TOTP. These controls support local testing with fictional data. A public pilot requires its own review.
+The [Stage 2 simulation](STAGE_2_VIRTUAL_EXPERIENCE.md) uses generated test identities, server-side sessions, CSRF protection, local rate limits, separate staff permissions and replay-protected staff TOTP. See [local authentication admission limits](LOCAL_AUTH_LIMITS.md) for the bounded per-account and credential-operation controls. These controls support local testing with fictional data. A public pilot requires its own review.
 
 ## Assets and threats
 Protect identity data, credentials, balances, collateral, order priority, resolution integrity and audit evidence. Model account takeover, insider misuse, duplicate payment callbacks, overspending races, market manipulation, source tampering, denial of service and dependency compromise. Centralized operation makes privileged access and custody critical trust boundaries.

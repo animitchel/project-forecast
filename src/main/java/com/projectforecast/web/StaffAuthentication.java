@@ -25,12 +25,19 @@ final class StaffAuthentication extends DaoAuthenticationProvider {
     private static final long PERIOD = TOTP.getTimeStep().toSeconds();
     private final JdbcClient db;
     private final Clock clock;
+    private final CredentialLimits limits;
 
-    StaffAuthentication(UserDetailsService users, PasswordEncoder passwords, JdbcClient db, Clock clock) {
+    StaffAuthentication(UserDetailsService users, PasswordEncoder passwords, JdbcClient db, Clock clock, CredentialLimits limits) {
         super(users);
         setPasswordEncoder(passwords);
         this.db = db;
         this.clock = clock;
+        this.limits = limits;
+    }
+
+    @Override
+    public Authentication authenticate(Authentication request) {
+        return limits.login(request.getName(), () -> super.authenticate(request));
     }
 
     @Override

@@ -24,23 +24,31 @@ class PilotApi {
     private final PilotReconciliation reconciliation;
     private final PilotMetrics metrics;
     private final PilotIncidents incidents;
+    private final CredentialLimits limits;
 
-    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation, PilotMetrics metrics, PilotIncidents incidents) {
+    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation, PilotMetrics metrics, PilotIncidents incidents, CredentialLimits limits) {
         this.pilot = pilot;
         this.reconciliation = reconciliation;
         this.metrics = metrics;
         this.incidents = incidents;
+        this.limits = limits;
     }
 
     @GetMapping("/pilot")
     PilotRehearsal.Description describe() { return pilot.describe(); }
 
     @PostMapping("/pilot/enroll")
-    PilotRehearsal.Enrollment enroll(@RequestBody PilotRehearsal.EnrollInput input) { return pilot.enroll(input); }
+    PilotRehearsal.Enrollment enroll(@RequestBody PilotRehearsal.EnrollInput input) {
+        pilot.configured();
+        return limits.enroll(input.code(), () -> pilot.enroll(input));
+    }
 
     @PostMapping("/pilot/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void reset(@RequestBody PilotRehearsal.ResetInput input) { pilot.reset(input); }
+    void reset(@RequestBody PilotRehearsal.ResetInput input) {
+        pilot.configured();
+        limits.reset(input.code(), () -> { pilot.reset(input); return null; });
+    }
 
     @GetMapping("/pilot/support")
     List<PilotRehearsal.SupportCase> ownCases(Principal user) { return pilot.ownCases(user.getName()); }

@@ -243,7 +243,7 @@ class PilotRehearsal {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Support case is unavailable"));
     }
 
-    private void configured() {
+    void configured() {
         require(policy.configured(), HttpStatus.FORBIDDEN, "The local pilot rehearsal is disabled");
     }
 
@@ -266,7 +266,7 @@ class PilotRehearsal {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static byte[] hash(String code) {
+    static byte[] hash(String code) {
         if (code == null || !code.matches("[A-Za-z0-9_-]{43}")) throw invalidCode();
         try {
             return MessageDigest.getInstance("SHA-256").digest(code.getBytes(StandardCharsets.US_ASCII));
@@ -292,7 +292,7 @@ class PilotRehearsal {
         return left.isBefore(right) ? left : right;
     }
 
-    private static ResponseStatusException invalidCode() {
+    static ResponseStatusException invalidCode() {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code is invalid or unavailable");
     }
 

@@ -65,7 +65,10 @@ function SignIn({ error, onSignIn }: { error: string; onSignIn(user: Session): v
         code: String(data.get('code')),
       }));
       onSignIn(await api<Session>('/session/me'));
-    } catch (e) { setFeedback(errorMessage(e)); }
+    } catch (e) {
+      setFeedback(e instanceof ApiError && e.status === 401
+        ? 'Sign-in failed. Check your credentials or wait a minute and try again.' : errorMessage(e));
+    }
     finally { setBusy(false); }
   }
 

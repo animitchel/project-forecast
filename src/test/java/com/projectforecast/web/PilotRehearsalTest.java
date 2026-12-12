@@ -1,7 +1,24 @@
 package com.projectforecast.web;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Properties;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import javax.crypto.spec.SecretKeySpec;
+import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
+import org.apache.commons.codec.binary.Base32;
+import tools.jackson.databind.json.JsonMapper;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -56,6 +73,143 @@ class PilotRehearsalTest {
             assertThat(f.metrics().trading()).isNull();
             assertThatThrownBy(() -> f.incidents.pause(OPERATOR, "Synthetic incident.")).hasMessageContaining("disabled");
         }
+    }
+
+    @Test
+    void authenticationAttemptsCannotExhaustUnrelatedAccountOrCapabilityBudgets() throws Exception {
+        try (var f = new Fixture(temp, true)) {
+            var properties = new Properties();
+            try (var reader = Files.newBufferedReader(temp.resolve("accounts.properties"))) {
+                properties.load(reader);
+            }
+            var attack = new HttpSession(f);
+            // The original shared quota blocks Bob after this sequence. Whitespace
+            // variants must use the same budget as the provider's trimmed name.
+            for (int i = 0; i < 35; i++) {
+                assertThat(attack.login(i % 2 == 0 ? "alice" : " alice ", "bad-password", "")).isEqualTo(401);
+            }
+            assertThat(new HttpSession(f).login("alice", properties.getProperty("alice"), "")).isEqualTo(401);
+            for (int i = 0; i < 35; i++) {
+                assertThat(attack.login("unknown-" + i, "bad-password", "")).isEqualTo(401);
+            }
+            assertThat(new HttpSession(f).login("bob", properties.getProperty("bob"), "")).isEqualTo(204);
+            var staff = new HttpSession(f);
+            assertThat(staff.login(OPERATOR, properties.getProperty(OPERATOR), "")).isEqualTo(401);
+            var otp = new TimeBasedOneTimePasswordGenerator();
+            var key = new SecretKeySpec(new Base32().decode(properties.getProperty(OPERATOR + ".otp")), otp.getAlgorithm());
+            String code = otp.generateOneTimePasswordString(key, f.clock.instant(), Locale.ROOT);
+            assertThat(staff.login(OPERATOR, properties.getProperty(OPERATOR), code)).isEqualTo(204);
+
+            f.pilot.start(OPERATOR);
+            var one = f.pilot.invite(OPERATOR);
+            var two = f.pilot.invite(OPERATOR);
+            for (int i = 0; i < 25; i++) {
+                String invalid = "A".repeat(40) + String.format("%03d", i);
+                assertThat(attack.json("/pilot/enroll", input(invalid, PilotPolicy.TERRITORY, true, true))).isEqualTo(400);
+                assertThat(attack.json("/pilot/reset", new PilotRehearsal.ResetInput(invalid, PASSWORD))).isEqualTo(400);
+            }
+            for (int i = 0; i < 8; i++) {
+                assertThat(attack.json("/pilot/enroll", input(one.code(), "OTHER", true, true))).isEqualTo(403);
+            }
+            assertThat(attack.json("/pilot/enroll", input(one.code(), PilotPolicy.TERRITORY, true, true))).isEqualTo(429);
+            // A separate valid invite remains usable despite the spray and exhausted subject.
+            assertThat(new HttpSession(f).json("/pilot/enroll", input(two.code(), PilotPolicy.TERRITORY, true, true))).isEqualTo(200);
+            long id = Long.parseLong(f.pilot.openCase(two.username(),
+                    new PilotRehearsal.CaseInput(PilotRehearsal.Topic.ACCOUNT, "Synthetic recovery request.")));
+            var recovery = f.pilot.recovery(OPERATOR, id, true);
+            var replacement = new PilotRehearsal.ResetInput(recovery.code(), "synthetic-replacement-passphrase");
+            assertThat(new HttpSession(f).json("/pilot/reset", replacement)).isEqualTo(204);
+            assertThat(attack.json("/pilot/reset", replacement)).isEqualTo(400);
+            assertThat(new HttpSession(f).login(two.username(), replacement.password(), "")).isEqualTo(204);
+            assertThat(f.amount("available/" + two.username())).isEqualTo(1000);
+            assertThat(f.pilot.board().enrolled()).isEqualTo(1);
+            f.clock.now = f.clock.now.plusSeconds(60);
+            assertThat(new HttpSession(f).login("alice", properties.getProperty("alice"), "")).isEqualTo(204);
+            assertThat(attack.json("/pilot/enroll", input(one.code(), PilotPolicy.TERRITORY, true, true))).isEqualTo(200);
+            long otherCase = Long.parseLong(f.pilot.openCase(one.username(),
+                    new PilotRehearsal.CaseInput(PilotRehearsal.Topic.ACCOUNT, "Synthetic recovery isolation.")));
+            var firstRecovery = f.pilot.recovery(OPERATOR, otherCase, true);
+            var secondRecovery = f.pilot.recovery(OPERATOR, id, true);
+            for (int i = 0; i < 8; i++) {
+                assertThat(attack.json("/pilot/reset", new PilotRehearsal.ResetInput(firstRecovery.code(), "short"))).isEqualTo(400);
+            }
+            assertThat(attack.json("/pilot/reset", new PilotRehearsal.ResetInput(firstRecovery.code(), PASSWORD))).isEqualTo(429);
+            assertThat(new HttpSession(f).json("/pilot/reset",
+                    new PilotRehearsal.ResetInput(secondRecovery.code(), PASSWORD))).isEqualTo(204);
+            f.clock.now = f.clock.now.plusSeconds(60);
+            assertThat(attack.json("/pilot/reset", new PilotRehearsal.ResetInput(firstRecovery.code(), PASSWORD))).isEqualTo(204);
+            f.assertHealthy();
+        }
+    }
+
+    @Test
+    void credentialWorkPermitsAreBoundedAndReleased() throws Exception {
+        try (var f = new Fixture(temp, true); var pool = Executors.newFixedThreadPool(4)) {
+            var limits = f.ctx.getBean(CredentialLimits.class);
+            var entered = new CountDownLatch(4);
+            var release = new CountDownLatch(1);
+            java.util.function.Supplier<Boolean> work = () -> {
+                entered.countDown();
+                try {
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("test timed out");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return true;
+            };
+            var first = pool.submit(() -> limits.login("alice", work));
+            var second = pool.submit(() -> limits.login("bob", work));
+            var third = pool.submit(() -> limits.login(OPERATOR, work));
+            var fourth = pool.submit(() -> limits.login(REVIEWER, work));
+            try {
+                assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> limits.login("market-author", () -> true))
+                        .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+            } finally {
+                release.countDown();
+            }
+            for (var future : java.util.List.of(first, second, third, fourth)) {
+                assertThat(future.get(5, TimeUnit.SECONDS)).isTrue();
+            }
+            assertThatThrownBy(() -> limits.login(OPERATOR, () -> { throw new IllegalStateException(); }))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(limits.login(OPERATOR, () -> true)).isTrue();
+        }
+    }
+
+    private static final class HttpSession {
+        private final HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5)).cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
+        private final String base;
+        private final JsonMapper json = new JsonMapper();
+
+        HttpSession(Fixture f) {
+            base = "http://127.0.0.1:" + f.ctx.getEnvironment().getRequiredProperty("local.server.port") + "/api";
+        }
+
+        int login(String username, String password, String code) throws Exception {
+            return post("/session/login", "application/x-www-form-urlencoded",
+                    "username=" + encode(username) + "&password=" + encode(password) + "&code=" + encode(code));
+        }
+
+        int json(String path, Object body) throws Exception {
+            return post(path, "application/json", json.writeValueAsString(body));
+        }
+
+        private int post(String path, String type, String body) throws Exception {
+            var csrf = client.send(HttpRequest.newBuilder(URI.create(base + "/session/csrf")).timeout(Duration.ofSeconds(10)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(csrf.statusCode()).isEqualTo(200);
+            var token = json.readTree(csrf.body());
+            var response = client.send(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", type).header(token.get("header").asText(), token.get("token").asText())
+                    .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.discarding());
+            if (response.statusCode() == 429) assertThat(response.headers().firstValue("Retry-After")).contains("60");
+            return response.statusCode();
+        }
+
+        private static String encode(String value) { return URLEncoder.encode(value, StandardCharsets.UTF_8); }
     }
 
     @Test

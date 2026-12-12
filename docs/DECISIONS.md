@@ -47,6 +47,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D026 — Accepted for internal development, 11 December 2026.** Mitchel Ani approved authenticated local PostgreSQL and least-privilege application database access. Keep the local administrator socket-only, use separate generated migration-owner and runtime credentials, and grant explicit application privileges with a forward-only migration. Rehearsal data must not be silently deleted or copied from the legacy database. See [local database security](LOCAL_DATABASE_SECURITY.md). This is an internal hardening decision, not completion of the source assessment or a release sign-off.
 
+**D027 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved isolated authentication admission limits for the synthetic local demo. Bound login verification by existing account, separate unknown-name work and invitation/recovery admission, and cap concurrent verification without bypassing MFA, CSRF or transactional policy gates. See [local authentication admission limits](LOCAL_AUTH_LIMITS.md). Public abuse controls and release review remain open.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
