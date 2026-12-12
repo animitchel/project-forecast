@@ -47,6 +47,8 @@ On 12 December 2026, offline Maven 3.9.11 with Java 25.0.5.1 and Dependency Plug
 
 The [per-build inventory](CI.md#maven-jar-inventory) covers the narrower clean verification run and can include dynamically selected test providers. Compare like builds only. Keep publisher checks, advisory review and approval of target inputs open.
 
+The 12 December 2026 [branch](https://github.com/animitchel/project-forecast/actions/runs/49015754143/job/150765345557), [PR #36](https://github.com/animitchel/project-forecast/actions/runs/49016658816/job/150768272726) and [merged main](https://github.com/animitchel/project-forecast/actions/runs/49017395628/job/150770650978) jobs agreed on 168 JARs, seven plugin descriptors and the same schema 1 SHA-256. The workflow uses this digest as the initial change detection reference for hosted Linux builds. The broader 285-JAR set covers a different scope and cannot serve as that reference. Matching builds establish repeatability for these runs. Publisher verification and independent approval remain open.
+
 ## Open work and closure criteria
 
 Mitchel Ani coordinates technical follow-up. Keep detailed evidence outside Git. For each unresolved item record its affected build, evidence, assigned reviewer, disposition, conditions, date and next review. Escalate material unresolved exposure before any pilot decision.
