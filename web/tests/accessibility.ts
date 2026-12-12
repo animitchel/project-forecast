@@ -34,6 +34,11 @@ export async function measureJourney(page: Page, step: 'discovery' | 'ticket' | 
         hiddenRight: region ? Math.max(0, Math.round(box.right - region.getBoundingClientRect().right)) : 0,
       };
     });
+    if (step === 'receipt' || step === 'cancel') {
+      expect.soft(bounds.hiddenRight, step + ' should fit at ' + width).toBe(0);
+      expect.soft(bounds.tableOverflow, step + ' should not require panning at ' + width).toBe(0);
+    }
+    if (step === 'discovery') expect.soft(bounds.top).toBeLessThan(780);
     console.log('Journey layout', step, JSON.stringify(bounds));
   }
   await page.setViewportSize(original);

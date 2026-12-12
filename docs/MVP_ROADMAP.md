@@ -39,3 +39,7 @@ The next Stage 4 review uses the [draft counsel packet](PILOT_COUNSEL_PACKET.md)
 ## Internal product sequence agreed 12 December 2026
 
 Follow the [internal acceptance plan](INTERNAL_PRODUCT.md) beginning with the mobile challenge checks above and repeatable scenarios, then discovery, price information, guided orders and portfolio history. Reassess usability before any external decision.
+
+### Participant usability follow-up
+
+The internal branch adds [measured layout checks](ACCESSIBILITY.md), watchlists, account display preferences, optional onboarding and in-app trade and resolution updates. Run the [participant checks](INTERNAL_PRODUCT.md) before review. Manual evaluation on real devices and independent sign-off remain outstanding. No external recruitment or payments.

@@ -1,15 +1,16 @@
 import type { Market, MarketDetail, Outcome } from './api';
 import { categories, date } from './read';
 
-export function Discovery({ markets, filter, change, open }: {
-  markets?: Market[]; filter: URLSearchParams; change(key: string, value: string): void; open(id: string): void;
+export function Discovery({ markets, watched, filter, change, open }: {
+  markets?: Market[]; watched: string[]; filter: URLSearchParams; change(key: string, value: string): void; open(id: string): void;
 }) {
   const search = filter.get('q') ?? '';
   const category = filter.get('category') ?? '';
   const state = filter.get('state') ?? '';
   const sort = filter.get('sort') ?? 'close';
+  const saved = filter.get('saved') === 'yes';
   const results = markets?.filter(m => (!category || m.category === category) && (!state || m.status === state)
-    && m.question.toLowerCase().includes(search.trim().toLowerCase()))
+    && (!saved || watched.includes(m.id)) && m.question.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN')
       || (sort === 'new' ? Date.parse(b.openedAt ?? '1970') - Date.parse(a.openedAt ?? '1970')
         : (a.status === 'OPEN' ? 1 : -1) * (Date.parse(a.closesAt) - Date.parse(b.closesAt)))
@@ -29,8 +30,11 @@ export function Discovery({ markets, filter, change, open }: {
         <option value="close">Closing soon</option><option value="new">Recently opened</option>
       </select></label>
     </div>
+    <label className="check"><input type="checkbox" checked={saved}
+      onChange={e => change('saved', e.target.checked ? 'yes' : '')} />Watchlist only ({watched.length})</label>
     <p className="muted" aria-live="polite">{!results ? 'Loading markets…' : results.length
       ? results.length + ' fictional market' + (results.length === 1 ? '' : 's') + ' · Prices in virtual credits'
+      : saved && !watched.length ? 'Your watchlist is empty. Open a market and choose Add to watchlist.'
       : 'No matches. Try another question or clear the filters.'}</p>
     <div className="event-grid">{results?.map(m => <button className="card event" key={m.id}
       onClick={() => open(m.id)}>
