@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,13 +26,16 @@ class PilotApi {
     private final PilotMetrics metrics;
     private final PilotIncidents incidents;
     private final CredentialLimits limits;
+    private final PilotSessionWrites sessionWrites;
 
-    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation, PilotMetrics metrics, PilotIncidents incidents, CredentialLimits limits) {
+    PilotApi(PilotRehearsal pilot, PilotReconciliation reconciliation, PilotMetrics metrics,
+             PilotIncidents incidents, CredentialLimits limits, PilotSessionWrites sessionWrites) {
         this.pilot = pilot;
         this.reconciliation = reconciliation;
         this.metrics = metrics;
         this.incidents = incidents;
         this.limits = limits;
+        this.sessionWrites = sessionWrites;
     }
 
     @GetMapping("/pilot")
@@ -55,8 +59,8 @@ class PilotApi {
 
     @PostMapping("/pilot/support")
     @ResponseStatus(HttpStatus.CREATED)
-    CaseNumber openCase(Principal user, @RequestBody PilotRehearsal.CaseInput input) {
-        return new CaseNumber(pilot.openCase(user.getName(), input));
+    CaseNumber openCase(Authentication user, @RequestBody PilotRehearsal.CaseInput input) {
+        return new CaseNumber(sessionWrites.execute(user, () -> pilot.openCase(user.getName(), input)));
     }
 
     @GetMapping("/staff/pilot")

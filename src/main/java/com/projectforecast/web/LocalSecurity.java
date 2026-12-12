@@ -96,13 +96,15 @@ class LocalSecurity {
                 .build();
     }
 
-    private static final class PilotUser extends User {
-        final long revision;
+    static final class PilotUser extends User {
+        private final long revision;
 
         PilotUser(String username, String password, long revision) {
             super(username, password, java.util.List.of(new SimpleGrantedAuthority("ROLE_PILOT_TRADER")));
             this.revision = revision;
         }
+
+        long revision() { return revision; }
     }
 
     private static final class PilotSessionCheck extends OncePerRequestFilter {
@@ -117,7 +119,7 @@ class LocalSecurity {
             if (authentication != null && authentication.getPrincipal() instanceof PilotUser user) {
                 var current = db.sql("select session_revision from pilot_member where trader_id = :trader")
                         .param("trader", user.getUsername()).query(Long.class).optional();
-                if (current.isEmpty() || current.orElseThrow() != user.revision) {
+                if (current.isEmpty() || current.orElseThrow() != user.revision()) {
                     var session = request.getSession(false);
                     if (session != null) session.invalidate();
                     SecurityContextHolder.clearContext();
