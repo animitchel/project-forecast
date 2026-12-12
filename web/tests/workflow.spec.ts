@@ -44,6 +44,14 @@ test('staff MFA and independent review govern publication and preserve the audit
       data: {}, headers: await csrf(reviewer.request),
     })).status()).toBe(403);
 
+    await author.getByText('Start from a synthetic scenario').click();
+    for (const name of ['SPORTS', 'POLITICS', 'ENTERTAINMENT', 'ECONOMICS']) {
+      await author.getByRole('button', { name: new RegExp(name + ' ·') }).click();
+      await expect(author.getByLabel('Binary question')).toHaveValue(/^\[Synthetic\]/);
+      await expect(author.getByLabel('Category')).toHaveValue(name);
+      await expect(author.getByLabel('Market rules')).toHaveValue(/VOID/);
+    }
+    await author.getByText('Start from a synthetic scenario').click();
     await author.getByLabel('Binary question').fill(question);
     await author.getByRole('combobox', { name: 'Category' }).selectOption('ECONOMICS');
     await author.getByLabel('Cutoff (your local time)').fill(new Date(Date.now() + 3_600_000).toISOString().slice(0, 16));

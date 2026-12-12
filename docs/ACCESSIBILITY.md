@@ -15,3 +15,7 @@ References checked 11 December 2026: [WCAG 2.2 Recommendation, 12 December 2024]
 ## Baseline and follow-up
 
 The initial automated scan of existing sign-in, trader, pilot and staff states found no axe violations in the selected rules. Source inspection identified gaps not captured by these scans: the sign-in landmark and skip navigation, view/form transition focus, order input error associations, a non-focusable payout table, narrow-layout grid constraints and the mobile visual/tab order mismatch. Retest these interactions explicitly; continue manual screen-reader and user evaluation before R6 sign-off.
+
+## Internal lifecycle coverage, 12 December 2026
+
+The resolution test includes keyboard traversal of evidence, deadline, challenge input and receipts at 360 and 320 CSS pixels under the pilot connection profile. Check focus after a poll, reviewer rationale, pending challenge block and desktop receipts. Automated coverage does not establish assistive technology acceptance.

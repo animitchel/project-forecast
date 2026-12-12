@@ -10,6 +10,34 @@ type Audit = { marketId: string; state: Market['state']; actor: string; occurred
 type Board = { markets: Market[]; audit: Audit[] };
 const labels = { DRAFT: 'Draft', REVIEWED: 'Reviewed', OPEN: 'Open' };
 
+const scenarios = [
+  ['ECONOMICS', 'Will the Lagoon index reach 125?', 'Lagoon bureau', 'the first published index is at least 125', 10],
+  ['SPORTS', 'Will Palm United win the Coast Cup?', 'Coast Cup organiser', 'Palm United is named champion', 30],
+  ['ENTERTAINMENT', 'Will Sunrise win best short film?', 'Sunrise festival', 'Sunrise is listed as best short film', 60],
+  ['POLITICS', 'Will Cedar win the Island Assembly vote?', 'Island commission', 'Cedar is declared winner', 120],
+] as const;
+
+function loadScenario(form: HTMLFormElement, index: number) {
+  const scenario = scenarios[index];
+  if (!scenario) return;
+  const [category, question, source, criterion, minutes] = scenario;
+  const cutoff = Date.now() + minutes * 60_000;
+  function local(time: number) {
+    return new Date(time - new Date(time).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }
+  const fields = {
+    category, question: '[Synthetic] ' + question, cutoff: local(cutoff), deadline: local(cutoff + 86_400_000),
+    source: source + ' results bulletin', fallback: 'Fictional regional archive copy of the ' + source + ' bulletin',
+    rules: 'Use the first official result after cutoff. YES if ' + criterion + '. Otherwise NO. '
+      + 'Use the archive if the bulletin is unavailable. VOID if cancelled or neither source confirms a result by the evidence deadline.',
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    const control = form.elements.namedItem(name);
+    if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)
+      control.value = value;
+  }
+}
+
 export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
@@ -66,6 +94,13 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
     {board.error && <p role="alert" className="error">{board.error}</p>}
     {canAuthor && <form className="card draft-form" aria-label="Market draft" onSubmit={createDraft}>
       <h2>Create a fictional market</h2>
+      <details>
+        <summary>Start from a synthetic scenario</summary>
+        <p>Replace the draft fields below. Check times before submitting for independent review.</p>
+        <div className="pager">{scenarios.map(([category, , , , minutes], index) =>
+          <button type="button" key={category} disabled={busy} onClick={e => loadScenario(e.currentTarget.form!, index)}>
+            {category} · {minutes} min</button>)}</div>
+      </details>
       <label>Binary question<input name="question" required maxLength={240} /></label>
       <div className="form-grid">
         <label>Category<select name="category">

@@ -19,8 +19,17 @@ import org.springframework.web.server.ResponseStatusException;
 class ExchangeReadModel {
     private static final String MARKETS = """
             select m.id, m.category, m.question, m.closes_at,
-                case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status
-            from market m where m.publication_state = 'OPEN' and m.pilot_only = :pilot
+                case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status,
+                exists(select 1 from resolution_terms t where t.market_id = m.id) as automatic,
+                (select occurred_at from staff_market_audit where market_id = m.id and state = 'OPEN') as opened_at,
+                (select coalesce(sum(quantity), 0)::bigint from trade_fill where market_id = m.id) as volume,
+                case when not m.closed and m.closes_at > :now then quotes.yes_ask end as yes_ask,
+                case when not m.closed and m.closes_at > :now then quotes.no_ask end as no_ask
+            from market m cross join lateral (
+                select min(price) filter (where outcome = 'YES') as yes_ask,
+                       min(price) filter (where outcome = 'NO') as no_ask
+                from trade_order where market_id = m.id and status = 'OPEN' and side = 'SELL'
+            ) quotes where m.publication_state = 'OPEN' and m.pilot_only = :pilot
             """;
     private final JdbcClient db;
     private final Clock clock;
@@ -53,25 +62,47 @@ class ExchangeReadModel {
                 .param("id", id).query(Rule.class).single();
         var settlementTerms = db.sql("select winning_payout, void_payout from resolution_terms where market_id = :id")
                 .param("id", id).query(PayoutTerms.class).optional().orElse(null);
-        var lastTrade = db.sql("""
-                select max(c.accepted_at) from trade_fill f join trade_command c
+        var prints = db.sql("""
+                select c.accepted_at, c.outcome, f.price, f.quantity
+                from trade_fill f join trade_command c
                     on c.market_id = f.market_id and c.sequence = f.taker_sequence
                 where f.market_id = :id
-                """).param("id", id).query((row, i) -> row.getObject(1, OffsetDateTime.class)).optional().orElse(null);
+                order by f.taker_sequence desc,
+                    case when c.side = 'BUY' then -f.price else f.price end, f.maker_sequence desc
+                limit 100
+                """).param("id", id).query(Print.class).list();
+        var lastTrade = prints.isEmpty() ? null : prints.getFirst().acceptedAt();
         var window = pilot.status();
         boolean paused = member && (!pilot.configured() || !window.active(clock.instant()) || window.paused());
-        return new MarketDetail(market, levels, rule, lastTrade, paused, settlementTerms);
+        return new MarketDetail(market, levels, rule, lastTrade, paused, settlementTerms, prints);
     }
 
     public Portfolio portfolio(String actor) {
         long available = balance("available/" + actor);
         long reserved = balance("reserved/" + actor);
         List<Position> positions = db.sql("""
-                select p.market_id, m.question, p.outcome, p.available, p.reserved
+                select p.market_id, m.question, p.outcome, p.available, p.reserved,
+                    buys.cost, buys.acquired,
+                    case when not m.closed and m.closes_at > :now and p.available > 0 and p.reserved = 0
+                         and top_bid.depth >= p.available and not top_bid.own
+                         then top_bid.price * p.available end as bid_value
                 from position p join market m on m.id = p.market_id
+                cross join lateral (
+                    select sum(f.price * f.quantity)::bigint as cost, sum(f.quantity)::bigint as acquired
+                    from trade_order o join trade_fill f on f.market_id = o.market_id
+                        and o.sequence in (f.taker_sequence, f.maker_sequence)
+                    where o.trader_id = p.trader_id and o.market_id = p.market_id
+                        and o.outcome = p.outcome and o.side = 'BUY'
+                ) buys
+                left join lateral (
+                    select price, sum(remaining) as depth, bool_or(trader_id = p.trader_id) as own
+                    from trade_order where market_id = p.market_id and outcome = p.outcome
+                        and status = 'OPEN' and side = 'BUY'
+                    group by price order by price desc limit 1
+                ) top_bid on true
                 where p.trader_id = :actor and (p.available > 0 or p.reserved > 0)
                 order by m.question, p.market_id, p.outcome
-                """).param("actor", actor).query(Position.class).list();
+                """).param("actor", actor).param("now", OffsetDateTime.now(clock)).query(Position.class).list();
         List<OpenOrder> orders = db.sql("""
                 select o.market_id, m.question, o.sequence, o.outcome, o.side, o.price, o.quantity, o.remaining
                 from trade_order o join market m on m.id = o.market_id
@@ -87,7 +118,57 @@ class ExchangeReadModel {
                 where o.trader_id = :actor
                 order by c.audit_id desc, f.maker_sequence desc limit 25
                 """).param("actor", actor).query(Fill.class).list();
-        return new Portfolio(available, reserved, positions, orders, fills, closedOrders(actor));
+        return new Portfolio(available, reserved, positions, orders, fills, closedOrders(actor), performance(actor));
+    }
+
+    // Net movement across both participant accounts. Reserve transfers cancel and grants have no market.
+    private List<Performance> performance(String actor) {
+        return db.sql("""
+                select m.id as market_id, m.question,
+                    sum((case when j.credit_account in (:available, :reserved) then j.amount else 0 end)
+                      - (case when j.debit_account in (:available, :reserved) then j.amount else 0 end))::bigint as net,
+                    not exists(select 1 from position p where p.market_id = m.id and p.trader_id = :actor
+                        and (p.available > 0 or p.reserved > 0))
+                    and not exists(select 1 from trade_order o where o.market_id = m.id
+                        and o.trader_id = :actor and o.status = 'OPEN') as complete
+                from credit_journal j
+                left join settlement_item i on i.id = j.settlement_item_id
+                join market m on m.id = coalesce(j.market_id, i.market_id)
+                where m.pilot_only = :pilot and (j.debit_account in (:available, :reserved)
+                    or j.credit_account in (:available, :reserved))
+                group by m.id, m.question order by max(j.id) desc
+                """).param("actor", actor).param("pilot", pilot.isMember(actor))
+                .param("available", "available/" + actor).param("reserved", "reserved/" + actor)
+                .query(Performance.class).list();
+    }
+
+    public ActivityPage activity(String actor, Long before, Long maker) {
+        if ((before == null) != (maker == null) || before != null && (before < 1 || maker < 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid activity cursor");
+        }
+        // An incoming order can produce many fills in one command. Zero identifies its order row.
+        var entries = db.sql("""
+                with activity as (
+                    select o.market_id, o.sequence, o.side, o.outcome, o.price, o.quantity, o.status as kind,
+                        c.audit_id, c.accepted_at, 0::bigint as maker
+                    from trade_order o join trade_command c on c.market_id = o.market_id and c.sequence = o.sequence
+                    where o.trader_id = :actor
+                    union all
+                    select o.market_id, o.sequence, o.side, o.outcome, f.price, f.quantity, 'EXECUTION',
+                        c.audit_id, c.accepted_at, f.maker_sequence
+                    from trade_fill f join trade_command c on c.market_id = f.market_id and c.sequence = f.taker_sequence
+                    join trade_order o on o.market_id = f.market_id and o.sequence in (f.taker_sequence, f.maker_sequence)
+                    where o.trader_id = :actor
+                )
+                select a.market_id, m.question, a.sequence, a.side, a.outcome, a.price, a.quantity, a.kind,
+                       a.accepted_at, a.audit_id::text as cursor_id, a.maker::text as cursor_maker
+                from activity a join market m on m.id = a.market_id
+                where m.pilot_only = :pilot and (a.audit_id, a.maker) < (:before, :maker)
+                order by a.audit_id desc, a.maker desc limit 26
+                """).param("actor", actor).param("pilot", pilot.isMember(actor))
+                .param("before", before == null ? Long.MAX_VALUE : before)
+                .param("maker", maker == null ? Long.MAX_VALUE : maker).query(Activity.class).list();
+        return new ActivityPage(entries.subList(0, Math.min(25, entries.size())), entries.size() > 25);
     }
 
     private List<ClosedOrder> closedOrders(String actor) {
@@ -170,13 +251,20 @@ class ExchangeReadModel {
                 .query(Long.class).single();
     }
 
-    record Market(String id, String category, String question, OffsetDateTime closesAt, String status) {}
+    record Market(String id, String category, String question, OffsetDateTime closesAt, String status,
+                  boolean automatic, OffsetDateTime openedAt, long volume, Integer yesAsk, Integer noAsk) {}
+    record Print(OffsetDateTime acceptedAt, String outcome, int price, long quantity) {}
     record Level(String outcome, String side, int price, long quantity) {}
     record Rule(int version, String evidenceSource, String ruleText) {}
     record PayoutTerms(int winningPayout, int voidPayout) {}
     record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade, boolean tradingPaused,
-                        PayoutTerms settlementTerms) {}
-    record Position(String marketId, String question, String outcome, long available, long reserved) {}
+                        PayoutTerms settlementTerms, List<Print> prints) {}
+    record Position(String marketId, String question, String outcome, long available, long reserved,
+                    Long cost, Long acquired, Long bidValue) {}
+    record Performance(String marketId, String question, long net, boolean complete) {}
+    record Activity(String marketId, String question, long sequence, String side, String outcome,
+                    int price, long quantity, String kind, OffsetDateTime acceptedAt, String cursorId, String cursorMaker) {}
+    record ActivityPage(List<Activity> entries, boolean more) {}
     record OpenOrder(String marketId, String question, long sequence, String outcome, String side,
                      int price, long quantity, long remaining) {}
     record Fill(String marketId, String question, OffsetDateTime acceptedAt, String side, String outcome,
@@ -184,7 +272,7 @@ class ExchangeReadModel {
     record ClosedOrder(String marketId, long sequence, String question, OffsetDateTime acceptedAt, String outcome,
                        String side, int price, long quantity, String status, long filled, long cancelled) {}
     record Portfolio(long available, long reserved, List<Position> positions, List<OpenOrder> orders, List<Fill> fills,
-                     List<ClosedOrder> closedOrders) {}
+                     List<ClosedOrder> closedOrders, List<Performance> performance) {}
     record JournalEntry(String id, String question, OffsetDateTime acceptedAt, String reason, long availableDelta,
                         long reservedDelta) {}
     record Journal(List<JournalEntry> entries, String nextBefore) {}

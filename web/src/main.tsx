@@ -2,8 +2,9 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
-import type { Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
-import { categories, date, useRead } from './read';
+import type { ActivityPage, Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
+import { Discovery, MarketPrices } from './Discovery';
+import { date, useRead } from './read';
 import { StaffWorkspace } from './StaffWorkspace';
 import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
 import { PilotEntry, PilotOperator, PilotResumeReviewer, PilotSupport } from './PilotViews';
@@ -101,7 +102,10 @@ function Brand() {
 }
 
 function TopBar({ session, logout, children }: { session: Session; logout(): void; children?: ReactNode }) {
-  return <><a className="skip-link" href="#main-content">Skip to main content</a><header className="topbar"><div className="topbar-inner">
+  return <><a className="skip-link" href="#main-content" onClick={event => {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
+  }}>Skip to main content</a><header className="topbar"><div className="topbar-inner">
     <Brand />
     {children}
     <div className="session"><span>{session.username}</span><button onClick={logout}>Sign out</button></div>
@@ -130,23 +134,30 @@ function Staff({ session, signOut }: { session: Session; signOut(): void }) {
 type Action = { path: string; body: unknown; key: string; message: (result: number) => string };
 
 function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
-  const [view, setView] = useState<'markets' | 'portfolio' | 'support'>('markets');
   const pilotAccount = session.authorities.includes('ROLE_PILOT_TRADER');
-  const [category, setCategory] = useState('');
-  const [selected, setSelected] = useState('');
+  const [route, setRoute] = useState(location.hash);
+  useEffect(() => {
+    const changed = () => setRoute(location.hash);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  const view = route === '#portfolio' ? 'portfolio' : pilotAccount && route === '#support' ? 'support' : 'markets';
+  const setView = (next: string) => { location.hash = next; };
+  const [filter, setFilter] = useState(new URLSearchParams());
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
+  const [accepted, setAccepted] = useState<{ marketId: string; sequence: number }>();
   const [pending, setPending] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const previousView = useRef(view);
+  const previousView = useRef(route);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const focusFeedback = useRef(false);
   useEffect(() => {
-    if (previousView.current !== view) heading.current?.focus();
-    previousView.current = view;
-  }, [view]);
+    if (previousView.current !== route) heading.current?.focus();
+    previousView.current = route;
+  }, [route]);
   useEffect(() => {
     if (feedback) {
       if (focusFeedback.current || document.activeElement === document.body) feedbackRef.current?.focus();
@@ -155,17 +166,19 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   }, [feedback]);
   const markets = useRead<Market[]>('/markets', revision);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
-  const filtered = markets.value?.filter(market => !category || market.category === category);
-  const current = filtered?.some(market => market.id === selected) ? selected : filtered?.[0]?.id;
+  const requested = route.startsWith('#market/') ? route.slice(8) : '';
+  const current = markets.value?.find(m => m.id === requested)?.id;
   const detail = useRead<MarketDetail>(view === 'markets' && current ? `/markets/${current}` : undefined, revision);
 
   async function execute(action: Action) {
     if (writing.current) return;
     writing.current = true;
     setBusy(true);
+    setAccepted(undefined);
     setFeedback(undefined);
     try {
       const { result } = await post<{ result: number }>(action.path, action.body, action.key);
+      if (action.path.endsWith('/orders')) setAccepted({ marketId: action.path.split('/')[2]!, sequence: result });
       setPending(undefined);
       focusFeedback.current = action.path.endsWith('/cancel');
       setFeedback({ text: action.message(result), bad: false });
@@ -202,34 +215,28 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     <main className="shell" id="main-content" tabIndex={-1}>
       <div className="page-heading">
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
-          <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? 'Markets' : view === 'portfolio' ? 'Portfolio' : 'Support'}</h1></div>
+          <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : 'Support'}</h1></div>
         {portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
       </div>
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
-        {feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
+        {accepted ? <OrderStatus {...accepted} portfolio={portfolio.error ? undefined : portfolio.value} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
       </div>}
       {view === 'support' ? <PilotSupport /> : view === 'markets' ?
-        <div className="market-layout">
-          <section className="card catalogue" aria-label="Market catalogue">
-            <h2>Fictional markets</h2>
-            <label>Category<select value={category} onChange={event => setCategory(event.target.value)}>
-              <option value="">All categories</option>
-              {categories.map(name => <option key={name} value={name.toUpperCase()}>{name}</option>)}
-            </select></label>
-            {markets.error && <p role="alert" className="error">{markets.error}</p>}
-            {!filtered && !markets.error && <p role="status" className="muted">Loading markets…</p>}
-            {filtered?.length === 0 && <p className="muted">No markets in this category.</p>}
-            {filtered?.map(market => <button className="market-link" key={market.id}
-              aria-pressed={market.id === current} onClick={() => setSelected(market.id)}>
-              <small>{market.category}</small><span>{market.question}</span>
-            </button>)}
-          </section>
-          <div>
-            {detail.error && <p role="alert" className="error">{detail.error}</p>}
+        <div className="stack">
+          {markets.error && <p role="alert" className="error">Market information may be stale. {markets.error}</p>}
+          {!requested ? <Discovery markets={markets.value} filter={filter} change={(key, value) => {
+            const updated = new URLSearchParams(filter);
+            updated.set(key, value);
+            setFilter(updated);
+          }} open={id => setView('market/' + id)} /> : <div>
+            <button className="back" onClick={() => setView('markets')}>← All markets</button>
+            {markets.value && !current && <p role="alert">Market unavailable for this account.</p>}
+            {current && !detail.value && !detail.error && <p>Loading market…</p>}
+            {detail.error && <p role="alert" className="error">Quotes may be stale. {detail.error}</p>}
             {detail.value && <MarketPanel key={detail.value.market.id} detail={detail.value} submit={submit}
               portfolio={portfolio.error ? undefined : portfolio.value}
-              disabled={busy || Boolean(pending) || Boolean(detail.error)} />}
-          </div>
+              disabled={busy || Boolean(pending) || Boolean(detail.error || markets.error)} />}
+          </div>}
         </div>
         : <section aria-label="Positions and orders">
           {portfolio.error && <p role="alert" className="error">{portfolio.error}</p>}
@@ -239,6 +246,19 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       }
     </main>
   </>;
+}
+
+function OrderStatus({ marketId, sequence, portfolio }: { marketId: string; sequence: number; portfolio?: Portfolio }) {
+  const matches = (order: { marketId: string; sequence: number }) => order.marketId === marketId && order.sequence === sequence;
+  const active = portfolio?.orders.find(matches);
+  const closed = portfolio?.closedOrders.find(matches);
+  const label = active ? active.remaining === active.quantity ? 'Resting' : 'Partially filled'
+    : closed?.status === 'FILLED' ? 'Filled' : 'Cancelled';
+  const order = active ?? closed;
+  return <>Order #{sequence} accepted. {order
+    ? <>{order.question} · {label} · {active ? active.quantity - active.remaining : closed!.filled} of {order.quantity} filled.
+      {active && ' ' + active.remaining + ' waiting for a match.'}</>
+    : 'Check your order history for execution details.'} <a href="#portfolio">View orders</a></>;
 }
 
 function BalanceSummary({ portfolio }: { portfolio: Portfolio }) {
@@ -254,8 +274,10 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   const { market, levels, rule, lastTrade } = detail;
   const [side, setSide] = useState<Side>('BUY');
   const [outcome, setOutcome] = useState<Outcome>('YES');
-  const [price, setPrice] = useState('60');
+  const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [review, setReview] = useState(false);
+  const limitInput = useRef<HTMLInputElement>(null);
   const closed = market.status === 'CLOSED';
   const ready = !closed && !disabled && !detail.tradingPaused;
   const amount = orderAmount(price, quantity);
@@ -270,9 +292,11 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit || !amount) return;
+    if (!review) { setReview(true); return; }
+    setReview(false);
     void submit(`/markets/${market.id}/orders`, {
       outcome, side, price: amount.limit, quantity: amount.shares,
-    }, () => 'Limit order accepted.');
+    }, sequence => 'Order #' + sequence + ' accepted.');
   }
 
   function pairs(event: FormEvent<HTMLFormElement>) {
@@ -296,27 +320,51 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
         <p className="muted">Evidence source: {rule.evidenceSource}</p>
       </details>
     </section>
+    <details className="card">
+      <summary>How to make your first prediction</summary>
+      <p>Use free practice credits only. You cannot buy, transfer or redeem them. Choose YES if you expect the event to happen, or NO otherwise.</p>
+      <p>Choose a selling offer or enter your own maximum buy price. A match needs a seller of the same outcome.
+        Unfilled orders reserve credits until cancelled or closed. You can cancel the remainder in Portfolio.</p>
+      {detail.settlementTerms && <p>For example, buying one YES at 40 costs 40 if filled at that price. If held to settlement,
+        YES pays {detail.settlementTerms.winningPayout}, NO pays zero and VOID pays {detail.settlementTerms.voidPayout} credits.</p>}
+    </details>
+    <MarketPrices detail={detail} />
     <TraderResolution marketId={market.id} closed={closed} />
     <div className="trade-grid">
       <section className="card">
         <h2>Order book</h2>
         {levels.length === 0 ? <p className="muted">No resting orders.</p> :
           <Table headings={['Outcome', 'Side', 'Price', 'Shares']} rows={levels.map(level =>
-            [level.outcome, level.side, number.format(level.price), number.format(level.quantity)])} />}
+            [level.outcome, level.side, <button disabled={!ready}
+              aria-label={'Use ' + level.outcome + ' ' + level.side + ' quote at ' + level.price}
+              onClick={() => {
+                setReview(false);
+                setSide(level.side === 'SELL' ? 'BUY' : 'SELL');
+                setOutcome(level.outcome);
+                setPrice(String(level.price));
+                limitInput.current?.focus();
+              }}>{level.price}</button>, number.format(level.quantity)])} />}
       </section>
-      <form className="card" aria-label="Limit order" onSubmit={place}>
+      <form className="card" aria-label="Limit order" onChange={() => setReview(false)} onSubmit={place}>
         <h2>Limit order</h2>
         <div className="form-grid">
-          <label>Side<select value={side} onChange={e => setSide(e.target.value as Side)} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
-          <label>Outcome<select name="outcome" value={outcome} onChange={e => setOutcome(e.target.value as Outcome)} aria-describedby="order-validation">
+          <label>Side<select value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
+          <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
             <option value="YES">YES</option><option value="NO">NO</option></select></label>
-          <label>Price (credits)<input type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
+          <label>Price (credits)<input ref={limitInput} placeholder="Choose a limit" type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
             aria-invalid={!validPrice(price)} aria-describedby="order-input-help order-validation" /></label>
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
             aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
         </div>
         <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
-        <button className="primary" disabled={!canSubmit} aria-describedby="order-validation">Place limit order</button>
+        {review && amount && <div id="review-summary" className="notice" aria-live="polite">
+          <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
+          <p>{market.question}</p>
+          <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
+            {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
+        </div>}
+        <button className="primary" disabled={!canSubmit} aria-describedby={review ? 'order-validation review-summary' : 'order-validation'}>
+          {review ? 'Place limit order' : 'Review order'}</button>
       </form>
     </div>
     <form className="card" aria-label="Complete pairs" onSubmit={pairs}>
@@ -332,20 +380,62 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   </div>;
 }
 
+function marketLink(item: { marketId: string; question: string }) {
+  return <a href={'#market/' + item.marketId}>{item.question}</a>;
+}
+
+function averageBuy(cost: number | null, shares: number | null) {
+  if (cost === null || !shares) return '—';
+  const n = BigInt(shares);
+  const hundredths = (BigInt(cost) * 100n + n / 2n) / n;
+  return String(hundredths / 100n) + '.' + String(hundredths % 100n).padStart(2, '0');
+}
+
+function AllActivity({ revision }: { revision: number }) {
+  const [pages, setPages] = useState<string[]>([]);
+  const result = useRead<ActivityPage>('/portfolio/activity' + (pages.at(-1) ?? ''), revision);
+  const last = result.value?.entries.at(-1);
+  return <>
+    {result.error && <p role="alert">{result.error}</p>}
+    <p>Order rows show submitted limits and current status. Execution rows show actual fill prices.</p>
+    {result.value && (last ? <Table headings={['When', 'Market', 'Order #', 'Type', 'Side', 'Price', 'Shares']}
+      rows={result.value.entries.map(item => [date(item.acceptedAt), marketLink(item), item.sequence,
+        item.kind, item.side + ' ' + item.outcome, item.price, item.quantity])} /> : <p>No trading activity.</p>)}
+    <div className="pager">
+      <button disabled={!pages.length} onClick={() => setPages(p => p.slice(0, -1))}>Newer activity</button>
+      <button disabled={!last || !result.value?.more || !!result.error}
+        onClick={() => last && setPages(p => [...p, '?before=' + last.cursorId + '&maker=' + last.cursorMaker])}>Older activity</button>
+    </div>
+  </>;
+}
+
 function PortfolioView({ portfolio, submit, disabled, revision }: {
   portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
 }) {
+  const [expanded, setExpanded] = useState(false);
   return <div className="stack">
+    <section className="card" aria-labelledby="net-title">
+      <h2 id="net-title">Performance by market</h2>
+      <p>Net credits include purchases, sales, pair backing and settlement. Reserve transfers cancel out.
+        Starting grants are excluded.</p>
+      {portfolio.performance.length ? <Table headings={['Market', 'Net credits', 'Interpretation']}
+        rows={portfolio.performance.map(item => [marketLink(item), signed.format(item.net),
+          item.complete ? 'Realised result' : 'Open exposure · credit flow only'])} /> : <p>No market activity yet.</p>}
+    </section>
     <section className="card">
       <h2>Positions</h2>
-      {portfolio.positions.length ? <Table headings={['Market', 'Outcome', 'Available shares', 'Reserved shares']}
-        rows={portfolio.positions.map(item => [item.question, item.outcome, number.format(item.available), number.format(item.reserved)])} />
+      <p className="muted">Average buy price covers all purchases of that outcome, excluding minted pairs.
+        A bid estimate requires enough depth at the best bid, no own order there and no reserved shares.
+        A dash means unavailable. Execution is never guaranteed.</p>
+      {portfolio.positions.length ? <Table headings={['Market', 'Outcome', 'Available shares', 'Reserved shares', 'Average buy', 'Bid estimate']}
+        rows={portfolio.positions.map(item => [marketLink(item), item.outcome, number.format(item.available), number.format(item.reserved),
+          averageBuy(item.cost, item.acquired), item.bidValue ?? '—'])} />
         : <p className="muted">No positions yet.</p>}
     </section>
     <section className="card">
       <h2>Open orders</h2>
       {portfolio.orders.length ? <Table headings={['Market', 'Side', 'Outcome', 'Limit price', 'Remaining', 'Action']}
-        rows={portfolio.orders.map(item => [item.question, item.side, item.outcome, number.format(item.price),
+        rows={portfolio.orders.map(item => [marketLink(item), item.side, item.outcome, number.format(item.price),
           `${number.format(item.remaining)} of ${number.format(item.quantity)}`,
           <button disabled={disabled} aria-label={`Cancel order: ${item.question}, ${item.side} ${item.outcome}, limit ${number.format(item.price)}, order ${item.sequence}`} onClick={() => void submit(`/markets/${item.marketId}/orders/${item.sequence}/cancel`,
             undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>Cancel order</button>])} />
@@ -357,7 +447,7 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
         <p className="muted">Up to 25 orders, newest submission first.</p>
         <Table headings={['Submitted (UTC)', 'Market', 'Order', 'Limit (credits)', 'Status', 'Ordered', 'Filled', 'Cancelled']}
           rows={portfolio.closedOrders.map(order => [
-            date(order.acceptedAt), order.question, `${order.side} ${order.outcome}`, number.format(order.price),
+            date(order.acceptedAt), marketLink(order), `${order.side} ${order.outcome}`, number.format(order.price),
             order.status === 'FILLED' ? 'Filled' : 'Cancelled', number.format(order.quantity),
             number.format(order.filled), number.format(order.cancelled),
           ])} />
@@ -366,10 +456,14 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
     <section className="card" aria-labelledby="recent-fills">
       <h2 id="recent-fills">Recent fills</h2>
       {portfolio.fills.length ? <Table headings={['When (UTC)', 'Market', 'Side', 'Outcome', 'Price', 'Shares']}
-        rows={portfolio.fills.map(fill => [date(fill.acceptedAt), fill.question, fill.side, fill.outcome,
+        rows={portfolio.fills.map(fill => [date(fill.acceptedAt), marketLink(fill), fill.side, fill.outcome,
           number.format(fill.price), number.format(fill.quantity)])} />
         : <p className="muted">No fills yet.</p>}
     </section>
+    <details className="card" onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>All orders and executions</summary>
+      {expanded && <AllActivity revision={revision} />}
+    </details>
     <PersonalSettlementHistory revision={revision} />
     <CreditHistory revision={revision} />
   </div>;

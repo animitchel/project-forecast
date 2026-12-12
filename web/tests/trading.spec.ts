@@ -15,41 +15,50 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await login(bob, 'bob');
     await alice.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: market }).click();
+    await expect(bob.getByLabel('Price (credits)')).toHaveValue('');
+    await bob.getByLabel('Price (credits)').fill('60');
     await expect(bob.getByText(/Payout preview unavailable/)).toBeVisible();
     await expect(bob.getByRole('region', { name: 'Potential settlement' })).toHaveCount(0);
     await bob.getByLabel('Quantity', { exact: true }).fill('0');
     await expect(bob.getByLabel('Quantity', { exact: true })).toHaveAttribute('aria-invalid', 'true');
     await expect(bob.getByLabel('Quantity', { exact: true })).toHaveAccessibleDescription(/Check the price and quantity/);
     await expect(bob.getByLabel('Price (credits)')).toHaveAttribute('aria-invalid', 'false');
-    await expect(bob.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
+    await expect(bob.getByRole('button', { name: 'Review order' })).toBeDisabled();
     await bob.getByLabel('Quantity', { exact: true }).fill('10000');
     await expect(bob.getByText('Insufficient available credits.')).toBeVisible();
     await expect(bob.getByLabel('Quantity', { exact: true })).toHaveAccessibleDescription(/Insufficient available credits/);
     await assertAccessible(bob, 'invalid buy order');
-    await expect(bob.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
+    await expect(bob.getByRole('button', { name: 'Review order' })).toBeDisabled();
     await alice.getByRole('button', { name: 'Submit pair action' }).click();
     await expect(alice.getByRole('status')).toHaveText('1 pair minted.');
     await expect(alice.getByTestId('available')).toHaveText('900');
     await alice.getByRole('combobox', { name: 'Side', exact: true }).selectOption('SELL', { timeout: 5000 });
+    await alice.getByLabel('Price (credits)').fill('60');
     await expect(alice.getByTestId('order-available')).toHaveText('1');
     await alice.getByLabel('Quantity', { exact: true }).fill('2');
     await expect(alice.getByText('Insufficient available YES shares.')).toBeVisible();
-    await expect(alice.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
+    await expect(alice.getByRole('button', { name: 'Review order' })).toBeDisabled();
     await alice.getByLabel('Quantity', { exact: true }).fill('1');
     await expect(alice.getByText('Minimum proceeds if fully filled')).toBeVisible();
+    await alice.getByRole('button', { name: 'Review order' }).click();
     await alice.getByRole('button', { name: 'Place limit order' }).click();
-    await expect(alice.getByRole('status')).toHaveText('Limit order accepted.');
+    await expect(alice.getByRole('status')).toContainText('Resting · 0 of 1 filled.');
     await expect(alice.getByTestId('order-available')).toHaveText('0');
-    await expect(alice.getByRole('button', { name: 'Place limit order' })).toBeDisabled();
+    await expect(alice.getByRole('button', { name: 'Review order' })).toBeDisabled();
     await alice.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption('NO');
     await expect(alice.getByTestId('order-available')).toHaveText('1');
     await expect(bob.getByRole('row').filter({ hasText: 'SELL' })).toContainText('60');
+    await bob.getByRole('button', { name: 'Use YES SELL quote at 60' }).click();
+    await expect(bob.getByLabel('Price (credits)')).toHaveValue('60');
     await bob.getByLabel('Price (credits)').fill('70');
     await bob.getByLabel('Quantity', { exact: true }).fill('2');
     await expect(bob.getByText('140 credits', { exact: true })).toBeVisible();
+    await bob.getByRole('button', { name: 'Review order' }).click();
     await bob.getByRole('button', { name: 'Place limit order' }).click();
-    await expect(bob.getByRole('status')).toHaveText('Limit order accepted.');
+    await expect(bob.getByRole('status')).toContainText('Partially filled · 1 of 2 filled.');
     await expect(bob.getByTestId('reserved')).toHaveText('70');
+    await expect(bob.getByText('1 share traded · Synthetic activity')).toBeVisible();
+    await expect(bob.getByText(/Last 60 credits/)).toBeVisible();
     await bob.getByRole('button', { name: 'Portfolio' }).click();
     await expect(bob.getByRole('row').filter({ hasText: '1 of 2' })).toBeVisible();
     await bob.getByRole('button', { name: 'Cancel order' }).click();
@@ -67,6 +76,10 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByRole('row').filter({ hasText: 'Reserve released' })).toContainText('+70');
     await assertAccessible(bob, 'populated portfolio and history');
     await bob.setViewportSize({ width: 320, height: 780 });
+    await expect(bob.getByRole('region', { name: positions }).getByText('60.00')).toBeVisible();
+    await expect(bob.getByRole('region', { name: 'Performance by market' })).toContainText('-60');
+    await bob.getByText('All orders and executions').click();
+    await expect(bob.getByRole('row').filter({ hasText: 'EXECUTION' })).toContainText('BUY YES');
     await assertReflow(bob);
     const bobHistory = bob.getByRole('region', { name: 'Recent closed orders', exact: true });
     await expect(bobHistory.getByRole('region').first()).toHaveAttribute('tabindex', '0');
@@ -170,6 +183,12 @@ test('filters the four categories, displays rules, and pages private credit hist
   await expect(catalogue.getByRole('button').filter({ hasText: /fictional/i })).toHaveCount(4);
   await catalogue.getByRole('combobox', { name: 'Category' }).selectOption('ENTERTAINMENT');
   await expect(catalogue.getByRole('button')).toHaveCount(1);
+  await catalogue.getByRole('searchbox').fill('horizon');
+  await catalogue.getByRole('button').click();
+  await expect(page).toHaveURL(/#market\/fictional-award$/);
+  await page.goBack();
+  await expect(catalogue.getByRole('searchbox')).toHaveValue('horizon');
+  await page.goForward();
   await page.getByText('Market rules · Version 1', { exact: true }).click();
   await expect(page.getByText('Evidence source: Fictional Awards organiser results bulletin')).toBeVisible();
   await expect(page.getByText('No trades yet.')).toBeVisible();
@@ -187,4 +206,49 @@ test('filters the four categories, displays rules, and pages private credit hist
   await expect(page.getByRole('row').filter({ hasText: 'Starting credits' })).toContainText('+1,000');
   await page.getByRole('button', { name: 'Newer entries' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Starting credits' })).toHaveCount(0);
+});
+
+test('pages private activity across a multi-maker execution without repeating the boundary', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
+  try {
+    const [a, b] = await Promise.all(contexts.map(c => c.newPage()));
+    await login(a!, 'alice');
+    await login(b!, 'bob');
+    const alice = a!.request;
+    const bob = b!.request;
+    const api = '/api/portfolio/activity';
+    expect((await bob.get(api + '?before=1')).status()).toBe(400);
+    const path = '/api/markets/fictional-index/';
+    const headers = await csrf(alice);
+    // Offer two separately backed shares. The taker has one command and two fills.
+    expect((await alice.post(path + 'pairs', { headers: { ...headers, 'Idempotency-Key': 'history-pairs' },
+      data: { operation: 'MINT', quantity: 2 } })).ok()).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      expect((await alice.post(path + 'orders', { headers: { ...headers, 'Idempotency-Key': 'history-sell-' + i },
+        data: { outcome: 'YES', side: 'SELL', price: 40, quantity: 1 } })).ok()).toBe(true);
+    }
+    const token = await csrf(bob);
+    for (let i = 0; i < 25; i++) {
+      expect((await bob.post(path + 'orders', { headers: { ...token, 'Idempotency-Key': 'history-buy-' + i },
+        data: { outcome: 'YES', side: 'BUY', price: i ? 1 : 40, quantity: i ? 1 : 2 } })).ok()).toBe(true);
+    }
+    const first = await (await bob.get(api)).json();
+    expect(first.entries).toHaveLength(25);
+    expect(first.more).toBe(true);
+    const boundary = first.entries[24];
+    expect(boundary.kind).toBe('EXECUTION');
+    const second = await (await bob.get(api + '?before=' + boundary.cursorId + '&maker=' + boundary.cursorMaker)).json();
+    expect(second.entries[0]).toMatchObject({ cursorId: boundary.cursorId, kind: 'EXECUTION' });
+    expect(second.entries[0].cursorMaker).not.toBe(boundary.cursorMaker);
+    expect(second.entries[1]).toMatchObject({ cursorId: boundary.cursorId, kind: 'FILLED' });
+    const own = await (await alice.get(api)).json();
+    expect(own.entries.filter((row: {marketId: string}) => row.marketId === 'fictional-index'))
+      .toEqual(Array(4).fill(expect.objectContaining({ side: 'SELL' })));
+    for (const order of first.entries.slice(0, 24)) {
+      expect((await bob.post(path + 'orders/' + order.sequence + '/cancel', {
+        headers: { ...token, 'Idempotency-Key': 'history-cancel-' + order.sequence },
+      })).ok()).toBe(true);
+    }
+  } finally { await Promise.all(contexts.map(c => c.close())); }
 });

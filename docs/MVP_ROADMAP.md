@@ -35,3 +35,7 @@ This proposal requires no public accounts, real money or changes to resolution r
 ## External pilot review
 
 The next Stage 4 review uses the [draft counsel packet](PILOT_COUNSEL_PACKET.md) and [release checklist](PILOT_RELEASE_CHECKLIST.md). The operating entity and counsel appointment remain pending.
+
+## Internal product sequence agreed 12 December 2026
+
+Follow the [internal acceptance plan](INTERNAL_PRODUCT.md) beginning with the mobile challenge checks above and repeatable scenarios, then discovery, price information, guided orders and portfolio history. Reassess usability before any external decision.
