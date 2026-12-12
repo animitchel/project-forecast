@@ -59,6 +59,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D032 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved GitHub Actions dependency remediation. The latest official releases matched the existing pins. Retain them, use a literal Node version with an independent consistency check, require signed Temurin downloads and disable cross-run JDK caching. This adds a version to maintain and may increase download time. Revisit when [upstream Actions](CI.md#action-maintenance) ship dependency fixes.
 
+**D033 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved reviewing Playwright, its Chromium runtime and the optional macOS watcher. Keep [browser updates](CI.md#browser-dependency-maintenance) tied to the stable Playwright release. Deny the optional watcher’s install script because its packaged native module worked without it. Recheck file watching and accessibility journeys on future upgrades.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

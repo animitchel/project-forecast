@@ -4,6 +4,7 @@ Approved scope: verify the existing internal demo on clean GitHub-hosted Linux r
 
 ## Requirements and acceptance criteria
 
+- Keep Playwright and its matching headless shell together. Check the resolved shell version, audit the locked packages, verify macOS file watching without granting install scripts, and run the unchanged browser and accessibility checks locally and on hosted Linux.
 - Keep official Action commit pins unless a reviewed release improves them. Avoid passing repository files to the Node version parser, use explicit project manifests for the main dependency cache keys, disable the Action's JDK cache and require signature verification for Temurin downloads. Confirm the selected versions, read-only permissions and full regression run.
 - Use the reviewed Java patch for both the Java launcher and Maven, and the reviewed Node patch for the frontend. Check the active versions before CI starts PostgreSQL. Reject mismatches locally before a wrapped build or browser test, and reject incompatible Node versions during frontend installation. Database teardown must remain possible without either runtime. Verify mismatch handling and run the full isolated suite on the selected versions.
 - Run on pushes to `main` and `aniM/**`, and pull requests targeting `main`. Check the ordinary pull-request merge candidate, not a privileged `pull_request_target` event. Cancel superseded runs of the same ref; keep the branch and PR checks independent.
@@ -40,6 +41,12 @@ cd ..
 Plain build logs show the upstream PostgreSQL index digest. CI also records the running container's derived image identity and platform. Never print the full container configuration. See [database image maintenance](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image).
 
 Only remove volumes for that expressly disposable test project. On Linux CI, Playwright also installs its browser system dependencies. The wrapper creates ignored per-checkout database credentials; set FORECAST_DB_ENV_FILE to a unique absolute owner-only path for each concurrent database project, and use the same path through teardown. No credentials need to be added to the repository. If a run fails, inspect the failing step and reproduce it in a clean test checkout; do not weaken a test or an eligibility gate to obtain a passing result.
+
+## Browser dependency maintenance
+
+Update the exact Playwright test dependency and its lockfile together. Use the [matching browser](https://playwright.dev/docs/browsers) installed by the locked CLI with `chromium --only-shell`. Compare the downloaded build with the release manifest, run the browser and confirm its version. Keep the synthetic browser and axe checks enabled. Review desktop release notes separately from the headless binary.
+
+Vite optionally uses `fsevents` on macOS. The frontend [npm install-script policy](https://docs.npmjs.com/cli/v11/commands/npm-install-scripts/) denies its install script. After a refresh, run `npm ci`, `npm install-scripts ls`, `npm audit --package-lock-only` and `npm audit signatures` from `web` with the project toolchain. Review any new script requests before granting permissions. Check that the macOS watcher still receives file events.
 
 ## Action maintenance
 
