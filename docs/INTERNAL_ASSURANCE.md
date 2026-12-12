@@ -61,13 +61,17 @@ The support list and intake are bounded. The separate support metrics still aggr
 | Actions and provenance | All three workflow pins matched upstream release commits and logged downloads. [npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/) flagged production dependencies in all three upstream lockfiles. Static inspection of shipped scripts could not establish exact affected versions or reachability. All 71 frontend lockfile entries had SHA-512 integrity values. CI uses read-only contents access and disables checkout credential persistence. Caches, downloaded tools and build outputs lack an independently verified end-to-end provenance record. |
 | Configuration and history | Reviewed loopback bindings, session defaults, database roles and credential handling. The wrapper passes all three database credentials to child commands, so the local process tree remains trusted. Check narrower credential scope before broader use. Checksum-verified [Gitleaks v8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) found no matches with full redaction across all 46 commits reachable from this merge. Other refs, unreachable objects, local files outside Git and hosted logs were outside the history scan. |
 
-The database image was prioritized first. Runtime alignment, Action bundle review and verification in the intended environment remain pending. This review leaves A01 and all release gates unchanged.
+The database image was prioritized first. Action bundle review and verification in the intended environment remain pending. This review leaves A01 and all release gates unchanged.
 
 ### PostgreSQL image remediation
 
 **12 December 2026.** Starting from merged `4cb5e57`, built the [patched database image](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) for Linux AMD64 and ARM64. Compared each with its pinned upstream platform image using the same Grype 0.122.1 database dated 11 December. On each platform, 75 package/advisory pairs with available fixes cleared, with no new matches. The remaining 324 pairs per platform were classified as unfixed or marked for no fix. These are scanner matches, not counts of distinct vulnerabilities or validated exposures.
 
 The build rejected a mismatched snapshot hash. A disposable ARM64 database preserved a synthetic record across container replacement. All 37 Java tests, the backup/restore drill, frontend build and six browser tests passed. Restricted evidence reference `PF-PG-2026-12-12-4cb5e57`. A03 stays open for residual triage, other runtime and Action dependencies, and target environment verification.
+
+### Java and Node runtime alignment
+
+**12 December 2026.** Starting from [merged main](https://github.com/animitchel/project-forecast/actions/runs/48935460593), selected Temurin 25.0.5.1+2 and Node 24.24.0 for local verification and CI. Verified the macOS ARM64 archive checksums against publisher metadata. The [runtime checks](CI.md#runtime-maintenance) rejected the previous shell Java, Maven JVM and Node versions individually before database credential creation. A frontend install under the old Node failed its engine check. These checks cover the documented project commands. The runner's internal Action runtimes, bundled dependencies, Playwright browser and release environment remain separate A03 work.
 
 ## Prioritized follow-up register
 
