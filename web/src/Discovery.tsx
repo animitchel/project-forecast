@@ -33,7 +33,7 @@ export function Discovery({ markets, filter, change, open }: {
       ? results.length + ' fictional market' + (results.length === 1 ? '' : 's') + ' · Prices in virtual credits'
       : 'No matches. Try another question or clear the filters.'}</p>
     <div className="event-grid">{results?.map(m => <button className="card event" key={m.id}
-      aria-label={m.question} onClick={() => open(m.id)}>
+      onClick={() => open(m.id)}>
       <span className="market-meta">{m.category}<span className={m.status === 'OPEN' ? 'tag open' : 'tag'}>{m.status}</span></span>
       <strong>{m.question}</strong>
       {m.status === 'OPEN' && <span className="quotes">

@@ -102,7 +102,10 @@ function Brand() {
 }
 
 function TopBar({ session, logout, children }: { session: Session; logout(): void; children?: ReactNode }) {
-  return <><a className="skip-link" href="#main-content">Skip to main content</a><header className="topbar"><div className="topbar-inner">
+  return <><a className="skip-link" href="#main-content" onClick={event => {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
+  }}>Skip to main content</a><header className="topbar"><div className="topbar-inner">
     <Brand />
     {children}
     <div className="session"><span>{session.username}</span><button onClick={logout}>Sign out</button></div>

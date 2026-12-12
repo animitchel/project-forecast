@@ -101,6 +101,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
     await trader.keyboard.press('Enter');
     await expect(trader.getByRole('main')).toBeFocused();
+    await expect(trader).toHaveURL(/#market\/pilot-rehearsal-award$/);
     await assertReflow(trader);
     await trader.getByLabel('Price (credits)').fill('60');
     await trader.getByLabel('Quantity', { exact: true }).focus();
