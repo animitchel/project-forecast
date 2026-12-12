@@ -73,6 +73,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D039 — Proposed for internal CI, 12 December 2026.** Use a fresh Maven repository for [JAR inventory checks](CI.md#maven-jar-inventory). Shared caches mix builds and the project dependency list omits plugin libraries. Accept additional downloads and dependence on repository availability for a run-specific inventory. Keep npm caching unchanged. The technical owner reviews changes to required plugin versions and any future baseline separately.
 
+**D040 — Proposed for internal CI, 12 December 2026.** Compare the [Maven inventory](CI.md#maven-jar-inventory) with a single reviewed workflow digest. This detects changes beyond the required plugins without committing detailed dependency records. It requires private reproduction to explain a mismatch. The technical owner reviews reference changes separately from publisher and advisory decisions. See the [three matching runs](A03_ASSURANCE_REVIEW.md#maven-inventory-follow-up).
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

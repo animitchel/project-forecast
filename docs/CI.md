@@ -4,6 +4,8 @@ Approved scope: verify the existing internal demo on clean GitHub-hosted Linux r
 
 ## Requirements and acceptance criteria
 
+- Compare the complete schema 1 Maven inventory digest from hosted clean verification with a reviewed SHA-256 value. Fail on a missing or malformed value, additions, removals, version changes or changed bytes. Keep detailed comparisons private and never update the reference during CI. Leave local inventory generation available for investigation.
+
 - Inventory JARs from an empty, per-build Maven repository after the existing clean verification. Include resolved plugins and their libraries. Reject unreadable archives, links, missing representative application and test inputs, and missing required plugin descriptors. Produce a deterministic versioned inventory and a SHA-256 summary. Keep the detailed inventory private. Test omissions and changed bytes.
 
 - Tie the packaged backend JAR to the checked-out workflow revision after Maven verification. Reject missing, empty, linked or changed files and revision mismatches. Check before and after the migration/demo group and browser suite. Retain only the revision and SHA-256 in job logs. Keep checkout permissions and cleanup unchanged.
@@ -100,7 +102,7 @@ The checks compare bytes at step boundaries. They do not cover test classes, fro
 
 The [verification job](../.github/workflows/ci.yml) starts with an empty Maven repository. After the same clean verification that produces the demo JAR, the [inventory script](../local/maven-review/inventory.py) checks archive integrity and records each downloaded JAR’s repository coordinates, filename, plugin descriptor presence and SHA-256. The job prints counts and a digest of the sorted JSON, then deletes the temporary directory. Maven itself can still log dependency names.
 
-The check requires the expected versions of Clean, Resources, Compiler, Surefire, JAR and Spring Boot plugins, plus representative compile, runtime and test libraries. An extra version of a required plugin also fails. Other libraries and plugin descriptors contribute to the digest. A changed digest warrants review, but CI has no approved full inventory baseline. Never copy a new digest or plugin version into policy automatically.
+The check requires the expected versions of Clean, Resources, Compiler, Surefire, JAR and Spring Boot plugins, plus representative compile, runtime and test libraries. An extra version of a required plugin also fails. Other libraries and plugin descriptors contribute to the digest. CI compares the digest of the entire inventory with `MAVEN_INVENTORY_SHA256` in the workflow. The reference covers the hosted Linux clean verification profile. Any difference fails the build after Maven runs. Only counts and the observed digest appear in the inventory summary. See [baseline evidence](A03_ASSURANCE_REVIEW.md#maven-inventory-follow-up).
 
 For a private comparison, start the local test database as described in the [README](../README.md), select the project runtimes and run from the root with Maven repository access.
 
@@ -112,11 +114,13 @@ python3 -B -m unittest discover -s local/maven-review
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   MAVEN_OPTS="-Dmaven.repo.local=$work/repository" ./local/with-db.sh verify
-  python3 -B local/maven-review/inventory.py "$work/repository" "$work/inventory.json"
+  python3 -B local/maven-review/inventory.py "$work/repository" "$work/inventory.json" --inventory-only
   # Review or retain inventory.json in restricted storage before leaving this subshell.
 )
 ```
 
-Compare equivalent revisions, Maven and Java versions, platforms and profiles. Investigate changed coordinates and bytes in private. For intentional plugin updates, review the effective POM and resolved plugin versions, update the expected set and fixtures together and repeat clean verification.
+For drift, reproduce the reference and proposed revisions separately with matching Maven and Java versions, platforms and profiles. Compare the private JSON rows by coordinate and filename, then check descriptor flags and SHA-256 values. To verify a reproduction, replace `--inventory-only` with `--expect-sha256` followed by the reference digest. A digest alone cannot identify the changed dependency.
+
+Leave unexplained changes blocked. For an intentional change, document the cause, evidence and reviewer in the restricted register. Review the workflow digest change explicitly and confirm a second isolated build agrees. Never derive the expected value from the current job. This reference is part of the reviewed branch and can change in a PR. For intentional plugin updates, review the effective POM and resolved plugin versions, update the expected set and fixtures together and repeat clean verification.
 
 The inventory includes downloaded support libraries without assigning them to a particular plugin. It excludes Maven core, POMs, JDK libraries and embedded components. A descriptor indicates a packaged plugin and cannot establish execution. These post-build checks do not authenticate publishers or prevent build-time execution. Advisory matching and independent review remain separate [A03 work](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria).

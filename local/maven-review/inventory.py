@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -55,11 +56,16 @@ def inventory(root):
     return rows
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("repository", type=Path)
     parser.add_argument("output", type=Path)
-    args = parser.parse_args()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--expect-sha256", help="Reviewed digest for this build profile")
+    mode.add_argument("--inventory-only", action="store_true", help="Generate a private comparison")
+    args = parser.parse_args(argv)
+    if not args.inventory_only and not re.fullmatch("[0-9a-f]{64}", args.expect_sha256):
+        parser.error("Expected a lowercase SHA-256 digest")
     os.umask(0o077)
     try:
         rows = inventory(args.repository)
@@ -68,8 +74,13 @@ def main():
             output.write(data)
     except (ValueError, OSError, BadZipFile, RuntimeError) as error:
         raise SystemExit(f"Maven inventory failed ({type(error).__name__}). Review privately.") from None
+    digest = hashlib.sha256(data).hexdigest()
     print(f"Maven JARs={len(rows)} plugin_descriptors={sum(row['plugin'] for row in rows)} "
-          f"inventory_sha256={hashlib.sha256(data).hexdigest()}")
+          f"inventory_sha256={digest}")
+    if not args.inventory_only:
+        if digest != args.expect_sha256:
+            raise SystemExit("Maven inventory changed. Compare private inventories before updating CI.")
+        print("Maven inventory baseline matched")
 
 
 if __name__ == "__main__":
