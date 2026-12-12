@@ -100,13 +100,17 @@ The updated npm lockfile audit returned zero advisory matches. Registry signatur
 
 The redacted history scan found no matches in 56 reachable commits. At that revision the database wrapper exported all three credentials to child commands. The [credential isolation change](LOCAL_DATABASE_SECURITY.md#operation-scopes) limits inheritance by operation. Verify the launcher fixtures, repeated packaged migration, runtime demo, administrator TCP denial, recovery and browser journeys on the exact candidate. Local file and Docker access remain trusted. The technical owner must document residual dispositions, verify target inputs and obtain independent review before relying on A03 for a pilot. No risk acceptance or release approval is implied.
 
+### PostgreSQL residual review
+
+**12 December 2026 — PARTIAL / HOLD.** The [residual review](POSTGRES_SUPPLY_CHAIN_REVIEW.md) reconciled the corrected reports to 130 distinct IDs per platform, including 27 Critical or High. No supported Trixie fix was identified for the priority set. The [PR #26 main run](https://github.com/animitchel/project-forecast/actions/runs/48991713857) passed the credential isolation and regression checks. Its AMD64 image config digest differs from the recorded scan target. Fresh target scans, applicability evidence and independent review remain open.
+
 ## Prioritized follow-up register
 
 | ID | Priority | Open work and required evidence | Owner / status |
 | --- | --- | --- | --- |
 | A01 | Before internal assurance conclusion | Recover or obtain a registered source assessment, validate the preliminary threat model against code, review all enforcement boundaries and triage confirmed findings. A workbench startup timeout is not a clean scan. | Mitchel Ani; blocked on registered scan context. |
 | A02 | Before relying on mandatory CI | Resolve repository required-check capability without changing repository visibility. If the available plan permits, explicitly approve and configure a required CI check in a separate settings review; until then, manually verify the exact PR and `main` CI runs before merging. | Mitchel Ani; open, plan restriction observed. |
-| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [consolidated retest](#consolidated-a03-retest). |
+| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [residual review](POSTGRES_SUPPLY_CHAIN_REVIEW.md). |
 | A04 | Before independently approved pilot | Appoint independent security and accessibility reviewers; test the intended environment, document recovery targets, support coverage and incident roles, and obtain written sign-off on applicable conditions. | Mitchel Ani, reviewers to be named; open. |
 | A05 | Before external participation | Confirm operating entity, appoint counsel, obtain written legal review and resolve age/location, identity handling and retention decisions. | Mitchel Ani, qualified counsel pending; HOLD. |
 
