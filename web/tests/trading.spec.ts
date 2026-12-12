@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { csrf, login, testDatabase } from './fixtures';
-import { assertAccessible, assertReflow } from './accessibility';
+import { assertAccessible, assertReflow, measureJourney } from './accessibility';
 
 const market = 'Will the River Foxes win the fictional cup final?';
 
@@ -13,6 +13,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
   try {
     await login(alice, 'alice');
     await login(bob, 'bob');
+    await measureJourney(bob, 'discovery', bob.locator('.event').first());
     await alice.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: market }).click();
     await expect(bob.getByLabel('Price (credits)')).toHaveValue('');
@@ -61,6 +62,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByText(/Last 60 credits/)).toBeVisible();
     await bob.getByRole('button', { name: 'Portfolio' }).click();
     await expect(bob.getByRole('row').filter({ hasText: '1 of 2' })).toBeVisible();
+    await measureJourney(bob, 'cancel', bob.getByRole('button', { name: 'Cancel order' }));
     await bob.getByRole('button', { name: 'Cancel order' }).click();
     await expect(bob.getByRole('status')).toHaveText('1 unfilled share cancelled.');
     await expect(bob.getByTestId('reserved')).toHaveText('0');

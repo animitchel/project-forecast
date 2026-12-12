@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
-import { assertAccessible, assertReflow } from './accessibility';
+import { assertAccessible, assertReflow, measureJourney } from './accessibility';
 import { writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { authCode, csrf, login, testDatabase } from './fixtures';
@@ -46,6 +46,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await alice!.getByRole('button', { name: 'Review order' }).click();
     await alice!.getByRole('button', { name: 'Place limit order' }).click();
     await expect(alice!.getByText(/Resting · 0 of 1 filled/)).toBeVisible();
+    await measureJourney(bob!, 'ticket', bob!.getByLabel('Price (credits)'));
     await bob!.getByLabel('Price (credits)').fill('70');
     await bob!.getByLabel('Quantity', { exact: true }).fill('2');
     const preview = bob!.getByRole('region', { name: 'Potential settlement' });
@@ -138,6 +139,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       await expect(receipt).toBeFocused();
       await expect(winning.getByRole('cell').last()).toBeVisible();
     }
+    await measureJourney(participant, 'receipt', winning.getByRole('cell').last());
     await assertAccessible(participant, 'mobile settlement receipts');
     for (const [page, net] of [[participant, '+40'], [alice!, '-40']] as const) {
       const result = page.getByRole('region', { name: 'Performance by market' }).getByRole('row').filter({ hasText: question });
