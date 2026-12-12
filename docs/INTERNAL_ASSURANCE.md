@@ -79,6 +79,8 @@ The build rejected a mismatched snapshot hash. A disposable ARM64 database prese
 
 The workflow now bypasses the Node version-file parser, narrows Maven cache inputs and requires verification for Temurin downloads. Checkout retains read-only access and no persisted credentials. No upstream bundle changed. Reassess advisory applicability and compare shipped bundles when new releases appear. Detailed evidence remains restricted under `PF-ACTIONS-2026-12-12-13ecaf2`. A03 and release approvals remain open.
 
+**12 December 2026, after PR #28.** The [Action provenance review](ACTIONS_PROVENANCE.md) matched all 49 retained distribution files to their commit archives. Upstream distribution checks passed. A separate Node build audit failed. The three production audits contained 16 distinct advisory IDs. Independent build verification, residual dispositions and signing eligibility remain open.
+
 ### Browser dependency review
 
 **12 December 2026.** Compared merged `6a04e71` with [Playwright 1.66.0](https://github.com/microsoft/playwright/releases/tag/v1.66.0). The [release manifest](https://github.com/microsoft/playwright/blob/v1.66.0/packages/playwright-core/browsers.json) advances Chrome Headless Shell from 159.0.8154.6 (revision 1255) to 160.0.8195.19 (1259). The latter version launched in an isolated macOS check. The [9 December Chrome announcement](https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_01645175185.html) covers early stable desktop builds. It cannot establish the security status of the test shell.
@@ -114,7 +116,7 @@ The [container checks](CI.md#postgresql-image-verification-requirements) compare
 | --- | --- | --- | --- |
 | A01 | Before internal assurance conclusion | Recover or obtain a registered source assessment, validate the preliminary threat model against code, review all enforcement boundaries and triage confirmed findings. A workbench startup timeout is not a clean scan. | Mitchel Ani; blocked on registered scan context. |
 | A02 | Before relying on mandatory CI | Resolve repository required-check capability without changing repository visibility. If the available plan permits, explicitly approve and configure a required CI check in a separate settings review; until then, manually verify the exact PR and `main` CI runs before merging. | Mitchel Ani; open, plan restriction observed. |
-| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [residual review](POSTGRES_SUPPLY_CHAIN_REVIEW.md). |
+| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [image review](POSTGRES_SUPPLY_CHAIN_REVIEW.md) and [Action review](ACTIONS_PROVENANCE.md). |
 | A04 | Before independently approved pilot | Appoint independent security and accessibility reviewers; test the intended environment, document recovery targets, support coverage and incident roles, and obtain written sign-off on applicable conditions. | Mitchel Ani, reviewers to be named; open. |
 | A05 | Before external participation | Confirm operating entity, appoint counsel, obtain written legal review and resolve age/location, identity handling and retention decisions. | Mitchel Ani, qualified counsel pending; HOLD. |
 
