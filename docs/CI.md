@@ -54,6 +54,8 @@ Vite optionally uses `fsevents` on macOS. The frontend [npm install-script polic
 
 ## Action maintenance
 
+Use the [Action provenance review](ACTIONS_PROVENANCE.md) for the pinned bundle inventory, separate development and production audit results, and checks required before signing or changing permissions.
+
 The [Java setup step](https://github.com/actions/setup-java/blob/d1374f8ac74474200d16ef8ecee22c7ae7a51880/action.yml) requires signature verification on Temurin downloads. If verification fails, review the release and signing key before changing the workflow. Disable cross-run JDK caching while retaining Maven and npm dependency caches keyed from `pom.xml` and `web/package-lock.json`. The hosted runner may still supply preinstalled tools. A cache hit does not establish a new signature verification.
 
 Latest stable releases verified 12 December 2026: [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1), [setup-java v6.3.0](https://github.com/actions/setup-java/releases/tag/v6.3.0), [setup-node v7.2.0](https://github.com/actions/setup-node/releases/tag/v7.2.0). Review new releases and update their immutable commit pins explicitly; do not replace them with moving tags.
