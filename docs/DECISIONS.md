@@ -69,6 +69,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D037 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved investigating and correcting intermittent support denials. The local login success handler resolves the rotated CSRF token before returning 204 to all roles. Initialising only the test client would leave the same race in concurrent browser requests. The server performs one token initialisation per successful login. Keep session rotation, masked token delivery, MFA, quota locks and recovery revocation intact. See [concurrency checks](STAGE_4_PILOT_READINESS.md#concurrent-requests-after-login).
 
+**D038 — Proposed for internal CI, 12 December 2026.** Record a [per-run backend digest](CI.md#backend-build-identity) and fail on a change across test steps. This adds file reads but preserves read-only permissions and avoids publishing a demo artifact. The technical owner must review signing and durable artifact selection separately under A03.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
