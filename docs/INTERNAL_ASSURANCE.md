@@ -79,6 +79,12 @@ The build rejected a mismatched snapshot hash. A disposable ARM64 database prese
 
 The workflow now bypasses the Node version-file parser, narrows Maven cache inputs and requires verification for Temurin downloads. Checkout retains read-only access and no persisted credentials. No upstream bundle changed. Reassess advisory applicability and compare shipped bundles when new releases appear. Detailed evidence remains restricted under `PF-ACTIONS-2026-12-12-13ecaf2`. A03 and release approvals remain open.
 
+### Browser dependency review
+
+**12 December 2026.** Compared merged `6a04e71` with [Playwright 1.66.0](https://github.com/microsoft/playwright/releases/tag/v1.66.0). The [release manifest](https://github.com/microsoft/playwright/blob/v1.66.0/packages/playwright-core/browsers.json) advances Chrome Headless Shell from 159.0.8154.6 (revision 1255) to 160.0.8195.19 (1259). The latter version launched in an isolated macOS check. The [9 December Chrome announcement](https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_01645175185.html) covers early stable desktop builds. It cannot establish the security status of the test shell.
+
+The updated npm lockfile audit returned zero advisory matches. Registry signatures verified for 45 locally installed packages, with 18 verified attestations. These results exclude the separate browser download. The optional Vite watcher received a macOS file event with its install script denied. Restricted evidence reference `PF-BROWSER-2026-12-12-6a04e71`. A03 remains partial and independent accessibility sign-off is pending.
+
 ## Prioritized follow-up register
 
 | ID | Priority | Open work and required evidence | Owner / status |
