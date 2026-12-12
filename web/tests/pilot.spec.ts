@@ -248,6 +248,22 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     const second = (await enrollment.json()).username;
     expect((await trader.request.post('/api/session/login', { headers: await csrf(trader.request),
       form: { username: second, password: initialPassword } })).status()).toBe(204);
+    // Four first writes in the same newly authenticated browser session.
+    const statuses = await trader.evaluate(async () => Promise.all(Array.from({ length: 4 }, async () => {
+      const csrfResponse = await fetch('/api/session/csrf');
+      if (!csrfResponse.ok) throw new Error('Unable to initialise support request');
+      const { header, token } = await csrfResponse.json();
+      const response = await fetch('/api/pilot/support', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', [header]: token },
+        body: JSON.stringify({ topic: 'TRADING', message: 'Synthetic concurrent browser request.' }),
+      });
+      return response.status;
+    })));
+    expect(statuses.sort()).toEqual([201, 201, 201, 409]);
+    const support = await trader.request.get('/api/pilot/support');
+    expect(support.status()).toBe(200);
+    expect((await support.json()).cases).toHaveLength(3);
+
     expect((await trader.request.post(market + '/pairs', { headers: { ...await csrf(trader.request), 'Idempotency-Key': 'metrics-mint' },
       data: { operation: 'MINT', quantity: 1 } })).ok()).toBe(true);
     expect((await trader.request.post(market + '/orders', { headers: { ...await csrf(trader.request), 'Idempotency-Key': 'metrics-sell' },

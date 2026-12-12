@@ -16,6 +16,10 @@ A successful password reset takes effect at database commit. A request from a pr
 
 Acceptance checks cover both lock orderings in PostgreSQL. When recovery holds the member lock first, the stale write must return unauthorized and leave balances, orders and command history unchanged. When the write holds the lock first, recovery waits for its commit and exactly one write remains recorded. After recovery, a fresh session can still cancel an existing order during a pause. Recovery changes neither the credit grant nor the trading rules.
 
+### Concurrent requests after login
+
+Requirements and acceptance, 12 December 2026. Four first writes sharing a fresh authenticated session must reach the routine case quota. Starting with two routine cases, require one 201 and three 409 responses, exactly three persisted cases and an independent account recovery slot. Compare sequential, pre-initialised and independent sessions. Require 100 consecutive fresh-session races with no retries, plus concurrent browser requests. Missing, invalid and pre-login CSRF tokens must still be denied without creating cases. Retain the existing recovery, expired-session and rolling-hour checks. No token, cookie or password values belong in diagnostics.
+
 ### Bounded support queue
 
 The participant sees their own cases. The operator opens the pending queue by default and can switch to closed history. Each response returns at most 20 cases in descending case ID order. An exclusive cursor retrieves older cases. Poll the newest participant and open operator pages and fetch older and closed pages on demand. Keep existing messages and replies in their append-only tables. Index the pending queue separately so reading it does not scan closed history.

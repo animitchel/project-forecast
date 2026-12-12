@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 import java.util.Locale;
+import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -28,6 +29,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -381,17 +383,7 @@ class PilotRehearsalTest {
             String first = f.pilot.openCase(trader, routine);
             f.pilot.openCase(trader, routine);
 
-            var start = new CyclicBarrier(4);
-            var attempts = new ArrayList<java.util.concurrent.Future<Integer>>();
-            for (int i = 0; i < 4; i++) {
-                attempts.add(pool.submit(() -> {
-                    start.await(5, TimeUnit.SECONDS);
-                    return session.json("/pilot/support", routine);
-                }));
-            }
-            var statuses = new ArrayList<Integer>();
-            for (var attempt : attempts) statuses.add(attempt.get(10, TimeUnit.SECONDS));
-            assertThat(statuses).containsExactlyInAnyOrder(201, 409, 409, 409);
+            raceRoutineCases(pool, List.of(session, session, session, session));
             assertThat(f.pilot.operatorCases(false, null).cases()).hasSize(3);
 
             var account = supportCase(PilotRehearsal.Topic.ACCOUNT);
@@ -414,11 +406,88 @@ class PilotRehearsalTest {
         }
     }
 
+    private static void raceRoutineCases(ExecutorService pool, List<HttpSession> clients) throws Exception {
+        var start = new CyclicBarrier(4);
+        var attempts = new ArrayList<java.util.concurrent.Future<Integer>>();
+        for (var session : clients) {
+            attempts.add(pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return session.json("/pilot/support", supportCase(PilotRehearsal.Topic.TRADING));
+            }));
+        }
+        var statuses = new ArrayList<Integer>();
+        for (var attempt : attempts) statuses.add(attempt.get(10, TimeUnit.SECONDS));
+        assertThat(statuses).containsExactlyInAnyOrder(201, 409, 409, 409);
+    }
+
+    @Test
+    void firstWritesInOneHundredFreshSessionsRespectTheQuota() throws Exception {
+        try (var f = new Fixture(temp, true); var pool = Executors.newFixedThreadPool(4)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            var routine = supportCase(PilotRehearsal.Topic.TRADING);
+            for (int round = 1; round <= 100; round++) {
+                f.pilot.openCase(trader, routine);
+                f.pilot.openCase(trader, routine);
+                try (var session = new HttpSession(f)) {
+                    assertThat(session.login(trader, PASSWORD, "")).isEqualTo(204);
+                    raceRoutineCases(pool, List.of(session, session, session, session));
+                }
+                var pending = f.pilot.operatorCases(false, null).cases();
+                assertThat(pending).as("round %s", round).hasSize(3);
+                assertThat(f.db.sql("select count(*) from pilot_support_case").query(Long.class).single())
+                        .as("persisted cases after round %s", round).isEqualTo(3L * round);
+                for (var item : pending) f.pilot.reply(OPERATOR, Long.parseLong(item.id()), "Routine case closed.");
+                f.clock.now = f.clock.now.plus(1, ChronoUnit.HOURS);
+            }
+        }
+    }
+
+    @Test
+    void independentSessionsShareTheSameParticipantQuota() throws Exception {
+        try (var f = new Fixture(temp, true); var pool = Executors.newFixedThreadPool(4);
+             var a = new HttpSession(f); var b = new HttpSession(f);
+             var c = new HttpSession(f); var d = new HttpSession(f)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            var clients = List.of(a, b, c, d);
+            for (var session : clients) assertThat(session.login(trader, PASSWORD, "")).isEqualTo(204);
+            var routine = supportCase(PilotRehearsal.Topic.TRADING);
+            f.pilot.openCase(trader, routine);
+            f.pilot.openCase(trader, routine);
+            raceRoutineCases(pool, clients);
+            assertThat(f.pilot.ownCases(trader, null).cases()).hasSize(3);
+        }
+    }
+
+    @Test
+    void rejectedTokensCannotConsumeSupportSlots() throws Exception {
+        try (var f = new Fixture(temp, true); var session = new HttpSession(f);
+             var pool = Executors.newFixedThreadPool(4)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            var prior = session.csrf();
+            assertThat(session.login(trader, PASSWORD, "")).isEqualTo(204);
+            var routine = supportCase(PilotRehearsal.Topic.TRADING);
+            var body = session.json.writeValueAsString(routine);
+            for (String token : List.of("", "invalid", prior.token())) {
+                assertThat(session.send("/pilot/support", "application/json", body, null,
+                        new SessionApi.Token(prior.header(), token))).isEqualTo(403);
+            }
+            assertThat(f.pilot.ownCases(trader, null).cases()).isEmpty();
+            assertThat(session.json("/pilot/support", routine)).isEqualTo(201);
+            assertThat(session.json("/pilot/support", routine)).isEqualTo(201);
+            raceRoutineCases(pool, List.of(session, session, session, session));
+            assertThat(session.json("/pilot/support", routine)).isEqualTo(409);
+            assertThat(f.pilot.ownCases(trader, null).cases()).hasSize(3);
+        }
+    }
+
     private static PilotRehearsal.CaseInput supportCase(PilotRehearsal.Topic topic) {
         return new PilotRehearsal.CaseInput(topic, "Synthetic support fixture.");
     }
 
-    private static final class HttpSession {
+    private static final class HttpSession implements AutoCloseable {
         private final HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5)).cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
         private final String base;
@@ -427,6 +496,8 @@ class PilotRehearsalTest {
         HttpSession(Fixture f) {
             base = "http://127.0.0.1:" + f.ctx.getEnvironment().getRequiredProperty("local.server.port") + "/api";
         }
+
+        @Override public void close() { client.close(); }
 
         HttpResponse<String> get(String path) throws Exception {
             return client.send(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(10)).GET().build(),
@@ -446,13 +517,20 @@ class PilotRehearsalTest {
             return post(path, "application/json", json.writeValueAsString(body), key);
         }
 
+        private SessionApi.Token csrf() throws Exception {
+            var response = get("/session/csrf");
+            assertThat(response.statusCode()).isEqualTo(200);
+            return json.readValue(response.body(), SessionApi.Token.class);
+        }
+
         private int post(String path, String type, String body, String key) throws Exception {
-            var csrf = client.send(HttpRequest.newBuilder(URI.create(base + "/session/csrf")).timeout(Duration.ofSeconds(10)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString());
-            assertThat(csrf.statusCode()).isEqualTo(200);
-            var token = json.readTree(csrf.body());
+            return send(path, type, body, key, csrf());
+        }
+
+        private int send(String path, String type, String body, String key, SessionApi.Token token) throws Exception {
             var request = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(15))
-                    .header("Content-Type", type).header(token.get("header").asText(), token.get("token").asText());
+                    .header("Content-Type", type);
+            if (!token.token().isEmpty()) request.header(token.header(), token.token());
             if (key != null) request.header("Idempotency-Key", key);
             var response = client.send(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                     HttpResponse.BodyHandlers.discarding());

@@ -67,6 +67,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D036 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved browser runtime and dependency verification. Registry signatures do not cover the separate Headless Shell download. Use [reviewed platform archives](BROWSER_PROVENANCE.md), recheck cached bytes before each managed suite and explicitly select the extracted executable. This replaces automatic shell selection for managed browser tests, requires curl and unzip, adds a probe launch and limits support to reviewed platforms. Version updates require a separate digest review. Publisher signing and independent review remain open.
 
+**D037 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved investigating and correcting intermittent support denials. The local login success handler resolves the rotated CSRF token before returning 204 to all roles. Initialising only the test client would leave the same race in concurrent browser requests. The server performs one token initialisation per successful login. Keep session rotation, masked token delivery, MFA, quota locks and recovery revocation intact. See [concurrency checks](STAGE_4_PILOT_READINESS.md#concurrent-requests-after-login).
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

@@ -25,11 +25,20 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 @Profile("local-web")
 class LocalSecurity {
+    static final AuthenticationSuccessHandler LOGIN_SUCCESS = (request, response, user) -> {
+        // Spring rotates the token on login. Resolve its deferred replacement before
+        // concurrent first requests can each initialise a different session token.
+        ((CsrfToken) request.getAttribute(CsrfToken.class.getName())).getToken();
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+    };
+
     @Bean
     PasswordEncoder passwords() {
         return new BCryptPasswordEncoder();
@@ -87,7 +96,7 @@ class LocalSecurity {
                         .authenticationEntryPoint((request, response, error) -> response.sendError(401)))
                 .formLogin(form -> form.loginPage("/api/session/login").loginProcessingUrl("/api/session/login")
                         .authenticationDetailsSource(request -> new StaffAuthentication.Code(request.getParameter("code")))
-                        .successHandler((request, response, user) -> response.setStatus(204))
+                        .successHandler(LOGIN_SUCCESS)
                         .failureHandler((request, response, error) -> response.sendError(401)))
                 .logout(logout -> logout.logoutUrl("/api/session/logout").deleteCookies("FORECAST_SESSION")
                         .logoutSuccessHandler((request, response, user) -> response.setStatus(204)))
