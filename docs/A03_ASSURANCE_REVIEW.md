@@ -41,6 +41,12 @@ The 91 High or Critical package/advisory pairs per platform matched the reviewed
 
 The [CI JAR check](CI.md#backend-build-identity) records the backend digest for one run and compares it across the demo and browser steps. Use the exact run and checkout revision when reviewing this evidence. The release artifact, trusted builder, signing policy and target environment remain undecided.
 
+## Maven inventory follow-up
+
+On 12 December 2026, offline Maven 3.9.11 with Java 25.0.5.1 and Dependency Plugin 3.10.0 resolved 92 project JARs and nine plugin roots on the PR #35 tree. Combining the project list and plugin resolution output by repository path produced 285 distinct JARs, ten containing plugin descriptors. This local comparison included plugins for phases beyond verification. It did not refresh advisory data.
+
+The [per-build inventory](CI.md#maven-jar-inventory) covers the narrower clean verification run and can include dynamically selected test providers. Compare like builds only. Keep publisher checks, advisory review and approval of target inputs open.
+
 ## Open work and closure criteria
 
 Mitchel Ani coordinates technical follow-up. Keep detailed evidence outside Git. For each unresolved item record its affected build, evidence, assigned reviewer, disposition, conditions, date and next review. Escalate material unresolved exposure before any pilot decision.

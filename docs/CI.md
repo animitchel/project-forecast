@@ -4,10 +4,12 @@ Approved scope: verify the existing internal demo on clean GitHub-hosted Linux r
 
 ## Requirements and acceptance criteria
 
+- Inventory JARs from an empty, per-build Maven repository after the existing clean verification. Include resolved plugins and their libraries. Reject unreadable archives, links, missing representative application and test inputs, and missing required plugin descriptors. Produce a deterministic versioned inventory and a SHA-256 summary. Keep the detailed inventory private. Test omissions and changed bytes.
+
 - Tie the packaged backend JAR to the checked-out workflow revision after Maven verification. Reject missing, empty, linked or changed files and revision mismatches. Check before and after the migration/demo group and browser suite. Retain only the revision and SHA-256 in job logs. Keep checkout permissions and cleanup unchanged.
 
 - Keep Playwright and its matching headless shell together. Check the resolved shell version, audit the locked packages, verify macOS file watching without granting install scripts, and run the unchanged browser and accessibility checks locally and on hosted Linux.
-- Keep official Action commit pins unless a reviewed release improves them. Avoid passing repository files to the Node version parser, use explicit project manifests for the main dependency cache keys, disable the Action's JDK cache and require signature verification for Temurin downloads. Confirm the selected versions, read-only permissions and full regression run.
+- Keep official Action commit pins unless a reviewed release improves them. Avoid passing repository files to the Node version parser, key the npm cache from the frontend lockfile, disable the Action's JDK cache and require signature verification for Temurin downloads. Confirm the selected versions, read-only permissions and full regression run.
 - Use the reviewed Java patch for both the Java launcher and Maven, and the reviewed Node patch for the frontend. Check the active versions before CI starts PostgreSQL. Reject mismatches locally before a wrapped build or browser test, and reject incompatible Node versions during frontend installation. Database teardown must remain possible without either runtime. Verify mismatch handling and run the full isolated suite on the selected versions.
 - Run on pushes to `main` and `aniM/**`, and pull requests targeting `main`. Check the ordinary pull-request merge candidate, not a privileged `pull_request_target` event. Cancel superseded runs of the same ref; keep the branch and PR checks independent.
 - Set up Java 25 and Node.js 24, start an isolated disposable PostgreSQL 18 Compose project, wait for its health check, run the existing Maven build and integration suite including the restore drill, then perform a locked frontend dependency install, build and Chromium end-to-end suite. Fail if any check fails. Always attempt to tear down the run's Compose project and volume after database startup was attempted. Use a finite job timeout.
@@ -59,7 +61,7 @@ Vite optionally uses `fsevents` on macOS. The frontend [npm install-script polic
 
 Use the [Action provenance review](ACTIONS_PROVENANCE.md) for the pinned bundle inventory, separate development and production audit results, and checks required before signing or changing permissions.
 
-The [Java setup step](https://github.com/actions/setup-java/blob/d1374f8ac74474200d16ef8ecee22c7ae7a51880/action.yml) requires signature verification on Temurin downloads. If verification fails, review the release and signing key before changing the workflow. Disable cross-run JDK caching while retaining Maven and npm dependency caches keyed from `pom.xml` and `web/package-lock.json`. The hosted runner may still supply preinstalled tools. A cache hit does not establish a new signature verification.
+The [Java setup step](https://github.com/actions/setup-java/blob/d1374f8ac74474200d16ef8ecee22c7ae7a51880/action.yml) requires signature verification on Temurin downloads. If verification fails, review the release and signing key before changing the workflow. Disable cross-run JDK and Maven caching. Retain the npm cache keyed from `web/package-lock.json`. The hosted runner may still supply preinstalled tools. A cache hit does not establish a new signature verification.
 
 Latest stable releases verified 12 December 2026: [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1), [setup-java v6.3.0](https://github.com/actions/setup-java/releases/tag/v6.3.0), [setup-node v7.2.0](https://github.com/actions/setup-node/releases/tag/v7.2.0). Review new releases and update their immutable commit pins explicitly; do not replace them with moving tags.
 
@@ -93,3 +95,28 @@ In the verification job, find the **Record backend JAR identity** step and compa
 Run `sh local/test-check-jar.sh` from the repository root with Git and `shasum`. It uses disposable fixtures. On a mismatch, discard the run as evidence and investigate before rebuilding.
 
 The checks compare bytes at step boundaries. They do not cover test classes, frontend assets or changes between checks. A runner can influence both the build and the log. This unsigned record provides no independent proof of origin, reproducibility or release approval. See [A03 closure criteria](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria).
+
+## Maven JAR inventory
+
+The [verification job](../.github/workflows/ci.yml) starts with an empty Maven repository. After the same clean verification that produces the demo JAR, the [inventory script](../local/maven-review/inventory.py) checks archive integrity and records each downloaded JAR’s repository coordinates, filename, plugin descriptor presence and SHA-256. The job prints counts and a digest of the sorted JSON, then deletes the temporary directory. Maven itself can still log dependency names.
+
+The check requires the expected versions of Clean, Resources, Compiler, Surefire, JAR and Spring Boot plugins, plus representative compile, runtime and test libraries. An extra version of a required plugin also fails. Other libraries and plugin descriptors contribute to the digest. A changed digest warrants review, but CI has no approved full inventory baseline. Never copy a new digest or plugin version into policy automatically.
+
+For a private comparison, start the local test database as described in the [README](../README.md), select the project runtimes and run from the root with Maven repository access.
+
+```sh
+python3 -B -m unittest discover -s local/maven-review
+(
+  set -eu
+  umask 077
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  MAVEN_OPTS="-Dmaven.repo.local=$work/repository" ./local/with-db.sh verify
+  python3 -B local/maven-review/inventory.py "$work/repository" "$work/inventory.json"
+  # Review or retain inventory.json in restricted storage before leaving this subshell.
+)
+```
+
+Compare equivalent revisions, Maven and Java versions, platforms and profiles. Investigate changed coordinates and bytes in private. For intentional plugin updates, review the effective POM and resolved plugin versions, update the expected set and fixtures together and repeat clean verification.
+
+The inventory includes downloaded support libraries without assigning them to a particular plugin. It excludes Maven core, POMs, JDK libraries and embedded components. A descriptor indicates a packaged plugin and cannot establish execution. These post-build checks do not authenticate publishers or prevent build-time execution. Advisory matching and independent review remain separate [A03 work](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria).
