@@ -1,0 +1,19 @@
+# Internal product acceptance plan
+
+12 December 2026. Scope is the local synthetic exchange only. No public accounts, payments, rewards, external data or changes to settlement rules.
+
+1. Offer optional, repeatable fictional scenarios across all four categories with complete terms, collateralised synthetic inventory and an empty book. Keep historical fixtures and pilot visibility unchanged. Exercise publication, challenge, decision and redemption by keyboard at 320 and 360 CSS pixels under throttling as well as desktop. Preserve independent approval, the 48-hour gate, both balances and ledger checks.
+2. Let participants search, filter, navigate to an individual permitted market and return via browser history. Support narrow screens and keyboard use. Never present legacy markets as automatically settling.
+3. Derive quotes, depth, spread, volume and recent price history from committed orders and fills. Show unavailable and stale states. Count each trade once and separate outcomes.
+4. Explain pairs, reserves, matching and payouts. Require a deliberate price and review before order placement. Show the actual order state and preserve safe retries, cancellation, cutoff and pause behaviour.
+5. Link positions and orders to markets, page personal activity, reconcile credit movements and distinguish payout from net change. Never infer profit from grants or assume a cost split for minted pairs. Leave any new allocation policy for explicit product approval.
+
+Run backend and browser regressions, build the web client and record actual results. Independent checks and all eight external gates remain outstanding.
+
+## Synthetic walkthrough
+
+In a fresh local schema, sign in as market-author. Expand the scenario picker and select a category. Review the prefilled local cutoff, fallback and deadline. Submit each draft separately. Have market-reviewer check and open each market. Templates use the normal publication flow and never start the pilot.
+
+Keep Politics empty. On the Economics scenario, Alice mints one pair for 100 credits and offers one YES at 60. Bob buys two YES at a limit of 70. One fills at 60 and the remaining bid reserves 70. Cancel the rest or let cutoff release it. All amounts and both participants are synthetic. Never report them as organic activity.
+
+After cutoff the resolver can record a qualifying fictional bulletin and a separate reviewer can publish it. Have Bob challenge the timestamp, record an independent reasoned decision, then wait the full window. On final YES, Bob receives 100 and Alice receives zero for NO. With no other operations the two accounts finish at 1,040 and 960 respectively. Check the two receipts and zero remaining collateral. Repeat with a new draft for other outcomes. The automated resolution test uses a separate isolated market and test-only clock.

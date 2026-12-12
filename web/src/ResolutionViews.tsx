@@ -171,7 +171,7 @@ function TermsSummary({ terms }: { terms: Terms }) {
 }
 
 function ProposalDetail({ proposal }: { proposal: Proposal }) {
-  return <div className="rules">
+  return <div className="rules" role="group" aria-label="Outcome evidence" tabIndex={0}>
     <h3>{proposal.finalizedAt ? 'Final outcome' : 'Proposed outcome'}: {proposal.outcome} · Version {proposal.version}</h3>
     <p className="muted">{source[proposal.sourceKind]} · Recorded {date(proposal.proposedAt)} by {proposal.resolver}</p>
     {proposal.publishedAt && <p className="muted">Published {date(proposal.publishedAt)} by {proposal.reviewer}</p>}

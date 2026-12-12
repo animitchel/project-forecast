@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { assertAccessible } from './accessibility';
+import type { Locator } from '@playwright/test';
+import { assertAccessible, assertReflow } from './accessibility';
 import { writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { authCode, csrf, login, testDatabase } from './fixtures';
@@ -8,7 +9,7 @@ const market = 'browser-resolution-demo';
 const question = 'Will the port gauge record 120 or more?';
 
 test('resolves a challenged market and reconciles both browser portfolios', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(135_000);
   const db = testDatabase();
   await db.connect();
   const directory = process.env.FORECAST_E2E_DIR!;
@@ -73,8 +74,35 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await reviewer!.getByRole('button', { name: 'Publish proposal' }).click();
     await expect(bob!.getByText(/Challenge deadline/)).toBeVisible();
     await assertAccessible(bob!, 'trader challenge form');
-    await bob!.getByLabel('Challenge reason').fill('Please verify the bulletin date.');
-    await bob!.getByRole('button', { name: 'Submit challenge' }).click();
+    const participant = bob!;
+    const connection = await participant.context().newCDPSession(participant);
+    await connection.send('Network.enable');
+    await connection.send('Network.emulateNetworkConditions', {
+      offline: false, latency: 150, downloadThroughput: 48_000, uploadThroughput: 16_000, connectionType: 'cellular3g',
+    });
+    async function tabTo(target: Locator) {
+      await expect(target).toBeVisible();
+      for (let i = 0; i < 65 && !(await target.evaluate(el => el === document.activeElement)); i++)
+        await participant.keyboard.press('Tab');
+      await expect(target).toBeFocused();
+      await expect(target).toBeInViewport();
+      expect(await target.evaluate(el => el.matches(':focus-visible'))).toBe(true);
+    }
+    const widths = [360, 320];
+    const reason = participant.getByLabel('Challenge reason');
+    for (const width of widths) {
+      await participant.setViewportSize({ width, height: 780 });
+      await tabTo(participant.getByRole('group', { name: 'Outcome evidence' }));
+      await expect(participant.getByText(/Challenge deadline/)).toBeVisible();
+      await tabTo(reason);
+      await assertReflow(participant);
+    }
+    await participant.keyboard.type('Please verify the bulletin date.');
+    await participant.waitForResponse(r => r.url().endsWith('/' + market + '/resolution') && r.ok());
+    await expect(reason).toBeFocused();
+    await expect(reason).toHaveValue('Please verify the bulletin date.');
+    await tabTo(participant.getByRole('button', { name: 'Submit challenge' }));
+    await participant.keyboard.press('Enter');
     await expect(bob!.getByText('Your challenge: Awaiting decision')).toBeVisible();
     await advance(49 * 3600);
     expect((await reviewer!.request.post(`/api/staff/resolutions/${market}/1/finalize`, {
@@ -84,19 +112,32 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await assertAccessible(reviewer!, 'resolution reviewer challenge decision');
     await reviewer!.getByLabel('Decision rationale').fill('The archived bulletin time matches the published rules.');
     await reviewer!.getByRole('button', { name: 'Record decision' }).click();
+    await expect(participant.getByText(/Your challenge: Rejected.*archived bulletin time/)).toBeVisible({ timeout: 12_000 });
     await reviewer!.getByRole('button', { name: 'Approve final outcome' }).click();
     await expect(bob!.getByRole('heading', { name: 'Settled' })).toBeVisible();
     await expect(bob!.getByTestId('reserved')).toHaveText('0');
     const amount = new Intl.NumberFormat('en');
     await expect(bob!.getByTestId('available')).toHaveText(amount.format(initial[1]! + 40));
     await expect(alice!.getByTestId('available')).toHaveText(amount.format(initial[0]! - 40));
-    await bob!.getByRole('button', { name: 'Portfolio' }).click();
+    await tabTo(participant.getByRole('button', { name: 'Portfolio' }));
+    await participant.keyboard.press('Enter');
     await expect(bob!.getByRole('row').filter({ hasText: 'Settlement credit' })).toContainText('+100');
     await alice!.getByRole('button', { name: 'Portfolio' }).click();
     const winning = bob!.getByRole('region', { name: 'Settlement history' }).getByRole('row').filter({ hasText: question });
     const losing = alice!.getByRole('region', { name: 'Settlement history' }).getByRole('row').filter({ hasText: question });
     await expect(winning.getByRole('cell')).toHaveText([question, 'YES', 'YES · v1', '1', '100', '100', 'Redeemed', /UTC/]);
     await expect(losing.getByRole('cell')).toHaveText([question, 'NO', 'YES · v1', '1', '0', '0', 'Redeemed', /UTC/]);
+    const receipt = participant.getByRole('region', { name: 'Settlement history' }).getByRole('region');
+    await tabTo(receipt);
+    for (const width of widths) {
+      await participant.setViewportSize({ width, height: 780 });
+      await assertReflow(participant);
+      await expect(receipt).toBeFocused();
+      await expect(winning.getByRole('cell').last()).toBeVisible();
+    }
+    await assertAccessible(participant, 'mobile settlement receipts');
+    await connection.detach();
+    await participant.setViewportSize({ width: 1280, height: 900 });
     await assertAccessible(bob!, 'settlement receipt history');
     await expect(bob!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);
     await expect(alice!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);

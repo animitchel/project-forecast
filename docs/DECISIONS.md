@@ -80,3 +80,5 @@ For each material accepted decision, add a dated record with context, options, c
 
 ## Provenance and limitation
 Planning context retrieved from ChatGPT conversation `6aef3412-576c-83eb-a2a9-27291d277e66`, “Polymart Business Model,” on 19 November 2026. It supplied scope and proposed stack; competitor, population and legal assertions were not independently verified. The current user task is authoritative for requested scope.
+
+**D041 — Internal product development, 12 December 2026.** Use [synthetic scenarios](INTERNAL_PRODUCT.md) through existing author and reviewer roles. Editable templates preserve independent publication and the normal clock. Testers supply inventory through ordinary pair and order commands. This costs manual setup but avoids automated participant activity. Keep the rehearsal separate. Revisit after internal usability evaluation.
