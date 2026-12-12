@@ -37,6 +37,10 @@ The 91 High or Critical package/advisory pairs per platform matched the reviewed
 - **GitHub Actions.** The three commit pins and 49 retained distribution files matched the reviewed archives. The [Action assessment](ACTIONS_PROVENANCE.md) records 16 distinct production advisory IDs and a separate upstream development audit failure. Those results concern different software from the frontend audit. The upstream builds were not independently reproduced.
 - **Secret patterns.** Checksum-verified Gitleaks 8.30.1 found zero matches in a redacted scan of an archive of the tracked tree equivalent to the merged revision. The earlier 56-commit scan is historical. This pass did not refresh the full remote history, inspect untracked files or prove that credentials have never been exposed.
 
+## Internal build identity
+
+The [CI JAR check](CI.md#backend-build-identity) records the backend digest for one run and compares it across the demo and browser steps. Use the exact run and checkout revision when reviewing this evidence. The release artifact, trusted builder, signing policy and target environment remain undecided.
+
 ## Open work and closure criteria
 
 Mitchel Ani coordinates technical follow-up. Keep detailed evidence outside Git. For each unresolved item record its affected build, evidence, assigned reviewer, disposition, conditions, date and next review. Escalate material unresolved exposure before any pilot decision.

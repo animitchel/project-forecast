@@ -58,6 +58,9 @@ jobs:
       - name: Verify Java, Maven JVM and Node versions
         run: ./local/check-runtimes.sh
 
+      - name: Test backend identity checks
+        run: sh local/test-check-jar.sh
+
       - name: Check database credential scopes
         run: ./local/test-with-db.sh
 
@@ -81,11 +84,21 @@ jobs:
           FORECAST_RESTORE_DRILL: '1'
         run: ./local/with-db.sh verify
 
-      - name: Exercise separate migration and runtime processes
+      - name: Record backend JAR identity
+        id: backend
         run: |
+          identity=$(sh local/check-jar.sh record)
+          echo "identity=$identity" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Exercise separate migration and runtime processes
+        env:
+          EXPECTED_JAR: ${{ steps.backend.outputs.identity }}
+        run: |
+          sh local/check-jar.sh check
           ./local/with-db.sh migrate
           ./local/with-db.sh migrate
           ./local/with-db.sh demo
+          sh local/check-jar.sh check
 
       - name: Install locked frontend dependencies
         working-directory: web
@@ -120,8 +133,12 @@ jobs:
         run: npm run build
 
       - name: Run browser regression tests
-        working-directory: web
-        run: ../local/with-db.sh browser
+        env:
+          EXPECTED_JAR: ${{ steps.backend.outputs.identity }}
+        run: |
+          sh local/check-jar.sh check
+          (cd web && ../local/with-db.sh browser)
+          sh local/check-jar.sh check
 
       - name: Scan the tested AMD64 image
         id: scan

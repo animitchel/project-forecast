@@ -4,6 +4,8 @@ Approved scope: verify the existing internal demo on clean GitHub-hosted Linux r
 
 ## Requirements and acceptance criteria
 
+- Tie the packaged backend JAR to the checked-out workflow revision after Maven verification. Reject missing, empty, linked or changed files and revision mismatches. Check before and after the migration/demo group and browser suite. Retain only the revision and SHA-256 in job logs. Keep checkout permissions and cleanup unchanged.
+
 - Keep Playwright and its matching headless shell together. Check the resolved shell version, audit the locked packages, verify macOS file watching without granting install scripts, and run the unchanged browser and accessibility checks locally and on hosted Linux.
 - Keep official Action commit pins unless a reviewed release improves them. Avoid passing repository files to the Node version parser, use explicit project manifests for the main dependency cache keys, disable the Action's JDK cache and require signature verification for Temurin downloads. Confirm the selected versions, read-only permissions and full regression run.
 - Use the reviewed Java patch for both the Java launcher and Maven, and the reviewed Node patch for the frontend. Check the active versions before CI starts PostgreSQL. Reject mismatches locally before a wrapped build or browser test, and reject incompatible Node versions during frontend installation. Database teardown must remain possible without either runtime. Verify mismatch handling and run the full isolated suite on the selected versions.
@@ -83,3 +85,11 @@ The [verifier](../local/image-review/review.py) recomputes the config digest, ch
 ## Browser provenance requirements
 
 12 December 2026. Verify the Playwright package chain, manifest revision and Headless Shell version against reviewed inputs. Compare the Linux x64 and macOS ARM64 archives obtained via Playwright and Chrome for Testing before recording SHA-256 pins. Keep that discovery separate from approval. Require a reviewed digest before extraction or execution. Fail on mismatched bytes, unsupported platforms, missing files or version drift. Explicitly launch the verified binary for all browser tests. Preserve credential isolation, the existing six journeys and accessibility checks. Keep downloaded files and individual audit findings out of Git and CI artifacts. Document provenance limitations and the refresh procedure.
+
+## Backend build identity
+
+In the verification job, find the **Record backend JAR identity** step and compare its commit with the checkout in that run. On a pull request this can be the test merge commit. Match the digest only within the same build. The [identity check](../local/check-jar.sh) reads the executable JAR used by the database launcher and Playwright. When renaming it, update both launchers and this check together.
+
+Run `sh local/test-check-jar.sh` from the repository root with Git and `shasum`. It uses disposable fixtures. On a mismatch, discard the run as evidence and investigate before rebuilding.
+
+The checks compare bytes at step boundaries. They do not cover test classes, frontend assets or changes between checks. A runner can influence both the build and the log. This unsigned record provides no independent proof of origin, reproducibility or release approval. See [A03 closure criteria](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria).
