@@ -1,5 +1,7 @@
 # Internal security and operational assurance baseline
 
+**12 December 2026 — [Consolidated A03 review](A03_ASSURANCE_REVIEW.md).** Internal regression evidence is available through PR #31. A03 remains partial. Target verification and independent review are pending. The records below describe their own revisions.
+
 **11 December 2026 — PARTIAL / HOLD.** Source baseline: merged `main` at `e2b28bf353e312392b3533099e80480faa607231`. Owner: Mitchel Ani, technical and product/operations coordination. Internal fictional markets, synthetic accounts and free virtual credits only. This is an engineering evidence inventory, not a completed security audit or permission to recruit external participants.
 
 ## Scope and acceptance criteria
@@ -124,8 +126,8 @@ The [login regression](../src/test/java/com/projectforecast/web/LoginCsrfTest.ja
 | --- | --- | --- | --- |
 | A01 | Before internal assurance conclusion | Recover or obtain a registered source assessment, validate the preliminary threat model against code, review all enforcement boundaries and triage confirmed findings. A workbench startup timeout is not a clean scan. | Mitchel Ani; blocked on registered scan context. |
 | A02 | Before relying on mandatory CI | Resolve repository required-check capability without changing repository visibility. If the available plan permits, explicitly approve and configure a required CI check in a separate settings review; until then, manually verify the exact PR and `main` CI runs before merging. | Mitchel Ani; open, plan restriction observed. |
-| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [image review](POSTGRES_SUPPLY_CHAIN_REVIEW.md) and [Action review](ACTIONS_PROVENANCE.md). |
+| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [evidence and closure criteria](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria). |
 | A04 | Before independently approved pilot | Appoint independent security and accessibility reviewers; test the intended environment, document recovery targets, support coverage and incident roles, and obtain written sign-off on applicable conditions. | Mitchel Ani, reviewers to be named; open. |
 | A05 | Before external participation | Confirm operating entity, appoint counsel, obtain written legal review and resolve age/location, identity handling and retention decisions. | Mitchel Ani, qualified counsel pending; HOLD. |
 
-Priorities above describe engineering sequencing. The 11 December baseline ended before registered source validation. The 12 December retest records scoped verification for the four merged remediations. Create narrow remediation work for confirmed issues and record regression evidence and independent review as appropriate. R1–R8 remain pending under the [release checklist](PILOT_RELEASE_CHECKLIST.md), and real-money operation remains disabled.
+Priorities above describe engineering sequencing. The 11 December baseline ended before registered source validation. The initial 12 December retest covered PRs #21–24. The [consolidated review](A03_ASSURANCE_REVIEW.md) includes subsequent changes through PR #31. Create narrow remediation work for confirmed issues and record regression evidence and independent review as appropriate. R1–R8 remain pending under the [release checklist](PILOT_RELEASE_CHECKLIST.md), and real-money operation remains disabled.

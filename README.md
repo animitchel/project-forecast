@@ -2,7 +2,7 @@
 
 Project Forecast is the internal MVP name. The team will choose the public brand together.
 
-**Status as of 3 December 2026.** The local virtual-credit exchange includes resolution, settlement and a default-disabled synthetic pilot rehearsal. Public pilot, licences, provider contracts and production deployment are pending.
+**Status as of 12 December 2026.** The local virtual-credit exchange includes resolution, settlement and a default-disabled synthetic pilot rehearsal. The [A03 review](docs/A03_ASSURANCE_REVIEW.md) supports continued internal testing. External recruitment remains on hold. Licences, provider contracts and production deployment are pending.
 
 The agreed direction is a centralized naira-first peer-to-peer prediction market: Nigeria first, Ghana second, with politics, sports, entertainment and economic events supported by one binary trading model. Initial development uses virtual credits only. Real-money operation requires all applicable licences and approvals before activation.
 
@@ -56,7 +56,7 @@ Use `resolver` and `resolution-reviewer` for outcome decisions, with their own g
 
 The account file is created with owner-only permissions. Keep it with its disposable database or schema and keep it out of Git, screenshots and logs. To demo with a fresh schema, give each schema its own ignored credential file using `FORECAST_ACCOUNTS_FILE`.
 
-For the local pilot rehearsal only, add `--forecast.pilot-rehearsal=true` to the loopback Java launch command. Sign in as `pilot-operator` with its generated password and authenticator key, then start the rehearsal and issue a synthetic invitation. Use a separate browser profile for the trader. The operator screen can inspect timestamped credit integrity and performance checks, pause new trading with a reason, review support cases and issue synthetic recovery codes. To resume after a pause, submit an investigation rationale and sign in separately as `pilot-resume-reviewer` using its generated password and authenticator key. Approval rechecks credit integrity and resumes atomically. Existing paused rehearsals need a recorded incident first. The dashboard never repairs balances or automatically pauses trading; synthetic performance and resumption are not release approval. See the [Stage 4 rehearsal runbook](docs/STAGE_4_PILOT_READINESS.md).
+For the local synthetic rehearsal only, use `FORECAST_PILOT_REHEARSAL=true ./local/with-db.sh web` for the web launch step after migration. Sign in as `pilot-operator` with its generated password and authenticator key, then start the rehearsal and issue a synthetic invitation. Use a separate browser profile for the trader. The operator screen can inspect timestamped credit integrity and performance checks, pause new trading with a reason, review support cases and issue synthetic recovery codes. To resume after a pause, submit an investigation rationale and sign in separately as `pilot-resume-reviewer` using its generated password and authenticator key. Approval rechecks credit integrity and resumes atomically. Existing paused rehearsals need a recorded incident first. The dashboard never repairs balances or automatically pauses trading; synthetic performance and resumption are not release approval. See the [Stage 4 rehearsal runbook](docs/STAGE_4_PILOT_READINESS.md).
 
 With the database running and the jar built, run the browser checks from `web`:
 
