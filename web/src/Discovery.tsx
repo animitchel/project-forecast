@@ -39,7 +39,7 @@ export function Discovery({ markets, filter, change, open }: {
       {m.status === 'OPEN' && <span className="quotes">
         <span>YES ask <b>{m.yesAsk ?? '—'}</b></span><span>NO ask <b>{m.noAsk ?? '—'}</b></span>
       </span>}
-      <small>{m.volume.toLocaleString('en')} shares traded · Cutoff {date(m.closesAt)}</small>
+      <small>{m.volume.toLocaleString('en')} share{m.volume === 1 ? '' : 's'} traded · Cutoff {date(m.closesAt)}</small>
       {!m.automatic && <small>Practice only · No automatic settlement</small>}
     </button>)}</div>
     <p className="muted">An ask is the lowest listed selling price. A dash means no offer. All activity is synthetic.</p>
@@ -72,7 +72,7 @@ function Prices({ detail, outcome }: { detail: MarketDetail; outcome: Outcome })
 export function MarketPrices({ detail }: { detail: MarketDetail }) {
   return <section className="card">
     <h2>Market prices</h2>
-    <p>{detail.market.volume.toLocaleString('en')} shares traded · Synthetic activity</p>
+    <p>{detail.market.volume.toLocaleString('en')} share{detail.market.volume === 1 ? '' : 's'} traded · Synthetic activity</p>
     <div className="price-grid"><Prices detail={detail} outcome="YES" /><Prices detail={detail} outcome="NO" /></div>
     <p className="muted">Quotes show credits × shares, including your orders. Prices can change and do not guarantee
       probabilities or execution. Charts show prices from 0 to 100 in execution order, oldest first, across the last 100 fills.</p>

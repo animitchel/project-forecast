@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
-import type { Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
+import type { ActivityPage, Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
 import { Discovery, MarketPrices } from './Discovery';
 import { date, useRead } from './read';
 import { StaffWorkspace } from './StaffWorkspace';
@@ -377,20 +377,62 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   </div>;
 }
 
+function marketLink(item: { marketId: string; question: string }) {
+  return <a href={'#market/' + item.marketId}>{item.question}</a>;
+}
+
+function averageBuy(cost: number | null, shares: number | null) {
+  if (cost === null || !shares) return '—';
+  const n = BigInt(shares);
+  const hundredths = (BigInt(cost) * 100n + n / 2n) / n;
+  return String(hundredths / 100n) + '.' + String(hundredths % 100n).padStart(2, '0');
+}
+
+function AllActivity({ revision }: { revision: number }) {
+  const [pages, setPages] = useState<string[]>([]);
+  const result = useRead<ActivityPage>('/portfolio/activity' + (pages.at(-1) ?? ''), revision);
+  const last = result.value?.entries.at(-1);
+  return <>
+    {result.error && <p role="alert">{result.error}</p>}
+    <p>Order rows show submitted limits and current status. Execution rows show actual fill prices.</p>
+    {result.value && (last ? <Table headings={['When', 'Market', 'Order #', 'Type', 'Side', 'Price', 'Shares']}
+      rows={result.value.entries.map(item => [date(item.acceptedAt), marketLink(item), item.sequence,
+        item.kind, item.side + ' ' + item.outcome, item.price, item.quantity])} /> : <p>No trading activity.</p>)}
+    <div className="pager">
+      <button disabled={!pages.length} onClick={() => setPages(p => p.slice(0, -1))}>Newer activity</button>
+      <button disabled={!last || !result.value?.more || !!result.error}
+        onClick={() => last && setPages(p => [...p, '?before=' + last.cursorId + '&maker=' + last.cursorMaker])}>Older activity</button>
+    </div>
+  </>;
+}
+
 function PortfolioView({ portfolio, submit, disabled, revision }: {
   portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
 }) {
+  const [expanded, setExpanded] = useState(false);
   return <div className="stack">
+    <section className="card" aria-labelledby="net-title">
+      <h2 id="net-title">Performance by market</h2>
+      <p>Net credits include purchases, sales, pair backing and settlement. Reserve transfers cancel out.
+        Starting grants are excluded.</p>
+      {portfolio.performance.length ? <Table headings={['Market', 'Net credits', 'Interpretation']}
+        rows={portfolio.performance.map(item => [marketLink(item), signed.format(item.net),
+          item.complete ? 'Realised result' : 'Open exposure · credit flow only'])} /> : <p>No market activity yet.</p>}
+    </section>
     <section className="card">
       <h2>Positions</h2>
-      {portfolio.positions.length ? <Table headings={['Market', 'Outcome', 'Available shares', 'Reserved shares']}
-        rows={portfolio.positions.map(item => [item.question, item.outcome, number.format(item.available), number.format(item.reserved)])} />
+      <p className="muted">Average buy price covers all purchases of that outcome, excluding minted pairs.
+        A bid estimate requires enough depth at the best bid, no own order there and no reserved shares.
+        A dash means unavailable. Execution is never guaranteed.</p>
+      {portfolio.positions.length ? <Table headings={['Market', 'Outcome', 'Available shares', 'Reserved shares', 'Average buy', 'Bid estimate']}
+        rows={portfolio.positions.map(item => [marketLink(item), item.outcome, number.format(item.available), number.format(item.reserved),
+          averageBuy(item.cost, item.acquired), item.bidValue ?? '—'])} />
         : <p className="muted">No positions yet.</p>}
     </section>
     <section className="card">
       <h2>Open orders</h2>
       {portfolio.orders.length ? <Table headings={['Market', 'Side', 'Outcome', 'Limit price', 'Remaining', 'Action']}
-        rows={portfolio.orders.map(item => [item.question, item.side, item.outcome, number.format(item.price),
+        rows={portfolio.orders.map(item => [marketLink(item), item.side, item.outcome, number.format(item.price),
           `${number.format(item.remaining)} of ${number.format(item.quantity)}`,
           <button disabled={disabled} aria-label={`Cancel order: ${item.question}, ${item.side} ${item.outcome}, limit ${number.format(item.price)}, order ${item.sequence}`} onClick={() => void submit(`/markets/${item.marketId}/orders/${item.sequence}/cancel`,
             undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>Cancel order</button>])} />
@@ -402,7 +444,7 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
         <p className="muted">Up to 25 orders, newest submission first.</p>
         <Table headings={['Submitted (UTC)', 'Market', 'Order', 'Limit (credits)', 'Status', 'Ordered', 'Filled', 'Cancelled']}
           rows={portfolio.closedOrders.map(order => [
-            date(order.acceptedAt), order.question, `${order.side} ${order.outcome}`, number.format(order.price),
+            date(order.acceptedAt), marketLink(order), `${order.side} ${order.outcome}`, number.format(order.price),
             order.status === 'FILLED' ? 'Filled' : 'Cancelled', number.format(order.quantity),
             number.format(order.filled), number.format(order.cancelled),
           ])} />
@@ -411,10 +453,14 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
     <section className="card" aria-labelledby="recent-fills">
       <h2 id="recent-fills">Recent fills</h2>
       {portfolio.fills.length ? <Table headings={['When (UTC)', 'Market', 'Side', 'Outcome', 'Price', 'Shares']}
-        rows={portfolio.fills.map(fill => [date(fill.acceptedAt), fill.question, fill.side, fill.outcome,
+        rows={portfolio.fills.map(fill => [date(fill.acceptedAt), marketLink(fill), fill.side, fill.outcome,
           number.format(fill.price), number.format(fill.quantity)])} />
         : <p className="muted">No fills yet.</p>}
     </section>
+    <details className="card" onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary>All orders and executions</summary>
+      {expanded && <AllActivity revision={revision} />}
+    </details>
     <PersonalSettlementHistory revision={revision} />
     <CreditHistory revision={revision} />
   </div>;

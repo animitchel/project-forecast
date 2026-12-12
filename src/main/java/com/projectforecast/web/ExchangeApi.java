@@ -49,6 +49,12 @@ class ExchangeApi {
         return reads.portfolio(user.getName());
     }
 
+    @GetMapping("/portfolio/activity")
+    ExchangeReadModel.ActivityPage activity(Principal user, @RequestParam(required = false) Long before,
+                                             @RequestParam(required = false) Long maker) {
+        return reads.activity(user.getName(), before, maker);
+    }
+
     @GetMapping("/portfolio/history")
     ExchangeReadModel.Journal history(Principal user, @RequestParam(required = false) Long before) {
         return reads.journal(user.getName(), before == null ? Long.MAX_VALUE : before);

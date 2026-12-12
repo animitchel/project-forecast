@@ -139,6 +139,10 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       await expect(winning.getByRole('cell').last()).toBeVisible();
     }
     await assertAccessible(participant, 'mobile settlement receipts');
+    for (const [page, net] of [[participant, '+40'], [alice!, '-40']] as const) {
+      const result = page.getByRole('region', { name: 'Performance by market' }).getByRole('row').filter({ hasText: question });
+      await expect(result.getByRole('cell')).toHaveText([question, net, 'Realised result']);
+    }
     await connection.detach();
     await participant.setViewportSize({ width: 1280, height: 900 });
     await assertAccessible(bob!, 'settlement receipt history');
