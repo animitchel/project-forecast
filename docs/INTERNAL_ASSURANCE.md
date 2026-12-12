@@ -104,6 +104,10 @@ The redacted history scan found no matches in 56 reachable commits. At that revi
 
 **12 December 2026 — PARTIAL / HOLD.** The [residual review](POSTGRES_SUPPLY_CHAIN_REVIEW.md) reconciled the corrected reports to 130 distinct IDs per platform, including 27 Critical or High. No supported Trixie fix was identified for the priority set. The [PR #26 main run](https://github.com/animitchel/project-forecast/actions/runs/48991713857) passed the credential isolation and regression checks. Its AMD64 image config digest differs from the recorded scan target. Fresh target scans, applicability evidence and independent review remain open.
 
+### Automated image verification
+
+The [container checks](CI.md#postgresql-image-verification-requirements) compare the tested AMD64 image and a native ARM64 build to their respective bases. Review the exact commit's two scan steps and common database job together. A green comparison cannot close the historical digest discrepancy retroactively. Preserve restricted evidence and independently verify the intended pilot image, build chain and outstanding advisories before any A03 conclusion.
+
 ## Prioritized follow-up register
 
 | ID | Priority | Open work and required evidence | Owner / status |

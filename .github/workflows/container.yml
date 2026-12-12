@@ -1,0 +1,29 @@
+name: PostgreSQL ARM64 verification
+
+on:
+  workflow_call:
+    outputs:
+      database:
+        description: Verified advisory archive checksum
+        value: ${{ jobs.arm.outputs.database }}
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    outputs:
+      database: ${{ steps.scan.outputs.database }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and scan native ARM64 image
+        id: scan
+        run: |
+          docker build --pull --no-cache --iidfile "$RUNNER_TEMP/image-id" local/postgres/image
+          image=$(docker image inspect --format '{{.Id}}' "$(cat "$RUNNER_TEMP/image-id")")
+          ./local/image-review/scan.sh arm64 "$image"
