@@ -21,3 +21,12 @@ After cutoff the resolver can record a qualifying fictional bulletin and a separ
 ## Participant usability review, 12 December 2026
 
 Measure the first market, the limit ticket, the cancellation control and a settlement receipt at 320, 360 and 1280 CSS pixels. Require no page-wide horizontal overflow. Record only geometry in CI, never screenshots, participant identifiers or page text. Check whether the key steps need multiple screens of scrolling or horizontal panning. Preserve the existing keyboard, accessibility, pricing, reserve release and final balance assertions. Use the findings to prioritise navigation, guidance, saved markets and participant activity. Real device and independent usability evaluation remain separate.
+
+### Follow-up acceptance criteria
+
+- Make discovery, order entry, open orders and settlement receipts reachable without hunting through intervening sections. Preserve route history and keyboard focus. Compare the same geometry on the updated branch.
+- Allow an authenticated trader to save or remove visible markets and filter to saved markets after signing back in. Both operations are idempotent. A rehearsal participant cannot access ordinary fixtures or vice versa.
+- Let each trader control the balance header, guide and trade and resolution updates. Retain settings in PostgreSQL by authenticated trader identity. Reject invalid settings and preserve CSRF, role checks and session recovery ordering.
+- Offer a short, optional explanation of virtual credits, matching, reserves and settlement, with a route to reopen it. No onboarding step should place an order.
+- Show recent personal executions, cancellations, published resolution milestones, challenge decisions and settlements in an in-app view with market links. Use committed data and filter by account, rehearsal scope and preferences. Never disclose another trader's details or unpublished decisions. No email, push delivery, tracking scripts or sensitive browser storage.
+- Exercise persistence, isolation, denials, navigation and reflow in Playwright, retaining reconciliation and recovery checks in CI.
