@@ -1,7 +1,7 @@
 name: project-forecast-secure
 services:
   db:
-    image: postgres:18.7
+    build: ./local/postgres/image
     ports:
       - "127.0.0.1:${FORECAST_DB_PORT:-55432}:5432"
     environment:

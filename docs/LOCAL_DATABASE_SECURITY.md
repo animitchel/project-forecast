@@ -9,13 +9,14 @@ Accepted internal scope, 11 December 2026. Owner: Mitchel Ani. Only the disposab
 - Run Flyway as the non-superuser schema owner, and normal JDBC queries as a non-owning runtime role. Grant only the required reads, inserts, sequence usage and mutable columns; deny schema/object creation, role escalation, deletion, truncation and alteration of historical records or triggers. PostgreSQL row locks require UPDATE on at least one column; the append-only support case trigger remains effective for lock-only privileges.
 - Preserve transaction locking, one-time credits, synthetic audience restrictions, recovery, independent review, reconciliation and settlement. Do not change real-user eligibility, release gates or payments.
 - Validate failed missing/incorrect-password connections, valid role access, denied runtime DDL and history mutations, and ordinary virtual trading. Run the full isolated integration, restore and browser suites.
+- Pin the PostgreSQL 18.7 multi-platform base and the signed Debian security snapshot. Apply only the reviewed package updates. Verify the resulting Linux AMD64 and ARM64 images against the same advisory database as the base, preserve existing secure volumes and log the running image identity in CI without exposing environment variables.
 
 ## Run and maintain safely
 
 From the repository root, with OpenSSL, Docker Compose and Java 25:
 
 ```sh
-./local/with-db.sh docker compose up -d --wait db
+./local/with-db.sh docker compose up --build -d --wait db
 ./local/with-db.sh mvn verify
 ./local/with-db.sh java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --spring.profiles.active=local-web
 ```
@@ -27,6 +28,14 @@ The wrapper uses `.forecast-local/database.env` (0600); do not display, change, 
 - `forecast_app`: authenticated JDBC runtime, with explicit grants in V11 and no migration/schema ownership. The app still holds its migration credential during startup, so this is SQL-role separation, not containment of a compromised application process or workstation owner. Public deployment would require separately controlled migration execution, secret management and transport security.
 
 New schema migrations must explicitly grant necessary runtime permissions; do not grant blanket future table/DML privileges. Retain the append-only guards. Tests run app services with runtime credentials; deliberate fault injection and schema teardown use the migration owner. The existing restore drill uses the trusted local administrator and only a disposable restored database.
+
+## Refreshing the database image
+
+The [Dockerfile](../local/postgres/image/Dockerfile) uses the official PostgreSQL 18.7 Trixie index and a [Debian security snapshot](https://snapshot.debian.org/) dated 12 December 2026. APT verifies signed metadata and package hashes. Only the archived source accepts expired metadata, with a required SHA-256 pin on the signed InRelease file. Fresh builds require archive access and fail on verification errors. Ordinary APT sources stay unchanged.
+
+Stop application writes and back up valued data before replacing the secure container. Keep the same project, credentials and volume. Run the startup command above with `--build` after image updates. A restart can reuse the old image. This change keeps PostgreSQL 18.7, the data path and initialization scripts. Never delete a volume to fix a build failure.
+
+For each refresh, verify the official index and platform manifests, review Debian updates and verify the new snapshot signature and hash. Update the pins and package list together. Build uncached for Linux AMD64 and ARM64, compare base and derived images using the same advisory data, review residual matches and repeat the volume, integration and restore checks. Keep detailed evidence restricted. Frozen inputs require explicit updates as fixes appear.
 
 ## Legacy database transition
 

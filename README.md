@@ -11,7 +11,7 @@ The agreed direction is a centralized naira-first peer-to-peer prediction market
 Install Java 25, Maven 3.6.3 or newer and Docker Compose. From the repository root:
 
 ```sh
-./local/with-db.sh docker compose up -d --wait db
+./local/with-db.sh docker compose up --build -d --wait db
 ./local/with-db.sh mvn verify
 ./local/with-db.sh java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --forecast.demo=true
 ```
@@ -25,7 +25,7 @@ The database listens on host loopback only and uses SCRAM passwords. The wrapper
 Use Java 25, Node.js 24, Maven and Docker Compose. From the repository root:
 
 ```sh
-./local/with-db.sh docker compose up -d --wait db
+./local/with-db.sh docker compose up --build -d --wait db
 ./local/with-db.sh mvn verify
 ./local/with-db.sh java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --spring.profiles.active=local-web
 ```
