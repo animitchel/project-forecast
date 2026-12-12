@@ -87,6 +87,8 @@ The workflow now bypasses the Node version-file parser, narrows Maven cache inpu
 
 The updated npm lockfile audit returned zero advisory matches. Registry signatures verified for 45 locally installed packages, with 18 verified attestations. These results exclude the separate browser download. The optional Vite watcher received a macOS file event with its install script denied. Restricted evidence reference `PF-BROWSER-2026-12-12-6a04e71`. A03 remains partial and independent accessibility sign-off is pending.
 
+**12 December 2026, after PR #29.** The [browser review](BROWSER_PROVENANCE.md) records the two platform comparisons and managed test checks. The [candidate run](https://github.com/animitchel/project-forecast/actions/runs/49001394778) compared archive bytes without executing them. Verify the actual version and regression results on the intended platform. Publisher authentication, host dependencies and independent review remain open.
+
 ## Consolidated A03 retest
 
 **12 December 2026 — PARTIAL / HOLD.** Retested PRs #21–24 together on merged `f0b494ee10d49300835bf041dbfd9684d4c2ff9d`. [Hosted Linux CI](https://github.com/animitchel/project-forecast/actions/runs/48940794075) passed. The local ARM64 run used cached image layers matched to the previous review. Both runs passed 37 Java tests, the restore drill, frontend build and six browser journeys including 17 axe checks. Detailed evidence is restricted under `PF-A03-RETEST-2026-12-12-f0b494e`.

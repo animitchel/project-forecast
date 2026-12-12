@@ -65,6 +65,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D035 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved automated PostgreSQL image scanning and build provenance checks following the [archived image identity gap](POSTGRES_SUPPLY_CHAIN_REVIEW.md). Scan the tested AMD64 image in its existing job and build ARM64 separately on a native runner. A separate rebuild of AMD64 would lose the connection to the tested image. [CI policy](CI.md#postgresql-image-verification-requirements) adds native runner time, external database availability and manual review of priority changes. The 48-hour freshness limit and priority fingerprint are engineering defaults for review. Signed provenance, residual risk acceptance and pilot approval remain pending.
 
+**D036 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved browser runtime and dependency verification. Registry signatures do not cover the separate Headless Shell download. Use [reviewed platform archives](BROWSER_PROVENANCE.md), recheck cached bytes before each managed suite and explicitly select the extracted executable. This replaces automatic shell selection for managed browser tests, requires curl and unzip, adds a probe launch and limits support to reviewed platforms. Version updates require a separate digest review. Publisher signing and independent review remain open.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

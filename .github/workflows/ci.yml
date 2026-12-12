@@ -91,9 +91,29 @@ jobs:
         working-directory: web
         run: npm ci
 
-      - name: Install Chromium and system dependencies
+      - name: Verify locked frontend dependencies
         working-directory: web
-        run: npx playwright install --with-deps chromium --only-shell
+        run: |
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          npm audit --package-lock-only --audit-level=high --json >"$work/audit.json" 2>"$work/audit.log" || {
+            echo "Dependency audit failed. Review privately."
+            exit 1
+          }
+          node -e 'console.log("Audit totals", require(process.argv[1]).metadata.vulnerabilities)' "$work/audit.json"
+          npm audit signatures >"$work/signatures.log" 2>&1 || {
+            echo "Registry signature verification failed. Review privately."
+            exit 1
+          }
+          grep -E '^[0-9]+ packages have verified (registry signatures|attestations)$' "$work/signatures.log" || true
+          node --test scripts/browser.test.mjs
+
+      - name: Install system dependencies and verify Headless Shell
+        working-directory: web
+        run: |
+          ./node_modules/.bin/playwright install-deps chromium
+          npm run browser:install
 
       - name: Build frontend
         working-directory: web

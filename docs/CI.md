@@ -35,7 +35,8 @@ FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify
 ./local/with-db.sh demo
 cd web
 npm ci
-npx playwright install chromium --only-shell
+node --test scripts/browser.test.mjs
+npm run browser:install
 npm run build
 ../local/with-db.sh browser
 cd ..
@@ -48,7 +49,7 @@ CI uses `ci-down` only for the matching disposable GitHub run. Local `stop` pres
 
 ## Browser dependency maintenance
 
-Update the exact Playwright test dependency and its lockfile together. Use the [matching browser](https://playwright.dev/docs/browsers) installed by the locked CLI with `chromium --only-shell`. Compare the downloaded build with the release manifest, run the browser and confirm its version. Keep the synthetic browser and axe checks enabled. Review desktop release notes separately from the headless binary.
+Update the exact Playwright test dependency and its lockfile together. Follow the [browser provenance procedure](BROWSER_PROVENANCE.md) for the [matching browser](https://playwright.dev/docs/browsers). Compare both archives and review their digests before changing the pinned versions. The locked CLI installs Linux system dependencies only. Keep the synthetic browser and axe checks enabled. Review desktop release notes separately from the headless binary.
 
 Vite optionally uses `fsevents` on macOS. The frontend [npm install-script policy](https://docs.npmjs.com/cli/v11/commands/npm-install-scripts/) denies its install script. After a refresh, run `npm ci`, `npm install-scripts ls`, `npm audit --package-lock-only` and `npm audit signatures` from `web` with the project toolchain. Review any new script requests before granting permissions. Check that the macOS watcher still receives file events.
 
@@ -78,3 +79,7 @@ The [verifier](../local/image-review/review.py) recomputes the config digest, ch
 - Compare binary package name and advisory ID within each platform. A pair introduced by the patch fails the run. The priority fingerprint is SHA-256 of sorted unique High and Critical rows, each formed from binary package name, installed version, advisory ID and severity separated by one space. Join rows with LF and no trailing LF. A changed fingerprint, including a reduction, or a reported priority fix requires review. The initial reference comes from both corrected reports in the [residual review](POSTGRES_SUPPLY_CHAIN_REVIEW.md). Known open matches remain open even on success.
 - On a change, privately compare fresh reports to the restricted inventory, check Debian applicability, document the disposition and review any baseline update in a separate diff. Do not regenerate pins automatically to turn a failed run green. Lower-severity changes shared by base and child require periodic review.
 - For a scanner upgrade, verify both Linux checksums and the report and database schemas. For a [base refresh](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image), independently check the platform configs against the new index before updating pins. Run `python3 -B -m unittest discover -s local/image-review`, validate both workflows with actionlint and verify the exact candidate on both runners. Maintain read-only permissions and the existing release hold.
+
+## Browser provenance requirements
+
+12 December 2026. Verify the Playwright package chain, manifest revision and Headless Shell version against reviewed inputs. Compare the Linux x64 and macOS ARM64 archives obtained via Playwright and Chrome for Testing before recording SHA-256 pins. Keep that discovery separate from approval. Require a reviewed digest before extraction or execution. Fail on mismatched bytes, unsupported platforms, missing files or version drift. Explicitly launch the verified binary for all browser tests. Preserve credential isolation, the existing six journeys and accessibility checks. Keep downloaded files and individual audit findings out of Git and CI artifacts. Document provenance limitations and the refresh procedure.

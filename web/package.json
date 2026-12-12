@@ -10,7 +10,8 @@
     "dev": "vite",
     "preview": "vite preview",
     "build": "tsc --noEmit && vite build",
-    "test": "playwright test"
+    "browser:install": "node scripts/browser.mjs install",
+    "test": "node scripts/browser.mjs test"
   },
   "dependencies": {
     "react": "19.3.1",
