@@ -3,7 +3,7 @@ FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a
 # Only this archived source may outlive Valid-Until. Require both Debian's
 # signature and the reviewed InRelease hash before installing any packages.
 RUN set -eu; \
-    echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.pgp check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20261212T000000Z/ trixie-security main' > /tmp/security.list; \
+    echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.pgp check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20261211T041510Z/ trixie-security main' > /tmp/security.list; \
     echo 'Dir::Etc::sourcelist "/tmp/security.list"; Dir::Etc::sourceparts "-";' > /tmp/security.conf; \
     export APT_CONFIG=/tmp/security.conf DEBIAN_FRONTEND=noninteractive; \
     apt-get update --error-on=any; \
