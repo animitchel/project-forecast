@@ -53,6 +53,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D029 — Accepted for internal development, 12 December 2026.** Bound synthetic case creation and page support reads with a case-ID cursor. Use an indexed pending queue updated with each case or reply and preserve the existing support history. Reserve an account-access slot for each participant. See [bounded support queue](STAGE_4_PILOT_READINESS.md#bounded-support-queue).
 
+**D030 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved PostgreSQL supply-chain remediation. The official 18.7 image still had base packages with published fixes. Keep the database version and volume layout, pin the multi-platform base and build a narrow patch layer from a signed, hash-pinned Debian security snapshot. This requires explicit [image refreshes](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) and archive access for fresh builds. See the [assurance review](INTERNAL_ASSURANCE.md#postgresql-image-remediation).
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

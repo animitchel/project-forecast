@@ -47,7 +47,13 @@ jobs:
 
       - name: Start isolated PostgreSQL
         id: database
-        run: ./local/with-db.sh docker compose up -d --wait db
+        run: ./local/with-db.sh docker compose --progress plain up --build -d --wait db
+
+      - name: Record running database image
+        run: |
+          container=$(./local/with-db.sh docker compose ps -q db)
+          image=$(docker inspect --type container --format '{{.Image}}' "$container")
+          docker image inspect --format 'PostgreSQL {{.Os}}/{{.Architecture}} config={{.Id}}' "$image"
 
       - name: Build backend and run integration and recovery tests
         env:

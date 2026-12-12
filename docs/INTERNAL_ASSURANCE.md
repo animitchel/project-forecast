@@ -61,7 +61,13 @@ The support list and intake are bounded. The separate support metrics still aggr
 | Actions and provenance | All three workflow pins matched upstream release commits and logged downloads. [npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/) flagged production dependencies in all three upstream lockfiles. Static inspection of shipped scripts could not establish exact affected versions or reachability. All 71 frontend lockfile entries had SHA-512 integrity values. CI uses read-only contents access and disables checkout credential persistence. Caches, downloaded tools and build outputs lack an independently verified end-to-end provenance record. |
 | Configuration and history | Reviewed loopback bindings, session defaults, database roles and credential handling. The wrapper passes all three database credentials to child commands, so the local process tree remains trusted. Check narrower credential scope before broader use. Checksum-verified [Gitleaks v8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) found no matches with full redaction across all 46 commits reachable from this merge. Other refs, unreachable objects, local files outside Git and hosted logs were outside the history scan. |
 
-First evaluate a refreshed database image, rescan both platforms and review residual matches before pinning a digest. Record the actual CI digest and rerun database and restore checks. Follow with runtime alignment, Action bundle review and verification in the intended environment. This review leaves A01 and all release gates unchanged.
+The database image was prioritized first. Runtime alignment, Action bundle review and verification in the intended environment remain pending. This review leaves A01 and all release gates unchanged.
+
+### PostgreSQL image remediation
+
+**12 December 2026.** Starting from merged `4cb5e57`, built the [patched database image](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) for Linux AMD64 and ARM64. Compared each with its pinned upstream platform image using the same Grype 0.122.1 database dated 11 December. On each platform, 75 package/advisory pairs with available fixes cleared, with no new matches. The remaining 324 pairs per platform were classified as unfixed or marked for no fix. These are scanner matches, not counts of distinct vulnerabilities or validated exposures.
+
+The build rejected a mismatched snapshot hash. A disposable ARM64 database preserved a synthetic record across container replacement. All 37 Java tests, the backup/restore drill, frontend build and six browser tests passed. Restricted evidence reference `PF-PG-2026-12-12-4cb5e57`. A03 stays open for residual triage, other runtime and Action dependencies, and target environment verification.
 
 ## Prioritized follow-up register
 

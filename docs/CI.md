@@ -17,7 +17,7 @@ Use the repository's Java 25, Node.js 24, Maven and Docker Compose prerequisites
 ```sh
 export COMPOSE_PROJECT_NAME=forecast-ci-local
 export FORECAST_DB_PORT=55433
-./local/with-db.sh docker compose up -d --wait db
+./local/with-db.sh docker compose up --build -d --wait db
 FORECAST_RESTORE_DRILL=1 ./local/with-db.sh mvn -B -ntp clean verify
 cd web
 npm ci
@@ -27,6 +27,8 @@ npm run build
 cd ..
 ./local/with-db.sh docker compose down --volumes --remove-orphans
 ```
+
+Plain build logs show the upstream PostgreSQL index digest. CI also records the running container's derived image identity and platform. Never print the full container configuration. See [database image maintenance](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image).
 
 Only remove volumes for that expressly disposable test project. On Linux CI, Playwright also installs its browser system dependencies. The wrapper creates ignored per-checkout database credentials; set FORECAST_DB_ENV_FILE to a unique absolute owner-only path for each concurrent database project, and use the same path through teardown. No credentials need to be added to the repository. If a run fails, inspect the failing step and reproduce it in a clean test checkout; do not weaken a test or an eligibility gate to obtain a passing result.
 
