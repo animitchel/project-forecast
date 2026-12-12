@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,10 +26,12 @@ import com.projectforecast.TradingEngine;
 class ExchangeApi {
     private final ExchangeReadModel reads;
     private final TradingEngine trading;
+    private final PilotSessionWrites sessionWrites;
 
-    ExchangeApi(ExchangeReadModel reads, TradingEngine trading) {
+    ExchangeApi(ExchangeReadModel reads, TradingEngine trading, PilotSessionWrites sessionWrites) {
         this.reads = reads;
         this.trading = trading;
+        this.sessionWrites = sessionWrites;
     }
 
     @GetMapping("/markets")
@@ -58,21 +61,25 @@ class ExchangeApi {
 
     @PostMapping("/markets/{id}/pairs")
     Result pairs(@PathVariable String id, @RequestHeader("Idempotency-Key") String key,
-                 @RequestBody PairRequest body, Principal user) {
-        return new Result(trading.execute(TradeCommand.pairs(id, user.getName(), body.operation(), key, body.quantity())));
+                 @RequestBody PairRequest body, Authentication user) {
+        return execute(user, TradeCommand.pairs(id, user.getName(), body.operation(), key, body.quantity()));
     }
 
     @PostMapping("/markets/{id}/orders")
     Result order(@PathVariable String id, @RequestHeader("Idempotency-Key") String key,
-                 @RequestBody OrderRequest body, Principal user) {
-        return new Result(trading.execute(TradeCommand.order(id, user.getName(), key, body.outcome(),
-                body.side(), body.price(), body.quantity())));
+                 @RequestBody OrderRequest body, Authentication user) {
+        return execute(user, TradeCommand.order(id, user.getName(), key, body.outcome(),
+                body.side(), body.price(), body.quantity()));
     }
 
     @PostMapping("/markets/{id}/orders/{sequence}/cancel")
     Result cancel(@PathVariable String id, @PathVariable long sequence, @RequestHeader("Idempotency-Key") String key,
-                  Principal user) {
-        return new Result(trading.execute(TradeCommand.cancel(id, user.getName(), key, sequence)));
+                  Authentication user) {
+        return execute(user, TradeCommand.cancel(id, user.getName(), key, sequence));
+    }
+
+    private Result execute(Authentication user, TradeCommand command) {
+        return new Result(sessionWrites.execute(user, () -> trading.execute(command)));
     }
 
     @ExceptionHandler(TradeCommand.RejectedCommand.class)

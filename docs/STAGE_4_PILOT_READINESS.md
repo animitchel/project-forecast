@@ -10,6 +10,12 @@ Confirmed on 3 December 2026. Mitchel Ani owns technical work, product/operation
 - Rehearse support and password recovery with synthetic cases. The operator issues expiring one-time recovery codes after simulated account verification. Reset invalidates prior sessions and creates no credits. Staff resolution authority stays separate from the rehearsal operator.
 - Verify default denial, policy boundaries, invite reuse and concurrency, issuance conservation, pause and exits, recovery, mobile and keyboard use, constrained-network use, and backup/restore with synthetic data. No email delivery, personal identification, external invitations or cloud deployment are part of this change.
 
+### Recovery and concurrent writes
+
+A successful password reset takes effect at database commit. A request from a prior pilot session may commit before recovery, or it must be rejected before any write if recovery commits first. Apply this rule to pair commands, orders, cancellations, challenges and new support cases. Take a shared lock on the pilot member row at the start of the write transaction and check the authenticated revision while holding it. Recovery already takes an exclusive lock on that row before consuming the code and updating the account. Market, policy and trader locks remain in their existing order within the write transaction.
+
+Acceptance checks cover both lock orderings in PostgreSQL. When recovery holds the member lock first, the stale write must return unauthorized and leave balances, orders and command history unchanged. When the write holds the lock first, recovery waits for its commit and exactly one write remains recorded. After recovery, a fresh session can still cancel an existing order during a pause. Recovery changes neither the credit grant nor the trading rules.
+
 ## Implementation decisions
 
 - Keep the pilot authorization separate from the synthetic policy. The rehearsal uses existing local web infrastructure and an additional explicitly enabled mode. Participant decisions are synthetic inputs, not age or location verification. The repository has no implementation for approving customers for a public pilot.

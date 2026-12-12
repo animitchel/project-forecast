@@ -12,6 +12,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import javax.crypto.spec.SecretKeySpec;
 import com.eatthepath.otp.TimeBasedOneTimePasswordGenerator;
@@ -42,6 +44,8 @@ import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import static com.projectforecast.TradeCommand.Operation.MINT;
@@ -178,6 +182,135 @@ class PilotRehearsalTest {
         }
     }
 
+    @Test
+    void recoveryCommitRejectsAnAlreadyAdmittedOrder() throws Exception {
+        try (var f = new Fixture(temp, true); var pool = Executors.newFixedThreadPool(2)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            var oldSession = new HttpSession(f);
+            assertThat(oldSession.login(trader, PASSWORD, "")).isEqualTo(204);
+            var reset = recoveryInput(f, trader);
+            var recoveryPid = new CompletableFuture<Integer>();
+            var commitRecovery = new CountDownLatch(1);
+            var recovery = pool.submit(() -> inTransaction(f, () -> {
+                f.pilot.reset(reset);
+                recoveryPid.complete(backendPid(f));
+                awaitCommit(commitRecovery);
+            }));
+            java.util.concurrent.Future<Integer> order;
+            try {
+                int blocker = recoveryPid.get(5, TimeUnit.SECONDS);
+                order = pool.submit(() -> oldSession.json("/markets/" + MARKET + "/orders", buyOrder(), "stale-order"));
+                awaitBlockedBackend(f, blocker);
+            } finally {
+                commitRecovery.countDown();
+            }
+            recovery.get(5, TimeUnit.SECONDS);
+            assertThat(order.get(5, TimeUnit.SECONDS)).isEqualTo(401);
+            assertThat(commandCount(f, trader)).isZero();
+            assertThat(f.db.sql("select count(*) from trade_order where trader_id = :trader")
+                    .param("trader", trader).query(Long.class).single()).isZero();
+            assertThat(f.amount("available/" + trader)).isEqualTo(1000);
+            assertThat(f.amount("reserved/" + trader)).isZero();
+            f.assertHealthy();
+        }
+    }
+
+    @Test
+    void admittedOrderCommitsBeforeRecoveryAndFreshSessionCanCancelDuringPause() throws Exception {
+        try (var f = new Fixture(temp, true); var pool = Executors.newFixedThreadPool(3)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            var oldSession = new HttpSession(f);
+            assertThat(oldSession.login(trader, PASSWORD, "")).isEqualTo(204);
+            var reset = recoveryInput(f, trader);
+            var marketLockPid = new CompletableFuture<Integer>();
+            var releaseMarket = new CountDownLatch(1);
+            // Hold the market lock so the HTTP write keeps its session lock while waiting.
+            var marketLock = pool.submit(() -> inTransaction(f, () -> {
+                f.db.sql("select id from market where id = :market for update")
+                        .param("market", MARKET).query(String.class).single();
+                marketLockPid.complete(backendPid(f));
+                awaitCommit(releaseMarket);
+            }));
+            var recoverySession = new HttpSession(f);
+            java.util.concurrent.Future<Integer> order;
+            java.util.concurrent.Future<Integer> recovery;
+            try {
+                int blocker = marketLockPid.get(5, TimeUnit.SECONDS);
+                order = pool.submit(() -> oldSession.json("/markets/" + MARKET + "/orders", buyOrder(), "committed-order"));
+                int writerPid = awaitBlockedBackend(f, blocker);
+                recovery = pool.submit(() -> recoverySession.json("/pilot/reset", reset));
+                awaitBlockedBackend(f, writerPid);
+            } finally {
+                releaseMarket.countDown();
+            }
+            marketLock.get(5, TimeUnit.SECONDS);
+            assertThat(order.get(5, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(recovery.get(5, TimeUnit.SECONDS)).isEqualTo(204);
+            assertThat(commandCount(f, trader)).isEqualTo(1);
+            assertThat(f.amount("reserved/" + trader)).isEqualTo(60);
+            long sequence = f.db.sql("select sequence from trade_order where trader_id = :trader")
+                    .param("trader", trader).query(Long.class).single();
+
+            f.incidents.pause(OPERATOR, "Synthetic recovery drill.");
+            String cancel = "/markets/" + MARKET + "/orders/" + sequence + "/cancel";
+            assertThat(recoverySession.login(trader, reset.password(), "")).isEqualTo(204);
+            assertThat(recoverySession.json(cancel, Map.of(), "cancel-order")).isEqualTo(200);
+            assertThat(recoverySession.json(cancel, Map.of(), "cancel-order")).isEqualTo(200);
+            assertThat(commandCount(f, trader)).isEqualTo(2);
+            assertThat(f.amount("available/" + trader)).isEqualTo(1000);
+            assertThat(f.amount("reserved/" + trader)).isZero();
+            f.assertHealthy();
+        }
+    }
+
+    private static Map<String, Object> buyOrder() {
+        return Map.of("outcome", "YES", "side", "BUY", "price", 60, "quantity", 1);
+    }
+
+    private static PilotRehearsal.ResetInput recoveryInput(Fixture f, String trader) {
+        long id = Long.parseLong(f.pilot.openCase(trader,
+                new PilotRehearsal.CaseInput(PilotRehearsal.Topic.ACCOUNT, "Synthetic recovery request.")));
+        return new PilotRehearsal.ResetInput(f.pilot.recovery(OPERATOR, id, true).code(),
+                "synthetic-replacement-passphrase");
+    }
+
+    private static long commandCount(Fixture f, String trader) {
+        return f.db.sql("select count(*) from trade_command where actor = :trader")
+                .param("trader", trader).query(Long.class).single();
+    }
+
+    private static void inTransaction(Fixture f, Runnable action) {
+        new TransactionTemplate(f.ctx.getBean(PlatformTransactionManager.class))
+                .executeWithoutResult(status -> action.run());
+    }
+
+    private static int backendPid(Fixture f) {
+        return f.db.sql("select pg_backend_pid()").query(Integer.class).single();
+    }
+
+    private static int awaitBlockedBackend(Fixture f, int blocker) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            var blocked = f.db.sql("""
+                    select pid from pg_stat_activity where :blocker = any(pg_blocking_pids(pid))
+                    """).param("blocker", blocker).query(Integer.class).optional();
+            if (blocked.isPresent()) return blocked.orElseThrow();
+            Thread.sleep(10);
+        }
+        throw new AssertionError("Expected a transaction waiting on the controlled database lock");
+    }
+
+    private static void awaitCommit(CountDownLatch release) {
+        try {
+            if (!release.await(10, TimeUnit.SECONDS)) throw new AssertionError("Timed out waiting to commit");
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted waiting to commit", error);
+        }
+    }
+
     private static final class HttpSession {
         private final HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5)).cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
@@ -190,21 +323,27 @@ class PilotRehearsalTest {
 
         int login(String username, String password, String code) throws Exception {
             return post("/session/login", "application/x-www-form-urlencoded",
-                    "username=" + encode(username) + "&password=" + encode(password) + "&code=" + encode(code));
+                    "username=" + encode(username) + "&password=" + encode(password) + "&code=" + encode(code), null);
         }
 
         int json(String path, Object body) throws Exception {
-            return post(path, "application/json", json.writeValueAsString(body));
+            return json(path, body, null);
         }
 
-        private int post(String path, String type, String body) throws Exception {
+        int json(String path, Object body, String key) throws Exception {
+            return post(path, "application/json", json.writeValueAsString(body), key);
+        }
+
+        private int post(String path, String type, String body, String key) throws Exception {
             var csrf = client.send(HttpRequest.newBuilder(URI.create(base + "/session/csrf")).timeout(Duration.ofSeconds(10)).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(csrf.statusCode()).isEqualTo(200);
             var token = json.readTree(csrf.body());
-            var response = client.send(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", type).header(token.get("header").asText(), token.get("token").asText())
-                    .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.discarding());
+            var request = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", type).header(token.get("header").asText(), token.get("token").asText());
+            if (key != null) request.header("Idempotency-Key", key);
+            var response = client.send(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                    HttpResponse.BodyHandlers.discarding());
             if (response.statusCode() == 429) assertThat(response.headers().firstValue("Retry-After")).contains("60");
             return response.statusCode();
         }

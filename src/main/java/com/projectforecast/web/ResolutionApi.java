@@ -4,6 +4,7 @@ import java.security.Principal;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,9 +16,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("local-web")
 class ResolutionApi {
     private final Resolutions resolutions;
+    private final PilotSessionWrites sessionWrites;
 
-    ResolutionApi(Resolutions resolutions) {
+    ResolutionApi(Resolutions resolutions, PilotSessionWrites sessionWrites) {
         this.resolutions = resolutions;
+        this.sessionWrites = sessionWrites;
     }
 
     @GetMapping("/api/staff/resolutions")
@@ -44,8 +47,11 @@ class ResolutionApi {
 
     @PostMapping("/api/markets/{id}/resolution/{version}/challenges")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void challenge(@PathVariable String id, @PathVariable int version, Principal user, @RequestBody Challenge input) {
-        resolutions.challenge(id, version, user.getName(), input.reason());
+    void challenge(@PathVariable String id, @PathVariable int version, Authentication user, @RequestBody Challenge input) {
+        sessionWrites.execute(user, () -> {
+            resolutions.challenge(id, version, user.getName(), input.reason());
+            return null;
+        });
     }
 
     @PostMapping("/api/staff/resolutions/{id}/{version}/challenges/{challenge}/decision")
