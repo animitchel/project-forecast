@@ -51,6 +51,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D028 — Accepted for internal development, 12 December 2026.** Use the pilot member's database row to order authenticated writes against password recovery. Reuse the existing session revision and keep the row locked through the enclosing write transaction. Recovery commit is the point after which no prior session can commit a pilot write. See [recovery and concurrent writes](STAGE_4_PILOT_READINESS.md#recovery-and-concurrent-writes).
 
+**D029 — Accepted for internal development, 12 December 2026.** Bound synthetic case creation and page support reads with a case-ID cursor. Use an indexed pending queue updated with each case or reply and preserve the existing support history. Reserve an account-access slot for each participant. See [bounded support queue](STAGE_4_PILOT_READINESS.md#bounded-support-queue).
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

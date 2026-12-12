@@ -7,8 +7,9 @@ import { PilotMetricsView } from './PilotMetricsView';
 type Description = { configured: boolean; enrollmentOpen: boolean; termsVersion: string; privacyVersion: string };
 type Code = { username: string; code: string; expiresAt: string };
 type Case = { id: string; traderId: string; topic: string; message: string; openedAt: string; reply: string | null };
+type SupportPage = { cases: Case[]; nextBefore: string | null };
 type Board = { configured: boolean; active: boolean; occupied: number; enrolled: number; cap: number;
-  window: { startsAt: string | null; endsAt: string | null; paused: boolean }; cases: Case[] };
+  window: { startsAt: string | null; endsAt: string | null; paused: boolean } };
 type IntegrityCheck = { label: string; unit: 'credits' | 'count'; expected: number; actual: number; discrepancies: number };
 type IntegritySnapshot = { state: 'DISABLED' | 'NOT_STARTED' | 'AVAILABLE'; checkedAt: string | null; checks: IntegrityCheck[] };
 const number = new Intl.NumberFormat('en');
@@ -205,14 +206,47 @@ export function PilotEntry({ mode, close }: { mode: 'enroll' | 'reset'; close():
   </section>;
 }
 
+function useSupportPage(path: string, revision: number, closed = false) {
+  const [cursors, setCursors] = useState<string[]>([]);
+  const before = cursors.at(-1);
+  const query = new URLSearchParams();
+  if (closed) query.set('closed', 'true');
+  if (before) query.set('before', before);
+  const read = useRead<SupportPage>(path + (query.size ? '?' + query : ''), revision, !closed && !before);
+  const next = read.error ? undefined : read.value?.nextBefore;
+  return {
+    ...read,
+    hasNewer: cursors.length > 0,
+    hasOlder: Boolean(next),
+    newer: () => setCursors(current => current.slice(0, -1)),
+    older: () => { if (next) setCursors(current => [...current, next]); },
+    first: () => setCursors([]),
+  };
+}
+
+function SupportPages({ page }: { page: ReturnType<typeof useSupportPage> }) {
+  return <>
+    {page.error && <p className="error" role="alert">{page.error}</p>}
+    {!page.error && !page.value && <p className="muted">Loading support cases…</p>}
+    {page.value?.cases.length === 0 && <p className="muted">No cases on this page.</p>}
+    <nav className="pager" aria-label="Support case pages">
+      <button disabled={!page.hasNewer} onClick={page.newer}>Newer cases</button>
+      <button disabled={!page.hasOlder} onClick={page.older}>Older cases</button>
+    </nav>
+  </>;
+}
+
 export function PilotSupport() {
   const action = useAction();
-  const cases = useRead<Case[]>('/pilot/support', action.revision);
+  const cases = useSupportPage('/pilot/support', action.revision);
   return <section className="stack">
     <form className="card draft-form" aria-labelledby="support-heading" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       const form = event.currentTarget;
-      if (await action.run('/pilot/support', 'Support case opened.', Object.fromEntries(new FormData(form)))) form.reset();
+      if (await action.run('/pilot/support', 'Support case opened.', Object.fromEntries(new FormData(form)))) {
+        form.reset();
+        cases.first();
+      }
     }}>
       <h2 id="support-heading">Request rehearsal support</h2>
       <label>Support topic<select name="topic">
@@ -223,8 +257,8 @@ export function PilotSupport() {
       <button className="primary" disabled={action.busy}>Send support request</button>
     </form>
     {action.feedback}
-    {cases.error && <p className="error" role="alert">{cases.error}</p>}
-    {cases.value?.map(item => <article key={item.id} className="card"><CaseDetail item={item} /></article>)}
+    {cases.value?.cases.map(item => <article key={item.id} className="card"><CaseDetail item={item} /></article>)}
+    <SupportPages page={cases} />
   </section>;
 }
 
@@ -232,7 +266,9 @@ export function PilotOperator() {
   const action = useAction();
   const read = useRead<Board>('/staff/pilot', action.revision);
   const [code, setCode] = useState<Code>();
+  const [closedCases, setClosedCases] = useState(false);
   const admin = '/staff/pilot';
+  const cases = useSupportPage(admin + '/support', action.revision, closedCases);
   const board = read.value;
   return <section className="staff-list">
     <div className="page-heading"><div><span className="mode">Synthetic participants only</span><h1>Pilot rehearsal</h1></div></div>
@@ -267,10 +303,14 @@ export function PilotOperator() {
     </section>}
     <section className="stack" aria-label="Support queue">
       <h2>Support queue</h2>
-      {board?.cases.map(item => <article key={item.id} className="card stack">
+      <div className="pager">
+        <button aria-pressed={!closedCases} onClick={() => { setClosedCases(false); cases.first(); }}>Open cases</button>
+        <button aria-pressed={closedCases} onClick={() => { setClosedCases(true); cases.first(); }}>Closed cases</button>
+      </div>
+      {cases.value?.cases.map(item => <article key={item.id} className="card stack">
         <CaseDetail item={item} />
         <p className="muted">{item.traderId}</p>
-        {!item.reply && board.configured && <>
+        {!item.reply && board?.configured && <>
           {item.topic === 'ACCOUNT' && <form className="draft-form" onSubmit={event => {
             event.preventDefault();
             void action.run<Code>(`${admin}/support/${item.id}/recovery`, 'Recovery code created.',
@@ -279,16 +319,17 @@ export function PilotOperator() {
             <label className="check"><input type="checkbox" name="verified" required />I verified this synthetic case.</label>
             <button disabled={action.busy}>Issue recovery code</button>
           </form>}
-          <form className="draft-form" onSubmit={event => {
+          <form className="draft-form" onSubmit={async event => {
             event.preventDefault();
-            void action.run(`${admin}/support/${item.id}/reply`, 'Support case closed.',
-              { message: new FormData(event.currentTarget).get('reply') });
+            if (await action.run(`${admin}/support/${item.id}/reply`, 'Support case closed.',
+                { message: new FormData(event.currentTarget).get('reply') })) cases.first();
           }}>
             <label>Support reply<textarea name="reply" rows={2} required maxLength={800} /></label>
             <button disabled={action.busy}>Reply and close</button>
           </form>
         </>}
       </article>)}
+      <SupportPages page={cases} />
     </section>
   </section>;
 }

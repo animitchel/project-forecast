@@ -27,10 +27,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Profile("local-web")
 class PilotRehearsal {
     private static final int COHORT_CAP = 20;
-    private static final String CASES = """
+    private static final int SUPPORT_PAGE_SIZE = 20;
+    private static final int ROUTINE_CASE_LIMIT = 3;
+    private static final String CASE_COLUMNS = """
             select c.id::text as id, c.trader_id, c.topic, c.message, c.opened_at,
                 r.message as reply, r.closed_at
-            from pilot_support_case c left join pilot_support_reply r on r.case_id = c.id
             """;
     private final JdbcClient db;
     private final PilotPolicy policy;
@@ -147,22 +148,74 @@ class PilotRehearsal {
         var now = now();
         return new Board(policy.configured(), window, window.active(now.toInstant()), occupied(now),
                 db.sql("select count(*) from pilot_member").query(Long.class).single(),
-                COHORT_CAP, db.sql(CASES + " order by c.id desc").query(SupportCase.class).list());
+                COHORT_CAP);
     }
 
-    public List<SupportCase> ownCases(String trader) {
-        return db.sql(CASES + " where c.trader_id = :trader order by c.id desc")
-                .param("trader", trader).query(SupportCase.class).list();
+    public SupportPage ownCases(String trader, Long before) {
+        return supportPage("""
+                from pilot_support_case c left join pilot_support_reply r on r.case_id = c.id
+                where c.trader_id = :trader
+                """, "c.id", trader, before);
+    }
+
+    public SupportPage operatorCases(boolean closed, Long before) {
+        if (closed) {
+            return supportPage("""
+                    from pilot_support_reply r join pilot_support_case c on c.id = r.case_id
+                    where true
+                    """, "r.case_id", null, before);
+        }
+        return supportPage("""
+                from pilot_support_open_case q join pilot_support_case c on c.id = q.case_id
+                left join pilot_support_reply r on r.case_id = q.case_id
+                where true
+                """, "q.case_id", null, before);
+    }
+
+    private SupportPage supportPage(String from, String id, String trader, Long before) {
+        require(before == null || before > 0, HttpStatus.BAD_REQUEST, "Invalid support case cursor");
+        var query = db.sql(CASE_COLUMNS + from + (before == null ? "" : " and " + id + " < :before")
+                + " order by " + id + " desc limit :limit").param("limit", SUPPORT_PAGE_SIZE + 1);
+        if (trader != null) query = query.param("trader", trader);
+        if (before != null) query = query.param("before", before);
+        var cases = query.query(SupportCase.class).list();
+        if (cases.size() <= SUPPORT_PAGE_SIZE) return new SupportPage(cases, null);
+        return new SupportPage(cases.subList(0, SUPPORT_PAGE_SIZE), cases.get(SUPPORT_PAGE_SIZE - 1).id());
     }
 
     @Transactional
     public String openCase(String trader, CaseInput input) {
         require(input.topic() != null, HttpStatus.BAD_REQUEST, "Choose a support topic");
+        String body = message(input.message());
+        // The authenticated path already owns this lock. Take it here as well
+        // so callers of the service share the same quota enforcement.
+        lockMember(trader);
+        boolean account = input.topic() == Topic.ACCOUNT;
+        long open = db.sql("""
+                select count(*) from pilot_support_open_case q join pilot_support_case c on c.id = q.case_id
+                where c.trader_id = :trader and (c.topic = 'ACCOUNT') = :account
+                """).param("trader", trader).param("account", account).query(Long.class).single();
+        require(open < (account ? 1 : ROUTINE_CASE_LIMIT), HttpStatus.CONFLICT,
+                account ? "An account access case is already open. Use your existing case."
+                        : "You already have three open routine support cases.");
+        var openedAt = now();
+        if (!account) {
+            long recent = db.sql("""
+                    select count(*) from pilot_support_case
+                    where trader_id = :trader and topic <> 'ACCOUNT' and opened_at > :cutoff
+                    """).param("trader", trader).param("cutoff", openedAt.minusHours(1)).query(Long.class).single();
+            require(recent < ROUTINE_CASE_LIMIT, HttpStatus.TOO_MANY_REQUESTS,
+                    "You can open three routine support cases per hour. Try again later.");
+        }
         return db.sql("""
-                insert into pilot_support_case(trader_id, topic, message, opened_at)
-                values (:trader, :topic, :message, :now) returning id::text
+                with opened as (
+                    insert into pilot_support_case(trader_id, topic, message, opened_at)
+                    values (:trader, :topic, :message, :now) returning id
+                )
+                insert into pilot_support_open_case(case_id)
+                select id from opened returning case_id::text
                 """).param("trader", trader).param("topic", input.topic().name())
-                .param("message", message(input.message())).param("now", now()).query(String.class).single();
+                .param("message", body).param("now", openedAt).query(String.class).single();
     }
 
     @Transactional
@@ -176,6 +229,7 @@ class PilotRehearsal {
                 """).param("operator", operator).param("message", message(reply)).param("now", now())
                 .param("id", id).update();
         require(written == 1, HttpStatus.CONFLICT, "The case is unavailable or closed");
+        db.sql("delete from pilot_support_open_case where case_id = :id").param("id", id).update();
     }
 
     @Transactional
@@ -316,7 +370,7 @@ class PilotRehearsal {
     record CaseInput(Topic topic, String message) {}
     record SupportCase(String id, String traderId, String topic, String message, OffsetDateTime openedAt,
                        String reply, OffsetDateTime closedAt) {}
-    record Board(boolean configured, PilotPolicy.Window window, boolean active, long occupied, long enrolled,
-                 int cap, List<SupportCase> cases) {}
+    record SupportPage(List<SupportCase> cases, String nextBefore) {}
+    record Board(boolean configured, PilotPolicy.Window window, boolean active, long occupied, long enrolled, int cap) {}
     private record Invite(String username, OffsetDateTime expiresAt) {}
 }
