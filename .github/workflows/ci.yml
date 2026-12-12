@@ -17,10 +17,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  arm:
+    uses: ./.github/workflows/container.yml
+
   verify:
+    outputs:
+      database: ${{ steps.scan.outputs.database }}
     name: Backend, recovery and browser verification
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       COMPOSE_PROJECT_NAME: forecast-ci-${{ github.run_id }}-${{ github.run_attempt }}
       FORECAST_DB_PORT: '55432'
@@ -56,15 +61,20 @@ jobs:
       - name: Check database credential scopes
         run: ./local/test-with-db.sh
 
+      - name: Test image verification policy
+        run: python3 -B -m unittest discover -s local/image-review
+
       - name: Start isolated PostgreSQL
         id: database
         run: ./local/with-db.sh up
 
       - name: Record running database image
+        id: running
         run: |
           container=$(./local/with-db.sh status)
           image=$(docker inspect --type container --format '{{.Image}}' "$container")
           docker image inspect --format 'PostgreSQL {{.Os}}/{{.Architecture}} config={{.Id}}' "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
       - name: Build backend and run integration and recovery tests
         env:
@@ -93,6 +103,29 @@ jobs:
         working-directory: web
         run: ../local/with-db.sh browser
 
+      - name: Scan the tested AMD64 image
+        id: scan
+        if: ${{ !cancelled() && steps.running.outcome == 'success' }}
+        env:
+          IMAGE: ${{ steps.running.outputs.image }}
+        run: |
+          container=$(./local/with-db.sh status)
+          test "$(docker inspect --type container --format '{{.Image}}' "$container")" = "$IMAGE"
+          ./local/image-review/scan.sh amd64 "$IMAGE"
+
       - name: Remove disposable test database
         if: ${{ always() && (steps.database.outcome == 'success' || steps.database.outcome == 'failure' || steps.database.outcome == 'cancelled') }}
         run: ./local/with-db.sh ci-down
+
+  compare:
+    name: Verify common advisory database
+    needs: [arm, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require identical advisory archive digests
+        env:
+          AMD: ${{ needs.verify.outputs.database }}
+          ARM: ${{ needs.arm.outputs.database }}
+        run: |
+          [[ "$AMD" =~ ^sha256:[0-9a-f]{64}$ && "$AMD" == "$ARM" ]]

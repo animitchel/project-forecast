@@ -63,6 +63,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D034 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved [operation-specific database credentials](LOCAL_DATABASE_SECURITY.md#operation-scopes) after the A03 retest identified broad environment inheritance. Replace arbitrary command forwarding with fixed operations and separate packaged migration and runtime JVMs. Keeping in-process Flyway for normal startup would retain schema-owner access. Developers must now run migrations explicitly. Trusted integration fixtures retain both application and migration access. Local file and Docker access remain privileged. See the [assurance register](INTERNAL_ASSURANCE.md) for remaining review.
 
+**D035 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved automated PostgreSQL image scanning and build provenance checks following the [archived image identity gap](POSTGRES_SUPPLY_CHAIN_REVIEW.md). Scan the tested AMD64 image in its existing job and build ARM64 separately on a native runner. A separate rebuild of AMD64 would lose the connection to the tested image. [CI policy](CI.md#postgresql-image-verification-requirements) adds native runner time, external database availability and manual review of priority changes. The 48-hour freshness limit and priority fingerprint are engineering defaults for review. Signed provenance, residual risk acceptance and pilot approval remain pending.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
