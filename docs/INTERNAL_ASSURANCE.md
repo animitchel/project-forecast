@@ -4,6 +4,8 @@
 
 **11 December 2026 — PARTIAL / HOLD.** Source baseline: merged `main` at `e2b28bf353e312392b3533099e80480faa607231`. Owner: Mitchel Ani, technical and product/operations coordination. Internal fictional markets, synthetic accounts and free virtual credits only. This is an engineering evidence inventory, not a completed security audit or permission to recruit external participants.
 
+**12 December 2026 — [A01 control evidence](A01_CONTROL_EVIDENCE.md).** Repository setup validated and the six preliminary boundaries were mapped to implementation and test references. Registered assessment and independent decisions remain pending.
+
 ## Scope and acceptance criteria
 
 Complete a registered read-only source assessment across identity, eligibility, orders, matching, ledger, resolution, pilot operations and supply chain; validate each candidate against the actual enforcement point and its callers; retain sensitive details in restricted evidence outside Git. Separately verify current dependency advisories, tracked-source secret patterns, isolated regression and recovery behavior, and repository verification controls. Record evidence, limitations, prioritized follow-ups and retest results. Do not change production infrastructure, collect real participant data, publish detailed findings, or relax authorization and release gates. No confirmed source finding means no speculative patch.
@@ -124,7 +126,7 @@ The [login regression](../src/test/java/com/projectforecast/web/LoginCsrfTest.ja
 
 | ID | Priority | Open work and required evidence | Owner / status |
 | --- | --- | --- | --- |
-| A01 | Before internal assurance conclusion | Recover or obtain a registered source assessment, validate the preliminary threat model against code, review all enforcement boundaries and triage confirmed findings. A workbench startup timeout is not a clean scan. | Mitchel Ani; blocked on registered scan context. |
+| A01 | Before internal assurance conclusion | Recover or obtain a registered source assessment, validate the preliminary threat model against code, review all enforcement boundaries and triage confirmed findings. A workbench startup timeout is not a clean scan. | Mitchel Ani. [Control mapping](A01_CONTROL_EVIDENCE.md) available. Registered report outstanding. |
 | A02 | Before relying on mandatory CI | Resolve repository required-check capability without changing repository visibility. If the available plan permits, explicitly approve and configure a required CI check in a separate settings review; until then, manually verify the exact PR and `main` CI runs before merging. | Mitchel Ani; open, plan restriction observed. |
 | A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [evidence and closure criteria](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria). |
 | A04 | Before independently approved pilot | Appoint independent security and accessibility reviewers; test the intended environment, document recovery targets, support coverage and incident roles, and obtain written sign-off on applicable conditions. | Mitchel Ani, reviewers to be named; open. |

@@ -1,6 +1,6 @@
 # Security requirements
 
-Status: proposed baseline; no completed source security audit. See the [partial internal assurance evidence](INTERNAL_ASSURANCE.md) and its pending source review and independent sign-off.
+Status: proposed baseline; no completed source security audit. See the [A01 control mapping](A01_CONTROL_EVIDENCE.md) and [internal assurance register](INTERNAL_ASSURANCE.md). Registered assessment and independent sign-off remain pending.
 
 Successful local form login must initialise the replacement session CSRF token before acknowledging success. Never return the token in the login response. Keep the existing CSRF endpoint and reject missing, invalid and pre-login tokens on authenticated writes. See [concurrent request acceptance checks](STAGE_4_PILOT_READINESS.md#concurrent-requests-after-login).
 
