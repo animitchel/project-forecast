@@ -71,6 +71,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D038 — Proposed for internal CI, 12 December 2026.** Record a [per-run backend digest](CI.md#backend-build-identity) and fail on a change across test steps. This adds file reads but preserves read-only permissions and avoids publishing a demo artifact. The technical owner must review signing and durable artifact selection separately under A03.
 
+**D039 — Proposed for internal CI, 12 December 2026.** Use a fresh Maven repository for [JAR inventory checks](CI.md#maven-jar-inventory). Shared caches mix builds and the project dependency list omits plugin libraries. Accept additional downloads and dependence on repository availability for a run-specific inventory. Keep npm caching unchanged. The technical owner reviews changes to required plugin versions and any future baseline separately.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
