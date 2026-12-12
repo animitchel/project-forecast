@@ -112,6 +112,12 @@ The redacted history scan found no matches in 56 reachable commits. At that revi
 
 The [container checks](CI.md#postgresql-image-verification-requirements) compare the tested AMD64 image and a native ARM64 build to their respective bases. Review the exact commit's two scan steps and common database job together. A green comparison cannot close the historical digest discrepancy retroactively. Preserve restricted evidence and independently verify the intended pilot image, build chain and outstanding advisories before any A03 conclusion.
 
+### Concurrent support submissions after login
+
+**12 December 2026.** The [failed job](https://github.com/animitchel/project-forecast/actions/runs/49001146684/job/150717938600) observed one 201 and three 403 responses. Its unchanged retry passed. A local simulation using the resolved Spring Security 7.0.9 CSRF filter, session repository and authentication strategy reproduced three denials when four first token reads overlapped before storage. Without forcing that ordering, 27 of 100 trials rejected at least one submission. Resolving the deferred replacement during login admitted all four through CSRF validation in 100 of 100 comparison trials. These are filter simulations, separate from database quota tests. The historical job did not log its precise rejection cause.
+
+The [login regression](../src/test/java/com/projectforecast/web/LoginCsrfTest.java) failed with the original success handler and passed after the fix. The [integration suite](../src/test/java/com/projectforecast/web/PilotRehearsalTest.java) repeats the quota race in 100 fresh sessions, closing the three cases and moving the fixture clock forward one hour between rounds. It separately covers shared quotas across sessions, rejection of stale or missing tokens and account recovery. The [browser journey](../web/tests/pilot.spec.ts) starts with zero cases for its second participant and requires three creations and one conflict.
+
 ## Prioritized follow-up register
 
 | ID | Priority | Open work and required evidence | Owner / status |
