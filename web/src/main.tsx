@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
 import type { Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
-import { categories, date, useRead } from './read';
+import { Discovery, MarketPrices } from './Discovery';
+import { date, useRead } from './read';
 import { StaffWorkspace } from './StaffWorkspace';
 import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
 import { PilotEntry, PilotOperator, PilotResumeReviewer, PilotSupport } from './PilotViews';
@@ -130,23 +131,29 @@ function Staff({ session, signOut }: { session: Session; signOut(): void }) {
 type Action = { path: string; body: unknown; key: string; message: (result: number) => string };
 
 function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
-  const [view, setView] = useState<'markets' | 'portfolio' | 'support'>('markets');
   const pilotAccount = session.authorities.includes('ROLE_PILOT_TRADER');
-  const [category, setCategory] = useState('');
-  const [selected, setSelected] = useState('');
+  const [route, setRoute] = useState(location.hash);
+  useEffect(() => {
+    const changed = () => setRoute(location.hash);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  const view = route === '#portfolio' ? 'portfolio' : pilotAccount && route === '#support' ? 'support' : 'markets';
+  const setView = (next: string) => { location.hash = next; };
+  const [filter, setFilter] = useState(new URLSearchParams());
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
   const [pending, setPending] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const previousView = useRef(view);
+  const previousView = useRef(route);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const focusFeedback = useRef(false);
   useEffect(() => {
-    if (previousView.current !== view) heading.current?.focus();
-    previousView.current = view;
-  }, [view]);
+    if (previousView.current !== route) heading.current?.focus();
+    previousView.current = route;
+  }, [route]);
   useEffect(() => {
     if (feedback) {
       if (focusFeedback.current || document.activeElement === document.body) feedbackRef.current?.focus();
@@ -155,8 +162,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   }, [feedback]);
   const markets = useRead<Market[]>('/markets', revision);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
-  const filtered = markets.value?.filter(market => !category || market.category === category);
-  const current = filtered?.some(market => market.id === selected) ? selected : filtered?.[0]?.id;
+  const requested = route.startsWith('#market/') ? route.slice(8) : '';
+  const current = markets.value?.find(m => m.id === requested)?.id;
   const detail = useRead<MarketDetail>(view === 'markets' && current ? `/markets/${current}` : undefined, revision);
 
   async function execute(action: Action) {
@@ -202,34 +209,28 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     <main className="shell" id="main-content" tabIndex={-1}>
       <div className="page-heading">
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
-          <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? 'Markets' : view === 'portfolio' ? 'Portfolio' : 'Support'}</h1></div>
+          <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : 'Support'}</h1></div>
         {portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
       </div>
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
         {feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
       </div>}
       {view === 'support' ? <PilotSupport /> : view === 'markets' ?
-        <div className="market-layout">
-          <section className="card catalogue" aria-label="Market catalogue">
-            <h2>Fictional markets</h2>
-            <label>Category<select value={category} onChange={event => setCategory(event.target.value)}>
-              <option value="">All categories</option>
-              {categories.map(name => <option key={name} value={name.toUpperCase()}>{name}</option>)}
-            </select></label>
-            {markets.error && <p role="alert" className="error">{markets.error}</p>}
-            {!filtered && !markets.error && <p role="status" className="muted">Loading markets…</p>}
-            {filtered?.length === 0 && <p className="muted">No markets in this category.</p>}
-            {filtered?.map(market => <button className="market-link" key={market.id}
-              aria-pressed={market.id === current} onClick={() => setSelected(market.id)}>
-              <small>{market.category}</small><span>{market.question}</span>
-            </button>)}
-          </section>
-          <div>
-            {detail.error && <p role="alert" className="error">{detail.error}</p>}
+        <div className="stack">
+          {markets.error && <p role="alert" className="error">Market information may be stale. {markets.error}</p>}
+          {!requested ? <Discovery markets={markets.value} filter={filter} change={(key, value) => {
+            const updated = new URLSearchParams(filter);
+            updated.set(key, value);
+            setFilter(updated);
+          }} open={id => setView('market/' + id)} /> : <div>
+            <button className="back" onClick={() => setView('markets')}>← All markets</button>
+            {markets.value && !current && <p role="alert">Market unavailable for this account.</p>}
+            {current && !detail.value && !detail.error && <p>Loading market…</p>}
+            {detail.error && <p role="alert" className="error">Quotes may be stale. {detail.error}</p>}
             {detail.value && <MarketPanel key={detail.value.market.id} detail={detail.value} submit={submit}
               portfolio={portfolio.error ? undefined : portfolio.value}
-              disabled={busy || Boolean(pending) || Boolean(detail.error)} />}
-          </div>
+              disabled={busy || Boolean(pending) || Boolean(detail.error || markets.error)} />}
+          </div>}
         </div>
         : <section aria-label="Positions and orders">
           {portfolio.error && <p role="alert" className="error">{portfolio.error}</p>}
@@ -296,6 +297,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
         <p className="muted">Evidence source: {rule.evidenceSource}</p>
       </details>
     </section>
+    <MarketPrices detail={detail} />
     <TraderResolution marketId={market.id} closed={closed} />
     <div className="trade-grid">
       <section className="card">

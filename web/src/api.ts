@@ -36,12 +36,13 @@ export function errorMessage(error: unknown): string {
 export type Session = { username: string; authorities: string[] };
 export type Outcome = 'YES' | 'NO';
 export type Side = 'BUY' | 'SELL';
-export type Market = { id: string; category: string; question: string; closesAt: string; status: 'OPEN' | 'CLOSED' };
+export type Market = { id: string; category: string; question: string; closesAt: string; status: 'OPEN' | 'CLOSED';
+  automatic: boolean; openedAt: string | null; volume: number; yesAsk: number | null; noAsk: number | null };
 export type Level = { outcome: Outcome; side: Side; price: number; quantity: number };
 export type PayoutTerms = { winningPayout: number; voidPayout: number };
 export type MarketDetail = { market: Market; levels: Level[]; lastTrade: string | null;
   rule: { version: number; evidenceSource: string; ruleText: string }; tradingPaused: boolean;
-  settlementTerms: PayoutTerms | null };
+  settlementTerms: PayoutTerms | null; prints: { acceptedAt: string; outcome: Outcome; price: number; quantity: number }[] };
 export type Position = { marketId: string; question: string; outcome: Outcome; available: number; reserved: number };
 export type Order = { marketId: string; question: string; sequence: number; outcome: Outcome; side: Side;
   price: number; quantity: number; remaining: number };

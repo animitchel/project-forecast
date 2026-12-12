@@ -1,0 +1,80 @@
+import type { Market, MarketDetail, Outcome } from './api';
+import { categories, date } from './read';
+
+export function Discovery({ markets, filter, change, open }: {
+  markets?: Market[]; filter: URLSearchParams; change(key: string, value: string): void; open(id: string): void;
+}) {
+  const search = filter.get('q') ?? '';
+  const category = filter.get('category') ?? '';
+  const state = filter.get('state') ?? '';
+  const sort = filter.get('sort') ?? 'close';
+  const results = markets?.filter(m => (!category || m.category === category) && (!state || m.status === state)
+    && m.question.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN')
+      || (sort === 'new' ? Date.parse(b.openedAt ?? '1970') - Date.parse(a.openedAt ?? '1970')
+        : (a.status === 'OPEN' ? 1 : -1) * (Date.parse(a.closesAt) - Date.parse(b.closesAt)))
+      || Number(b.automatic) - Number(a.automatic));
+  return <section aria-label="Market catalogue" className="discovery">
+    <div className="card filters">
+      <label>Find a market<input type="search" placeholder="Search fictional events" value={search}
+        onChange={e => change('q', e.target.value)} /></label>
+      <label>Category<select value={category} onChange={e => change('category', e.target.value)}>
+        <option value="">All categories</option>
+        {categories.map(name => <option key={name} value={name.toUpperCase()}>{name}</option>)}
+      </select></label>
+      <label>Status<select value={state} onChange={e => change('state', e.target.value)}>
+        <option value="">All states</option><option value="OPEN">Open</option><option value="CLOSED">Closed</option>
+      </select></label>
+      <label>Sort open markets<select value={sort} onChange={e => change('sort', e.target.value)}>
+        <option value="close">Closing soon</option><option value="new">Recently opened</option>
+      </select></label>
+    </div>
+    <p className="muted" aria-live="polite">{!results ? 'Loading markets…' : results.length
+      ? results.length + ' fictional market' + (results.length === 1 ? '' : 's') + ' · Prices in virtual credits'
+      : 'No matches. Try another question or clear the filters.'}</p>
+    <div className="event-grid">{results?.map(m => <button className="card event" key={m.id}
+      aria-label={m.question} onClick={() => open(m.id)}>
+      <span className="market-meta">{m.category}<span className={m.status === 'OPEN' ? 'tag open' : 'tag'}>{m.status}</span></span>
+      <strong>{m.question}</strong>
+      {m.status === 'OPEN' && <span className="quotes">
+        <span>YES ask <b>{m.yesAsk ?? '—'}</b></span><span>NO ask <b>{m.noAsk ?? '—'}</b></span>
+      </span>}
+      <small>{m.volume.toLocaleString('en')} shares traded · Cutoff {date(m.closesAt)}</small>
+      {!m.automatic && <small>Practice only · No automatic settlement</small>}
+    </button>)}</div>
+    <p className="muted">An ask is the lowest listed selling price. A dash means no offer. All activity is synthetic.</p>
+  </section>;
+}
+
+function Prices({ detail, outcome }: { detail: MarketDetail; outcome: Outcome }) {
+  const levels = detail.levels.filter(row => row.outcome === outcome);
+  const bid = levels.find(row => row.side === 'BUY');
+  const ask = levels.find(row => row.side === 'SELL');
+  const prints = detail.prints.filter(row => row.outcome === outcome);
+  const latest = prints[0];
+  return <div className="price-strip">
+    <h3>{outcome}</h3>
+    <p>Bid <b>{bid ? bid.price + ' × ' + bid.quantity : '—'}</b> · Ask <b>{ask ? ask.price + ' × ' + ask.quantity : '—'}</b>
+      {' '}· Spread {bid && ask ? ask.price - bid.price : '—'}</p>
+    {latest ? <>
+      <p>Last {latest.price} credits · {date(latest.acceptedAt)}</p>
+      {prints.length > 1 && <svg viewBox="0 0 300 104" aria-hidden="true">
+        <polyline fill="none" stroke="currentColor" strokeWidth="2.5"
+          points={prints.slice().reverse().map((p, i) => (2 + 296 * i / (prints.length - 1)) + ',' + (102 - p.price)).join(' ')} />
+      </svg>}
+      <details><summary>Trade history ({prints.length})</summary>
+        <ol>{prints.map((p, i) => <li key={i}>{date(p.acceptedAt)} · {p.quantity} × {p.price}</li>)}</ol>
+      </details>
+    </> : <p>No {outcome} trades in recent history.</p>}
+  </div>;
+}
+
+export function MarketPrices({ detail }: { detail: MarketDetail }) {
+  return <section className="card">
+    <h2>Market prices</h2>
+    <p>{detail.market.volume.toLocaleString('en')} shares traded · Synthetic activity</p>
+    <div className="price-grid"><Prices detail={detail} outcome="YES" /><Prices detail={detail} outcome="NO" /></div>
+    <p className="muted">Quotes show credits × shares, including your orders. Prices can change and do not guarantee
+      probabilities or execution. Charts show prices from 0 to 100 in execution order, oldest first, across the last 100 fills.</p>
+  </section>;
+}

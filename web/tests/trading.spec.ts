@@ -170,6 +170,12 @@ test('filters the four categories, displays rules, and pages private credit hist
   await expect(catalogue.getByRole('button').filter({ hasText: /fictional/i })).toHaveCount(4);
   await catalogue.getByRole('combobox', { name: 'Category' }).selectOption('ENTERTAINMENT');
   await expect(catalogue.getByRole('button')).toHaveCount(1);
+  await catalogue.getByRole('searchbox').fill('horizon');
+  await catalogue.getByRole('button').click();
+  await expect(page).toHaveURL(/#market\/fictional-award$/);
+  await page.goBack();
+  await expect(catalogue.getByRole('searchbox')).toHaveValue('horizon');
+  await page.goForward();
   await page.getByText('Market rules · Version 1', { exact: true }).click();
   await expect(page.getByText('Evidence source: Fictional Awards organiser results bulletin')).toBeVisible();
   await expect(page.getByText('No trades yet.')).toBeVisible();

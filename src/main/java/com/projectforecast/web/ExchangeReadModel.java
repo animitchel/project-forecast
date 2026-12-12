@@ -19,8 +19,17 @@ import org.springframework.web.server.ResponseStatusException;
 class ExchangeReadModel {
     private static final String MARKETS = """
             select m.id, m.category, m.question, m.closes_at,
-                case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status
-            from market m where m.publication_state = 'OPEN' and m.pilot_only = :pilot
+                case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status,
+                exists(select 1 from resolution_terms t where t.market_id = m.id) as automatic,
+                (select occurred_at from staff_market_audit where market_id = m.id and state = 'OPEN') as opened_at,
+                (select coalesce(sum(quantity), 0)::bigint from trade_fill where market_id = m.id) as volume,
+                case when not m.closed and m.closes_at > :now then quotes.yes_ask end as yes_ask,
+                case when not m.closed and m.closes_at > :now then quotes.no_ask end as no_ask
+            from market m cross join lateral (
+                select min(price) filter (where outcome = 'YES') as yes_ask,
+                       min(price) filter (where outcome = 'NO') as no_ask
+                from trade_order where market_id = m.id and status = 'OPEN' and side = 'SELL'
+            ) quotes where m.publication_state = 'OPEN' and m.pilot_only = :pilot
             """;
     private final JdbcClient db;
     private final Clock clock;
@@ -53,14 +62,19 @@ class ExchangeReadModel {
                 .param("id", id).query(Rule.class).single();
         var settlementTerms = db.sql("select winning_payout, void_payout from resolution_terms where market_id = :id")
                 .param("id", id).query(PayoutTerms.class).optional().orElse(null);
-        var lastTrade = db.sql("""
-                select max(c.accepted_at) from trade_fill f join trade_command c
+        var prints = db.sql("""
+                select c.accepted_at, c.outcome, f.price, f.quantity
+                from trade_fill f join trade_command c
                     on c.market_id = f.market_id and c.sequence = f.taker_sequence
                 where f.market_id = :id
-                """).param("id", id).query((row, i) -> row.getObject(1, OffsetDateTime.class)).optional().orElse(null);
+                order by f.taker_sequence desc,
+                    case when c.side = 'BUY' then -f.price else f.price end, f.maker_sequence desc
+                limit 100
+                """).param("id", id).query(Print.class).list();
+        var lastTrade = prints.isEmpty() ? null : prints.getFirst().acceptedAt();
         var window = pilot.status();
         boolean paused = member && (!pilot.configured() || !window.active(clock.instant()) || window.paused());
-        return new MarketDetail(market, levels, rule, lastTrade, paused, settlementTerms);
+        return new MarketDetail(market, levels, rule, lastTrade, paused, settlementTerms, prints);
     }
 
     public Portfolio portfolio(String actor) {
@@ -170,12 +184,14 @@ class ExchangeReadModel {
                 .query(Long.class).single();
     }
 
-    record Market(String id, String category, String question, OffsetDateTime closesAt, String status) {}
+    record Market(String id, String category, String question, OffsetDateTime closesAt, String status,
+                  boolean automatic, OffsetDateTime openedAt, long volume, Integer yesAsk, Integer noAsk) {}
+    record Print(OffsetDateTime acceptedAt, String outcome, int price, long quantity) {}
     record Level(String outcome, String side, int price, long quantity) {}
     record Rule(int version, String evidenceSource, String ruleText) {}
     record PayoutTerms(int winningPayout, int voidPayout) {}
     record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade, boolean tradingPaused,
-                        PayoutTerms settlementTerms) {}
+                        PayoutTerms settlementTerms, List<Print> prints) {}
     record Position(String marketId, String question, String outcome, long available, long reserved) {}
     record OpenOrder(String marketId, String question, long sequence, String outcome, String side,
                      int price, long quantity, long remaining) {}

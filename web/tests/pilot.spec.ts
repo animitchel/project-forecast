@@ -84,6 +84,9 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByRole('main')).toBeFocused();
     await expect(trader.getByRole('region', { name: 'Market catalogue' }).getByRole('button')).toHaveCount(1);
     expect(await trader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await assertAccessible(trader, 'mobile pilot discovery');
+    await trader.getByRole('region', { name: 'Market catalogue' }).getByRole('button').click();
+    await expect(trader.getByLabel('Price (credits)')).toBeVisible();
     await assertAccessible(trader, 'mobile pilot market and order preview');
     expect((await trader.request.get('/api/markets/fictional-award')).status()).toBe(404);
     expect((await trader.request.get('/api/markets/fictional-award/resolution')).status()).toBe(404);
