@@ -2,11 +2,25 @@
 
 **12 December 2026 · Partial · External participation on hold**
 
-Continue internal testing with synthetic accounts and virtual credits. Move the next engineering effort to restoring the registered source assessment (A01). Keep A03 open until the technical owner can account for the remaining advisories, verify the exact intended environment and obtain independent review. No risk acceptance, security sign-off or release authority is recorded here.
+Continue internal testing with synthetic accounts and virtual credits. The [next proposed product task](MVP_ROADMAP.md#next-internal-product-task) covers challenges and settlement on a narrow screen. Pursue the registered source assessment in parallel. Keep A03 open until the technical owner can account for the remaining advisories, verify the exact intended environment and obtain independent review. No risk acceptance, security sign-off or release authority is recorded here.
+
+## Verification after PR #37
+
+The [changes since PR #31](https://github.com/animitchel/project-forecast/compare/27d76359ecd8a88f65614dc586e3e41abc4009a1...2a5d9201fb97bcfeddc51b907ff8b3f17be142a0) cover documentation, test tooling and CI. PRs #32–34 organised the assurance evidence and [source control mapping](A01_CONTROL_EVIDENCE.md). PRs #35–37 added [JAR identity checks](CI.md#backend-build-identity), a clean [Maven inventory](CI.md#maven-jar-inventory) and digest enforcement. Application code and the Maven project definition stayed unchanged.
+
+The [PR candidate](https://github.com/animitchel/project-forecast/actions/runs/49019629402/job/150777880057) passed on test merge `cf6cc2d`. Keep this separate from the [merged run](https://github.com/animitchel/project-forecast/actions/runs/49020386167) on `2a5d9201fb97bcfeddc51b907ff8b3f17be142a0`.
+
+| Merged evidence on 12 December | Result and interpretation |
+| --- | --- |
+| [Build and regression job](https://github.com/animitchel/project-forecast/actions/runs/49020386167/job/150780352435) | All 13 inventory tests, 41 Java tests and six browser journeys passed. The restore drill verified a partial payout, remaining collateral and a pilot grant. No pilot recovery time was measured. |
+| Build identity | The PR and merged jobs matched the 168-JAR baseline with seven plugin descriptors. Both recorded backend SHA-256 `ccd3d41ecc579567a664bda55c1c1ffc7b20b05ee4485db2adf1646c81a0c60a`. These checks run after Maven executes and provide no publisher signature or independent advisory review. |
+| AMD64 in the build job and [native ARM64](https://github.com/animitchel/project-forecast/actions/runs/49020386167/job/150780352800) | The [common advisory database check](https://github.com/animitchel/project-forecast/actions/runs/49020386167/job/150782310532) passed. Each image removed 75 of 399 package/advisory pairs relative to its base and added zero. Each retained 324 pairs across 130 advisory IDs, including 91 priority pairs. These totals agree with the earlier snapshot. Individual dispositions remain open. |
+
+The next section preserves the earlier PR #31 results. Its image identifiers, npm totals and separate offline checks belong to that snapshot.
 
 ## Scope and evidence standard
 
-This review covers [merged commit 27d7635](https://github.com/animitchel/project-forecast/commit/27d76359ecd8a88f65614dc586e3e41abc4009a1) after [PR #31](https://github.com/animitchel/project-forecast/pull/31). It consolidates PRs #21–30 and includes the support regression as adjacent evidence. The review asks which controls ran on that revision, which conclusions still depend on earlier snapshots and what evidence is needed for pilot reliance. It adds no production controls or workflow permissions.
+The original verification below covers [merged commit 27d7635](https://github.com/animitchel/project-forecast/commit/27d76359ecd8a88f65614dc586e3e41abc4009a1) after [PR #31](https://github.com/animitchel/project-forecast/pull/31). It consolidates PRs #21–30 and includes the support regression as adjacent evidence. The review asks which controls ran on that revision, which conclusions still depend on earlier snapshots and what evidence is needed for pilot reliance. It adds no production controls or workflow permissions.
 
 The [PR run](https://github.com/animitchel/project-forecast/actions/runs/49006671422) tested a merge candidate. The [main run](https://github.com/animitchel/project-forecast/actions/runs/49007323287) is the source of the merged results below. Keep evidence tied to its commit and job. A later build from the same recipe can have a different image ID.
 
@@ -62,6 +76,11 @@ Mitchel Ani coordinates technical follow-up. Keep detailed evidence outside Git.
 
 ## Stage 4 handoff
 
-A01 can resume once a registered assessment context is available. Its prior timeout provided no source assurance. A02 still requires manual CI verification until mandatory checks are confirmed. A04 and A05 cover independent reviews, operational readiness and counsel. See the [follow-up register](INTERNAL_ASSURANCE.md#prioritized-follow-up-register).
+| When | Owner and next action | Decision boundary |
+| --- | --- | --- |
+| Now, internal only | Product engineering can test the [challenge and receipt journey](MVP_ROADMAP.md#next-internal-product-task). The technical owner should include the resolved Maven build plugins in the next advisory review and recheck the image and Action advisories on 19 December or sooner if inputs change. | A reproducible inventory helps detect change. It cannot rule out advisories in unchanged dependencies. |
+| Each merge | Repository owner checks the exact PR run before merge and the resulting main run afterwards while required checks remain unconfirmed (A02). | Keep repository settings unchanged pending a separate decision. |
+| When assessment access is available | The technical owner reconciles the [A01 mapping](A01_CONTROL_EVIDENCE.md) with a registered report for the candidate. | The earlier timeout and passing regressions provide no independent source assessment. |
+| Before pilot reliance | Mitchel Ani coordinates target selection, recovery and rollback evidence, named support cover, independent security and accessibility review (A04), and operator and counsel decisions (A05). | Record separate decisions in the [assurance register](INTERNAL_ASSURANCE.md#prioritized-follow-up-register) and release checklist. |
 
 This work contributes evidence to R3 and R4. Browser automation also supports R6. All eight [release gates](PILOT_RELEASE_CHECKLIST.md#gates-and-sign-off) remain pending. Keep external recruitment, public participation and all real-money features disabled.

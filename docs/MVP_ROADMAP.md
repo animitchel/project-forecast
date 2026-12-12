@@ -19,4 +19,19 @@ Stages 0–1 have an [approved local scope and implementation](LOCAL_PROTOTYPE.m
 
 The [A03 review](A03_ASSURANCE_REVIEW.md) supports continuing internal engineering. The [A01 control mapping](A01_CONTROL_EVIDENCE.md) is ready for review. A registered source assessment tied to the candidate remains outstanding while the technical owner tracks A03 evidence gaps. The [assurance register](INTERNAL_ASSURANCE.md#prioritized-follow-up-register) records the separate CI and independent review work.
 
+## Next internal product task
+
+**Proposed, 12 December 2026.** Resume synthetic product work with a mobile, keyboard-only journey from a proposed outcome to a settlement receipt. Participants have [48 hours after publication](STAGE_3_RESOLUTION.md) to challenge a proposal. The [pilot test](../web/tests/pilot.spec.ts) already exercises narrow screens and a constrained connection for trading and support. The [resolution test](../web/tests/zz-resolution.spec.ts) checks a challenge, reviewer decision and both receipts with default browser contexts and pointer clicks. That leaves a gap in [R6](PILOT_RELEASE_CHECKLIST.md#gates-and-sign-off). This is a coverage gap. No user-facing defect has been confirmed.
+
+### Proposed acceptance criteria
+
+1. Use the existing fictional accounts, clock and isolated database. Preserve the desktop checks and exercise the participant at 320 and 360 CSS pixels with the pilot test’s connection settings.
+2. Reach the proposal, deadline and reason field using only the keyboard. Keep focus visible and stable through polling. Submit once, verify the pending state and confirm that the participant can read the reviewer’s decision and rationale.
+3. Check that the receipt is readable without page-wide horizontal scrolling. Retain the open-challenge finalisation block, independent reviewer, both balance assertions and the existing automated accessibility checks.
+4. Record the tested states and any fixes in the [accessibility review](ACCESSIBILITY.md). Run the complete browser suite. Independent assistive technology and usability evaluation remain pending.
+
+This proposal requires no public accounts, real money or changes to resolution rules. Continue [assurance follow-up](A03_ASSURANCE_REVIEW.md#stage-4-handoff) in parallel. Reprioritise if a control fails or a material issue is confirmed.
+
+## External pilot review
+
 The next Stage 4 review uses the [draft counsel packet](PILOT_COUNSEL_PACKET.md) and [release checklist](PILOT_RELEASE_CHECKLIST.md). The operating entity and counsel appointment remain pending.
