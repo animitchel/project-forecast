@@ -25,22 +25,26 @@ Follow the [runtime setup](../README.md#select-the-project-runtimes). From the r
 
 ```sh
 ./local/check-runtimes.sh
+./local/test-with-db.sh
 export COMPOSE_PROJECT_NAME=forecast-ci-local
 export FORECAST_DB_PORT=55433
-./local/with-db.sh docker compose up --build -d --wait db
-FORECAST_RESTORE_DRILL=1 ./local/with-db.sh mvn -B -ntp clean verify
+./local/with-db.sh up
+FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify
+./local/with-db.sh migrate
+./local/with-db.sh migrate
+./local/with-db.sh demo
 cd web
 npm ci
 npx playwright install chromium --only-shell
 npm run build
-../local/with-db.sh npm test
+../local/with-db.sh browser
 cd ..
-./local/with-db.sh docker compose down --volumes --remove-orphans
+./local/with-db.sh stop
 ```
 
 Plain build logs show the upstream PostgreSQL index digest. CI also records the running container's derived image identity and platform. Never print the full container configuration. See [database image maintenance](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image).
 
-Only remove volumes for that expressly disposable test project. On Linux CI, Playwright also installs its browser system dependencies. The wrapper creates ignored per-checkout database credentials; set FORECAST_DB_ENV_FILE to a unique absolute owner-only path for each concurrent database project, and use the same path through teardown. No credentials need to be added to the repository. If a run fails, inspect the failing step and reproduce it in a clean test checkout; do not weaken a test or an eligibility gate to obtain a passing result.
+CI uses `ci-down` only for the matching disposable GitHub run. Local `stop` preserves data. Only remove volumes for that expressly disposable test project. On Linux CI, Playwright also installs its browser system dependencies. The wrapper creates ignored per-checkout database credentials; set FORECAST_DB_ENV_FILE to a unique absolute owner-only path for each concurrent database project, and use the same path through teardown. No credentials need to be added to the repository. If a run fails, inspect the failing step and reproduce it in a clean test checkout; do not weaken a test or an eligibility gate to obtain a passing result.
 
 ## Browser dependency maintenance
 

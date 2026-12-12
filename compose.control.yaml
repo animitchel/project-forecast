@@ -1,0 +1,10 @@
+# Address the existing service/volume without interpolating startup secrets.
+# Only used for ps, exec, stop and down. Never use this file for up.
+name: project-forecast-secure
+services:
+  db:
+    build: ./local/postgres/image
+    volumes:
+      - forecast-db-data:/var/lib/postgresql
+volumes:
+  forecast-db-data:

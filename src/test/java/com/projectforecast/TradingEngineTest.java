@@ -67,11 +67,10 @@ class TradingEngineTest {
                 }).isInstanceOf(java.sql.SQLException.class);
             }
         }
-        // Even the correct local administrator credential must not work via TCP.
-        String administratorPassword = System.getenv("FORECAST_DB_ADMIN_PASSWORD");
-        assertThat(administratorPassword != null && !administratorPassword.isBlank()).isTrue();
+        // Startup checks the real password inside PostgreSQL. Also check host TCP policy.
+        assertThat(System.getenv().containsKey("FORECAST_DB_ADMIN_PASSWORD")).isFalse();
         assertThatThrownBy(() -> {
-            try (var connection = java.sql.DriverManager.getConnection(url, "forecast_admin", administratorPassword)) {
+            try (var connection = java.sql.DriverManager.getConnection(url, "forecast_admin", "wrong-password")) {
                 // Unexpected success must still close the connection.
             }
         }).isInstanceOf(java.sql.SQLException.class).satisfies(error ->

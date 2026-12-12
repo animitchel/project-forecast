@@ -3,6 +3,7 @@ package com.projectforecast;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 
+import org.flywaydb.core.Flyway;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -18,6 +19,14 @@ import static com.projectforecast.TradeCommand.Side.SELL;
 @SpringBootApplication
 public class ForecastApplication {
     public static void main(String[] args) {
+        if (args.length == 1 && "--forecast.migrate-only".equals(args[0])) {
+            var env = System.getenv();
+            String url = env.getOrDefault("FORECAST_DB_URL",
+                    "jdbc:postgresql://127.0.0.1:" + env.getOrDefault("FORECAST_DB_PORT", "55432") + "/forecast");
+            Flyway.configure().dataSource(url, "forecast", env.get("FORECAST_MIGRATION_PASSWORD"))
+                    .load().migrate();
+            return;
+        }
         var context = SpringApplication.run(ForecastApplication.class, args);
         if (!context.getEnvironment().matchesProfiles("local-web")) {
             context.close();

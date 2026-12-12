@@ -17,23 +17,27 @@ Run `./local/check-runtimes.sh` at the root to check Java, Maven's JVM and Node.
 From the repository root:
 
 ```sh
-./local/with-db.sh docker compose up --build -d --wait db
-./local/with-db.sh mvn verify
-./local/with-db.sh java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --forecast.demo=true
+./local/with-db.sh up
+./local/with-db.sh verify
+./local/with-db.sh migrate
+./local/with-db.sh demo
 ```
 
-The demo runs in the terminal using fictional fixtures. On a fresh database, it prints 960 available credits for Alice, 940 for Bob, zero reserves and 100 credits held as collateral. Re-running the demo reuses the same request keys. The jar also accepts `--forecast.close-expired=true` to close markets past their UTC cutoff.
+The demo runs in the terminal using fictional fixtures. On a fresh database, it prints 960 available credits for Alice, 940 for Bob, zero reserves and 100 credits held as collateral. Re-running the demo reuses the same request keys. Use `./local/with-db.sh close-expired` to close markets past their UTC cutoff.
 
-The database listens on host loopback only and uses SCRAM passwords. The wrapper generates three independent credentials in the ignored, owner-only `.forecast-local/database.env` file (requires OpenSSL); reuse this file for the lifetime of the volume. Flyway uses the schema-owning migration role and application SQL uses a separate restricted runtime role. Set `FORECAST_DB_PORT` for Compose and Java if port 55432 is taken. Tests create and clean up isolated schemas. Use `./local/with-db.sh docker compose stop db` to stop and preserve data. See [local database security and legacy-volume transition](docs/LOCAL_DATABASE_SECURITY.md).
+Run `migrate` after building a new version and before starting the app. It runs Flyway in a separate JVM. The wrapper accepts only the documented operations and no longer forwards arbitrary commands.
+
+The database listens on host loopback only and uses SCRAM passwords. The wrapper generates three independent credentials in the ignored, owner-only `.forecast-local/database.env` file (requires OpenSSL); reuse this file for the lifetime of the volume. Flyway uses the schema-owning migration role and application SQL uses a separate restricted runtime role. Set `FORECAST_DB_PORT` for Compose and Java if port 55432 is taken. Tests create and clean up isolated schemas. Use `./local/with-db.sh stop` to stop and preserve data. See [local database security and legacy-volume transition](docs/LOCAL_DATABASE_SECURITY.md).
 
 ## Run the local browser exchange
 
 Select the project runtimes in both terminals. From the repository root:
 
 ```sh
-./local/with-db.sh docker compose up --build -d --wait db
-./local/with-db.sh mvn verify
-./local/with-db.sh java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --spring.profiles.active=local-web
+./local/with-db.sh up
+./local/with-db.sh verify
+./local/with-db.sh migrate
+./local/with-db.sh web
 ```
 
 In a second terminal:
@@ -59,12 +63,12 @@ With the database running and the jar built, run the browser checks from `web`:
 ```sh
 npx playwright install chromium --only-shell
 npm run build
-../local/with-db.sh npm test
+../local/with-db.sh browser
 ```
 
 The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
 
-Run `FORECAST_RESTORE_DRILL=1 ./local/with-db.sh mvn verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
+Run `FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
 
 GitHub Actions runs the backend, recovery, frontend build and Chromium checks on review branch pushes, pull requests to `main` and `main` updates. See the [CI requirements and local reproduction](docs/CI.md). CI verifies the synthetic demo only; it does not deploy or grant release approval.
 
