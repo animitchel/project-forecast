@@ -3,7 +3,7 @@ import { join, basename } from 'node:path';
 import { testDatabase, testSchema } from './fixtures';
 
 export default async function cleanup() {
-  const db = testDatabase();
+  const db = testDatabase(true);
   try {
     await db.connect();
     await db.query(`drop schema if exists ${testSchema()} cascade`);

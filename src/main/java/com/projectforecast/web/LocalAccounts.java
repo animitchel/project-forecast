@@ -47,7 +47,10 @@ class LocalAccounts implements ApplicationRunner {
     @Override
     @Transactional(rollbackFor = IOException.class)
     public void run(ApplicationArguments args) throws IOException {
-        db.sql("lock table web_account in exclusive mode").update();
+        // Serialize fixture initialization within this schema, without granting
+        // table-wide UPDATE/DELETE just to acquire an exclusive table lock.
+        db.sql("select pg_advisory_xact_lock(hashtextextended(current_schema()::text, 0))")
+                .query().singleRow();
         var existing = new HashSet<>(db.sql("select username from web_account").query(String.class).list());
         Properties credentials = load();
         boolean changed = false;

@@ -1,4 +1,4 @@
-name: project-forecast-local
+name: project-forecast-secure
 services:
   db:
     image: postgres:18.7
@@ -7,15 +7,17 @@ services:
     environment:
       POSTGRES_USER: forecast_admin
       POSTGRES_DB: forecast
-      # Initializes a disposable cluster. The active HBA file restricts TCP to the app role.
-      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_PASSWORD: ${FORECAST_DB_ADMIN_PASSWORD:?Run local/with-db.sh}
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      FORECAST_MIGRATION_PASSWORD: ${FORECAST_MIGRATION_PASSWORD:?Run local/with-db.sh}
+      FORECAST_DB_PASSWORD: ${FORECAST_DB_PASSWORD:?Run local/with-db.sh}
     command: ["postgres", "-c", "hba_file=/etc/forecast/pg_hba.conf"]
     volumes:
       - forecast-db-data:/var/lib/postgresql
       - ./local/postgres/pg_hba.conf:/etc/forecast/pg_hba.conf:ro
       - ./local/postgres/init.sql:/docker-entrypoint-initdb.d/01-forecast.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "psql -h 127.0.0.1 -U forecast -d forecast -tAc 'select 1'"]
+      test: ["CMD-SHELL", "PGPASSWORD=$$FORECAST_DB_PASSWORD psql -w -h 127.0.0.1 -U forecast_app -d forecast -tAc 'select 1'"]
       interval: 2s
       timeout: 2s
       retries: 15

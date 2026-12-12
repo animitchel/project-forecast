@@ -55,6 +55,58 @@ class TradingEngineTest {
     }
 
     @Test
+    void databaseAuthenticationAndRuntimePermissions() throws Exception {
+        var env = scenario.context.getEnvironment();
+        String url = env.getRequiredProperty("spring.datasource.url");
+        for (String role : List.of("forecast_app", "forecast")) {
+            for (String password : List.of("", "wrong-password")) {
+                assertThatThrownBy(() -> {
+                    try (var connection = java.sql.DriverManager.getConnection(url, role, password)) {
+                        // Unexpected success must still close the connection.
+                    }
+                }).isInstanceOf(java.sql.SQLException.class);
+            }
+        }
+        // Even the correct local administrator credential must not work via TCP.
+        String administratorPassword = System.getenv("FORECAST_DB_ADMIN_PASSWORD");
+        assertThat(administratorPassword != null && !administratorPassword.isBlank()).isTrue();
+        assertThatThrownBy(() -> {
+            try (var connection = java.sql.DriverManager.getConnection(url, "forecast_admin", administratorPassword)) {
+                // Unexpected success must still close the connection.
+            }
+        }).isInstanceOf(java.sql.SQLException.class).satisfies(error ->
+                assertThat(((java.sql.SQLException) error).getSQLState()).isEqualTo("28000"));
+        assertThat(db.sql("select current_user").query(String.class).single()).isEqualTo("forecast_app");
+        var owner = IsolatedSchemas.owner(scenario.context, scenario.schema);
+        assertThat(owner.sql("select current_user").query(String.class).single()).isEqualTo("forecast");
+        assertThat(db.sql("select has_database_privilege(current_user, current_database(), 'CREATE') or has_database_privilege(current_user, current_database(), 'TEMP')").query(Boolean.class).single()).isFalse();
+        for (String forbidden : List.of(
+                "create table forbidden_runtime_table (id integer)",
+                "alter table credit_journal disable trigger immutable_credit_journal",
+                "update credit_journal set amount = 1",
+                "update trader set id = id",
+                "update trader set eligible = false",
+                "delete from credit_journal",
+                "truncate credit_journal",
+                "update settlement_redemption set redeemed_at = now()",
+                "delete from pilot_audit",
+                "set role forecast")) {
+            // Assert an actual permission failure, rather than a syntax or constraint error.
+            assertThatThrownBy(() -> db.sql(forbidden).update())
+                    .hasRootCauseInstanceOf(java.sql.SQLException.class)
+                    .satisfies(error -> {
+                        Throwable cause = error;
+                        while (cause.getCause() != null) cause = cause.getCause();
+                        assertThat(((java.sql.SQLException) cause).getSQLState()).isEqualTo("42501");
+                    });
+        }
+        assertThat(db.sql("select has_table_privilege(current_user, 'flyway_schema_history', 'SELECT')").query(Boolean.class).single()).isFalse();
+        engine.execute(TradeCommand.pairs(FINAL, "alice", MINT, "permission-control", 1));
+        assertThat(balance("available/alice")).isEqualTo(900);
+        assertInvariants(db);
+    }
+
+    @Test
     void mintsAndMergesOnlyAvailableWholePairs() {
         engine.execute(TradeCommand.pairs(FINAL, "alice", MINT, "mint", 3));
         engine.execute(TradeCommand.order(FINAL, "alice", "sell", YES, SELL, 60, 2));
@@ -177,12 +229,13 @@ class TradingEngineTest {
     void databaseFailureRollsBackEveryEffectAndTheSameRequestCanRecover() {
         engine.execute(TradeCommand.pairs(FINAL, "alice", MINT, "mint", 1));
         engine.execute(TradeCommand.order(FINAL, "alice", "sell", YES, SELL, 60, 1));
-        db.sql("""
+        var owner = IsolatedSchemas.owner(scenario.context, scenario.schema);
+        owner.sql("""
                 create function fail_fill() returns trigger language plpgsql as $$
                 begin raise exception 'injected fill failure'; end;
                 $$
                 """).update();
-        db.sql("create trigger fail_fill before insert on trade_fill for each row execute function fail_fill()").update();
+        owner.sql("create trigger fail_fill before insert on trade_fill for each row execute function fail_fill()").update();
         var order = TradeCommand.order(FINAL, "bob", "retry", YES, BUY, 70, 1);
         assertThatThrownBy(() -> engine.execute(order)).isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("injected fill failure");
@@ -190,10 +243,10 @@ class TradingEngineTest {
         assertThat(count("trade_order")).isEqualTo(1);
         assertThat(count("trade_command")).isEqualTo(2);
         assertInvariants(db);
-        db.sql("drop trigger fail_fill on trade_fill").update();
+        owner.sql("drop trigger fail_fill on trade_fill").update();
         assertThat(engine.execute(order)).isEqualTo(3);
         assertThat(count("trade_fill")).isEqualTo(1);
-        assertThatThrownBy(() -> db.sql("delete from credit_journal").update())
+        assertThatThrownBy(() -> owner.sql("delete from credit_journal").update())
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("append-only");
         assertInvariants(db);
     }

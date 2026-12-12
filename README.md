@@ -11,23 +11,23 @@ The agreed direction is a centralized naira-first peer-to-peer prediction market
 Install Java 25, Maven 3.6.3 or newer and Docker Compose. From the repository root:
 
 ```sh
-docker compose up -d --wait db
-mvn verify
-java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --forecast.demo=true
+./local/with-db.sh docker compose up -d --wait db
+./local/with-db.sh mvn verify
+./local/with-db.sh java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --forecast.demo=true
 ```
 
 The demo runs in the terminal using fictional fixtures. On a fresh database, it prints 960 available credits for Alice, 940 for Bob, zero reserves and 100 credits held as collateral. Re-running the demo reuses the same request keys. The jar also accepts `--forecast.close-expired=true` to close markets past their UTC cutoff.
 
-The database listens on host loopback only, with disposable local authentication and a persistent Compose volume. The app connects as the local database owner, a non-superuser. Set `FORECAST_DB_PORT` for Compose and Java if port 55432 is taken. Tests create and clean up isolated schemas in the local database. Use `docker compose stop db` to stop it and preserve data.
+The database listens on host loopback only and uses SCRAM passwords. The wrapper generates three independent credentials in the ignored, owner-only `.forecast-local/database.env` file (requires OpenSSL); reuse this file for the lifetime of the volume. Flyway uses the schema-owning migration role and application SQL uses a separate restricted runtime role. Set `FORECAST_DB_PORT` for Compose and Java if port 55432 is taken. Tests create and clean up isolated schemas. Use `./local/with-db.sh docker compose stop db` to stop and preserve data. See [local database security and legacy-volume transition](docs/LOCAL_DATABASE_SECURITY.md).
 
 ## Run the local browser exchange
 
 Use Java 25, Node.js 24, Maven and Docker Compose. From the repository root:
 
 ```sh
-docker compose up -d --wait db
-mvn verify
-java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --spring.profiles.active=local-web
+./local/with-db.sh docker compose up -d --wait db
+./local/with-db.sh mvn verify
+./local/with-db.sh java -jar target/project-forecast-0.1.0-SNAPSHOT.jar --spring.profiles.active=local-web
 ```
 
 In a second terminal:
@@ -38,7 +38,7 @@ npm ci
 npm run dev
 ```
 
-Open [the local exchange](http://127.0.0.1:5173/). Local setup generates separate passwords for `alice` and `bob` in the private, ignored `.forecast-local/accounts.properties` file. Use separate browser profiles for the two traders. The server and browser tooling bind to loopback. Use `FORECAST_API_PORT` in both terminals if port 8080 is occupied. A fresh database or schema gives both traders 1,000 virtual credits.
+Open [the local exchange](http://127.0.0.1:5173/). Local setup generates separate passwords for `alice` and `bob` in the private, ignored `.forecast-local/secure-accounts.properties` file. Use separate browser profiles for the two traders. The server and browser tooling bind to loopback. Use `FORECAST_API_PORT` in both terminals if port 8080 is occupied. A fresh database or schema gives both traders 1,000 virtual credits.
 
 For the staff workflow, use `market-author` and `market-reviewer`. In your authenticator app, manually add each account as time-based with its own `.otp` setup key from the same private file (six digits, 30-second period, SHA-1). Use its generated code with the account password at sign-in. Wait for the next code before signing into the same staff account again. The author drafts a market and the reviewer reviews and opens it. Use separate browser profiles to keep the staff sessions independent.
 
@@ -53,12 +53,12 @@ With the database running and the jar built, run the browser checks from `web`:
 ```sh
 npx playwright install chromium --only-shell
 npm run build
-npm test
+../local/with-db.sh npm test
 ```
 
 The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
 
-Run `FORECAST_RESTORE_DRILL=1 mvn verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
+Run `FORECAST_RESTORE_DRILL=1 ./local/with-db.sh mvn verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
 
 GitHub Actions runs the backend, recovery, frontend build and Chromium checks on review branch pushes, pull requests to `main` and `main` updates. See the [CI requirements and local reproduction](docs/CI.md). CI verifies the synthetic demo only; it does not deploy or grant release approval.
 

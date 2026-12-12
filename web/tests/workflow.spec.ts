@@ -92,10 +92,18 @@ test('staff MFA and independent review govern publication and preserve the audit
         { state: 'DRAFT', actor: 'market-author' }, { state: 'REVIEWED', actor: 'market-reviewer' },
         { state: 'OPEN', actor: 'market-reviewer' },
       ]);
-      await expect(db.query("update market set question = 'Changed terms' where id = $1", [id])).rejects.toThrow('immutable');
-      await expect(db.query("update market_rule set rule_text = 'Changed rule' where market_id = $1", [id])).rejects.toThrow('append-only');
-      await expect(db.query('delete from staff_market_audit where market_id = $1', [id])).rejects.toThrow('append-only');
+      await expect(db.query("update market set question = 'Changed terms' where id = $1", [id])).rejects.toMatchObject({ code: '42501' });
+      await expect(db.query("update market_rule set rule_text = 'Changed rule' where market_id = $1", [id])).rejects.toMatchObject({ code: '42501' });
+      await expect(db.query('delete from staff_market_audit where market_id = $1', [id])).rejects.toMatchObject({ code: '42501' });
     } finally { await db.end(); }
+    // The owner-level immutable triggers are still independently exercised.
+    const owner = testDatabase(true);
+    await owner.connect();
+    try {
+      await expect(owner.query("update market set question = 'Changed terms' where id = $1", [id])).rejects.toThrow('immutable');
+      await expect(owner.query("update market_rule set rule_text = 'Changed rule' where market_id = $1", [id])).rejects.toThrow('append-only');
+      await expect(owner.query('delete from staff_market_audit where market_id = $1', [id])).rejects.toThrow('append-only');
+    } finally { await owner.end(); }
   } finally {
     await Promise.all([authorContext.close(), reviewerContext.close(), traderContext.close(), deniedContext.close()]);
   }

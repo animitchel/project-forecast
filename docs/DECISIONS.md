@@ -45,6 +45,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D025 — Accepted assessment scope, 11 December 2026.** Mitchel Ani approved an internal security and operational review of the synthetic demo, with detailed evidence restricted and validated, narrowly scoped remediation preferred over speculative patches. The [partial assurance baseline](INTERNAL_ASSURANCE.md) records observed dependency, secret-pattern and CI checks, a provisional threat map, and pending registered source review. No security audit or release gate has been signed off.
 
+**D026 — Accepted for internal development, 11 December 2026.** Mitchel Ani approved authenticated local PostgreSQL and least-privilege application database access. Keep the local administrator socket-only, use separate generated migration-owner and runtime credentials, and grant explicit application privileges with a forward-only migration. Rehearsal data must not be silently deleted or copied from the legacy database. See [local database security](LOCAL_DATABASE_SECURITY.md). This is an internal hardening decision, not completion of the source assessment or a release sign-off.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 
