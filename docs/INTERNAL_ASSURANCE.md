@@ -85,13 +85,28 @@ The workflow now bypasses the Node version-file parser, narrows Maven cache inpu
 
 The updated npm lockfile audit returned zero advisory matches. Registry signatures verified for 45 locally installed packages, with 18 verified attestations. These results exclude the separate browser download. The optional Vite watcher received a macOS file event with its install script denied. Restricted evidence reference `PF-BROWSER-2026-12-12-6a04e71`. A03 remains partial and independent accessibility sign-off is pending.
 
+## Consolidated A03 retest
+
+**12 December 2026 — PARTIAL / HOLD.** Retested PRs #21–24 together on merged `f0b494ee10d49300835bf041dbfd9684d4c2ff9d`. [Hosted Linux CI](https://github.com/animitchel/project-forecast/actions/runs/48940794075) passed. The local ARM64 run used cached image layers matched to the previous review. Both runs passed 37 Java tests, the restore drill, frontend build and six browser journeys including 17 axe checks. Detailed evidence is restricted under `PF-A03-RETEST-2026-12-12-f0b494e`.
+
+**Cold build correction.** Fresh builds of merged main failed closed on both architectures. The midnight archive cutoff returned different signed metadata. The [exact archive entry](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) reproduced the previously reviewed InRelease file byte for byte. The correction changes only the timestamp in the build recipe. Both uncached builds passed the unchanged signature and checksum checks. The ARM64 package inventory matched the cached build and a synthetic record survived container replacement.
+
+| Area | Verified for the internal demo | Remaining risk and next check |
+| --- | --- | --- |
+| PostgreSQL | With Grype 0.122.1 data dated 12 December, the corrected AMD64 and ARM64 images each cleared 75 of 399 upstream package/advisory matches. No new matches appeared. | All 324 residual pairs per platform remained open in the [Debian tracker](https://security-tracker.debian.org/tracker/). No fix was reported. Prioritize higher-severity library exposure review and repeat scans on advisory or image changes. |
+| Java and Node | Java and Maven used 25.0.5.1 and Node used 24.24.0 locally and in CI. The hosted log confirmed the Temurin signature step. [OSV](https://google.github.io/osv.dev/post-v1-querybatch/) returned no matches for 92 resolved Maven dependencies. | Maven plugins, preinstalled tools and the full hosted runner remain outside this dependency result. Recheck the intended environment. |
+| GitHub Actions | Three pinned commits matched stable releases and hosted downloads. Six direct OSV queries returned no matches. Read-only permissions, disabled credential persistence and the restricted setup inputs remain in place. | All three upstream production lockfiles still had npm matches. Recheck bundled code and applicable paths on upstream fixes. Build provenance remains incomplete. |
+| Playwright | Shell 160.0.8195.19 launched locally and CI downloaded revision 1259. The npm lockfile audit was clear. All 45 locally installed packages had verified registry signatures. File watching worked with the optional install script denied. | npm verification excludes the browser binary. Review new shell releases and verify provenance in the intended environment. Automated checks do not close accessibility review. |
+
+The redacted history scan found no matches in 56 reachable commits. The database wrapper still exports all three credentials to child commands. Prioritize narrowing credential inheritance and testing each command's required privileges. The technical owner must document residual dispositions, verify target inputs and obtain independent review before relying on A03 for a pilot. No risk acceptance or release approval is implied.
+
 ## Prioritized follow-up register
 
 | ID | Priority | Open work and required evidence | Owner / status |
 | --- | --- | --- | --- |
 | A01 | Before internal assurance conclusion | Recover or obtain a registered source assessment, validate the preliminary threat model against code, review all enforcement boundaries and triage confirmed findings. A workbench startup timeout is not a clean scan. | Mitchel Ani; blocked on registered scan context. |
 | A02 | Before relying on mandatory CI | Resolve repository required-check capability without changing repository visibility. If the available plan permits, explicitly approve and configure a required CI check in a separate settings review; until then, manually verify the exact PR and `main` CI runs before merging. | Mitchel Ani; open, plan restriction observed. |
-| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [A03 review](#a03-supply-chain-and-runtime-review). |
+| A03 | Before approved pilot environment | Resolve or document residual image, runtime and Action advisory matches. Verify build provenance, credential scope and actual target environment inputs, then retest. | Technical owner; partial, see [consolidated retest](#consolidated-a03-retest). |
 | A04 | Before independently approved pilot | Appoint independent security and accessibility reviewers; test the intended environment, document recovery targets, support coverage and incident roles, and obtain written sign-off on applicable conditions. | Mitchel Ani, reviewers to be named; open. |
 | A05 | Before external participation | Confirm operating entity, appoint counsel, obtain written legal review and resolve age/location, identity handling and retention decisions. | Mitchel Ani, qualified counsel pending; HOLD. |
 
