@@ -4,6 +4,7 @@ Approved scope: verify the existing internal demo on clean GitHub-hosted Linux r
 
 ## Requirements and acceptance criteria
 
+- Keep official Action commit pins unless a reviewed release improves them. Avoid passing repository files to the Node version parser, use explicit project manifests for the main dependency cache keys, disable the Action's JDK cache and require signature verification for Temurin downloads. Confirm the selected versions, read-only permissions and full regression run.
 - Use the reviewed Java patch for both the Java launcher and Maven, and the reviewed Node patch for the frontend. Check the active versions before CI starts PostgreSQL. Reject mismatches locally before a wrapped build or browser test, and reject incompatible Node versions during frontend installation. Database teardown must remain possible without either runtime. Verify mismatch handling and run the full isolated suite on the selected versions.
 - Run on pushes to `main` and `aniM/**`, and pull requests targeting `main`. Check the ordinary pull-request merge candidate, not a privileged `pull_request_target` event. Cancel superseded runs of the same ref; keep the branch and PR checks independent.
 - Set up Java 25 and Node.js 24, start an isolated disposable PostgreSQL 18 Compose project, wait for its health check, run the existing Maven build and integration suite including the restore drill, then perform a locked frontend dependency install, build and Chromium end-to-end suite. Fail if any check fails. Always attempt to tear down the run's Compose project and volume after database startup was attempted. Use a finite job timeout.
@@ -15,7 +16,7 @@ Approved scope: verify the existing internal demo on clean GitHub-hosted Linux r
 
 Verified 12 December 2026 against the [Temurin release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) and [Node security release](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases). Update the Java release in `.java-version` and the exact build in the workflow together. The pinned [Temurin installer](https://github.com/actions/setup-java/blob/d1374f8ac74474200d16ef8ecee22c7ae7a51880/src/distributions/temurin/installer.ts) represents 25.0.5.1+2 as `25.0.5+1.2`. Local checks compare the Java release, allowing different vendors and builds. The compiler target remains Java 25.
 
-Update `.nvmrc`, the frontend engine constraint and its lockfile together. The frontend uses strict engine checking. Node used internally by GitHub Actions is managed separately. After any update, check that mismatched runtimes are rejected, rerun the suite and verify the selected versions in the hosted log.
+Update the workflow’s literal `node-version`, `.nvmrc`, the frontend engine constraint and its lockfile together. The literal skips the [multi-format version parser](https://github.com/actions/setup-node/blob/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/src/main.ts#L111-L144). The following runtime check compares the installed version with `.nvmrc` before database startup. The frontend uses strict engine checking. Node used internally by GitHub Actions is managed separately. After any update, check that mismatched runtimes are rejected, rerun the suite and verify the selected versions in the hosted log.
 
 ## Local reproduction
 
@@ -40,4 +41,8 @@ Plain build logs show the upstream PostgreSQL index digest. CI also records the 
 
 Only remove volumes for that expressly disposable test project. On Linux CI, Playwright also installs its browser system dependencies. The wrapper creates ignored per-checkout database credentials; set FORECAST_DB_ENV_FILE to a unique absolute owner-only path for each concurrent database project, and use the same path through teardown. No credentials need to be added to the repository. If a run fails, inspect the failing step and reproduce it in a clean test checkout; do not weaken a test or an eligibility gate to obtain a passing result.
 
-Pinned action releases verified 11 December 2026: [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1), [setup-java v6.3.0](https://github.com/actions/setup-java/releases/tag/v6.3.0), [setup-node v7.2.0](https://github.com/actions/setup-node/releases/tag/v7.2.0). Review new releases and update their immutable commit pins explicitly; do not replace them with moving tags.
+## Action maintenance
+
+The [Java setup step](https://github.com/actions/setup-java/blob/d1374f8ac74474200d16ef8ecee22c7ae7a51880/action.yml) requires signature verification on Temurin downloads. If verification fails, review the release and signing key before changing the workflow. Disable cross-run JDK caching while retaining Maven and npm dependency caches keyed from `pom.xml` and `web/package-lock.json`. The hosted runner may still supply preinstalled tools. A cache hit does not establish a new signature verification.
+
+Latest stable releases verified 12 December 2026: [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1), [setup-java v6.3.0](https://github.com/actions/setup-java/releases/tag/v6.3.0), [setup-node v7.2.0](https://github.com/actions/setup-node/releases/tag/v7.2.0). Review new releases and update their immutable commit pins explicitly; do not replace them with moving tags.
