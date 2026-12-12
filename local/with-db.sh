@@ -8,6 +8,9 @@ if [ "$#" -eq 0 ]; then
     echo "Usage: local/with-db.sh COMMAND [ARG...]" >&2
     exit 2
 fi
+case "$1" in
+    java|mvn|npm) "$root/local/check-runtimes.sh" "$1" >&2 ;;
+esac
 mkdir -p "$(dirname -- "$file")"
 if [ ! -e "$file" ] && [ ! -L "$file" ]; then
     tmp=$(mktemp "$(dirname -- "$file")/.database.XXXXXX")

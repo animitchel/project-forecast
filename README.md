@@ -6,9 +6,15 @@ Project Forecast is the internal MVP name. The team will choose the public brand
 
 The agreed direction is a centralized naira-first peer-to-peer prediction market: Nigeria first, Ghana second, with politics, sports, entertainment and economic events supported by one binary trading model. Initial development uses virtual credits only. Real-money operation requires all applicable licences and approvals before activation.
 
+## Select the project runtimes
+
+Use JDK **25.0.5.1** (CI uses Temurin 25.0.5.1+2), Maven 3.6.3 or newer and Docker Compose. The frontend uses Node.js **24.24.0**. Set `JAVA_HOME` to the selected JDK and put `$JAVA_HOME/bin` first on `PATH` in each terminal. Version managers can read [.java-version](.java-version) and [.nvmrc](.nvmrc). With nvm, run `nvm install` from the repository root.
+
+Run `./local/check-runtimes.sh` at the root to check Java, Maven's JVM and Node. For the Java-only prototype use `./local/check-runtimes.sh mvn`. If Maven reports a different version, check its launcher and `JAVA_HOME`. See [runtime maintenance](docs/CI.md#runtime-maintenance).
+
 ## Run the local prototype
 
-Install Java 25, Maven 3.6.3 or newer and Docker Compose. From the repository root:
+From the repository root:
 
 ```sh
 ./local/with-db.sh docker compose up --build -d --wait db
@@ -22,7 +28,7 @@ The database listens on host loopback only and uses SCRAM passwords. The wrapper
 
 ## Run the local browser exchange
 
-Use Java 25, Node.js 24, Maven and Docker Compose. From the repository root:
+Select the project runtimes in both terminals. From the repository root:
 
 ```sh
 ./local/with-db.sh docker compose up --build -d --wait db

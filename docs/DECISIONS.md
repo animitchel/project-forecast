@@ -55,6 +55,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D030 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved PostgreSQL supply-chain remediation. The official 18.7 image still had base packages with published fixes. Keep the database version and volume layout, pin the multi-platform base and build a narrow patch layer from a signed, hash-pinned Debian security snapshot. This requires explicit [image refreshes](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) and archive access for fresh builds. See the [assurance review](INTERNAL_ASSURANCE.md#postgresql-image-remediation).
 
+**D031 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved aligning Java and Node after the local launcher and Maven selected different JDKs and both Node environments lagged the security release. Check exact release versions in CI and the documented local workflow. Keep database administration independent of these checks. Review and refresh [runtime pins](CI.md#runtime-maintenance) explicitly as security releases arrive.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

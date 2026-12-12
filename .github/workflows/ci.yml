@@ -35,15 +35,19 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '25'
+          # setup-java encodes Temurin 25.0.5.1+2 as security+patch.build.
+          java-version: '25.0.5+1.2'
           cache: maven
 
       - name: Set up Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
+
+      - name: Verify Java, Maven JVM and Node versions
+        run: ./local/check-runtimes.sh
 
       - name: Start isolated PostgreSQL
         id: database
