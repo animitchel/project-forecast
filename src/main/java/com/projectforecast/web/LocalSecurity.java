@@ -24,7 +24,6 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -56,9 +55,9 @@ class LocalSecurity {
 
     @Bean
     SecurityFilterChain localApi(HttpSecurity http, Clock clock, UserDetailsService users,
-                                 PasswordEncoder passwords, JdbcClient db) throws Exception {
+                                 PasswordEncoder passwords, JdbcClient db, CredentialLimits limits) throws Exception {
         return http
-                .authenticationManager(new ProviderManager(new StaffAuthentication(users, passwords, db, clock)))
+                .authenticationManager(new ProviderManager(new StaffAuthentication(users, passwords, db, clock, limits)))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/session/csrf", "/api/session/login").permitAll()
@@ -92,9 +91,8 @@ class LocalSecurity {
                         .failureHandler((request, response, error) -> response.sendError(401)))
                 .logout(logout -> logout.logoutUrl("/api/session/logout").deleteCookies("FORECAST_SESSION")
                         .logoutSuccessHandler((request, response, user) -> response.setStatus(204)))
-                .addFilterBefore(new WriteLimit(clock, true), UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new PilotSessionCheck(db), AuthorizationFilter.class)
-                .addFilterAfter(new WriteLimit(clock, false), AuthorizationFilter.class)
+                .addFilterAfter(new WriteLimit(clock), AuthorizationFilter.class)
                 .build();
     }
 
@@ -133,31 +131,28 @@ class LocalSecurity {
 
     private static final class WriteLimit extends OncePerRequestFilter {
         private final Clock clock;
-        private final boolean login;
         private final java.util.Map<String, Integer> counts = new java.util.HashMap<>();
         private long minute = Long.MIN_VALUE;
 
-        private WriteLimit(Clock clock, boolean login) {
+        private WriteLimit(Clock clock) {
             this.clock = clock;
-            this.login = login;
-        }
-
-        @Override
-        protected String getAlreadyFilteredAttributeName() {
-            return getClass().getName() + "." + login;
         }
 
         @Override
         protected boolean shouldNotFilter(HttpServletRequest request) {
             if (!request.getMethod().equals("POST")) return true;
-            return login != request.getServletPath().equals("/api/session/login");
+            // Credential requests have their own admission control at the provider/API.
+            return switch (request.getServletPath()) {
+                case "/api/session/login", "/api/pilot/enroll", "/api/pilot/reset" -> true;
+                default -> false;
+            };
         }
 
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws IOException, ServletException {
             var auth = SecurityContextHolder.getContext().getAuthentication();
-            String key = login ? "loopback" : auth == null ? "anonymous" : auth.getName();
+            String key = auth == null ? "anonymousUser" : auth.getName();
             if (!allow(key)) {
                 response.setHeader("Retry-After", "60");
                 response.sendError(429);
@@ -172,7 +167,10 @@ class LocalSecurity {
                 counts.clear();
                 minute = current;
             }
-            return counts.merge(key, 1, Integer::sum) <= (login ? 30 : key.equals("anonymousUser") ? 20 : 120);
+            int count = counts.getOrDefault(key, 0);
+            if (count >= (key.equals("anonymousUser") ? 20 : 120)) return false;
+            counts.put(key, count + 1);
+            return true;
         }
     }
 }
