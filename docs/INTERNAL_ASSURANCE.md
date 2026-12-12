@@ -37,6 +37,19 @@ No external APIs, payment integration, customer identity proofing, production ho
 
 Public advisory and upstream tool evidence checked 11 December 2026 using the linked primary sources. Record only aggregate results in Git; keep raw manifests, redacted scanner output and any future detailed findings in the restricted evidence register outside Git. Findings may be added only after validation and owner review.
 
+## Independent remediation retest
+
+**12 December 2026.** Verified the four merged remediations in a fresh loopback rehearsal archived from `8063366257b8821317b8ca8cb923e555f74e1fae`, which includes PRs #15–18. A fresh reviewer traced each control in source. The isolated run passed 37 Java tests, six browser tests, the frontend build and the backup/restore drill. [GitHub CI for the same commit also passed](https://github.com/animitchel/project-forecast/actions/runs/48927999072).
+
+| Control | Result in the synthetic rehearsal |
+| --- | --- |
+| PostgreSQL authentication and least privilege | **Verified.** Database authentication and privilege regressions passed with the restricted runtime role and separate migration identity. |
+| Credential admission isolation | **Verified.** Unrelated trader and MFA staff sign-ins remained available with exhausted account and unknown-name budgets. Separate enrollment and recovery allowances and concurrent work limits passed. |
+| Atomic session revocation | **Verified.** Both recovery/write transaction orderings passed. A stale write left no order or balance change when recovery committed first. Fresh-session cancellation remained available during a pause. |
+| Bounded support queue | **Verified.** Pagination, concurrent intake, and account recovery with a full routine queue passed. The V11-to-V12 upgrade preserved existing cases and replies and indexed pending cases. |
+
+The support list and intake are bounded. The separate support metrics still aggregate retained case history and need performance evidence before any broader availability claim. Detailed evidence is in the restricted local register under `PF-RETEST-2026-12-12-8063366`. The registered source assessment, independent release sign-offs and written counsel review remain pending. The synthetic rehearsal remains on **HOLD** for external participation.
+
 ## Prioritized follow-up register
 
 | ID | Priority | Open work and required evidence | Owner / status |
@@ -47,4 +60,4 @@ Public advisory and upstream tool evidence checked 11 December 2026 using the li
 | A04 | Before independently approved pilot | Appoint independent security and accessibility reviewers; test the intended environment, document recovery targets, support coverage and incident roles, and obtain written sign-off on applicable conditions. | Mitchel Ani, reviewers to be named; open. |
 | A05 | Before external participation | Confirm operating entity, appoint counsel, obtain written legal review and resolve age/location, identity handling and retention decisions. | Mitchel Ani, qualified counsel pending; HOLD. |
 
-Priorities above are engineering sequencing, not vulnerability severity ratings. No source vulnerability has been validated in this partial assessment. Create narrow remediation work only for confirmed issues, with regression evidence and independent review as appropriate. See the [release checklist](PILOT_RELEASE_CHECKLIST.md); R1–R8 remain pending and real-money operation remains disabled.
+Priorities above describe engineering sequencing. The 11 December baseline ended before registered source validation. The 12 December retest records scoped verification for the four merged remediations. Create narrow remediation work for confirmed issues and record regression evidence and independent review as appropriate. R1–R8 remain pending under the [release checklist](PILOT_RELEASE_CHECKLIST.md), and real-money operation remains disabled.
