@@ -23,6 +23,14 @@ class PilotSessionWrites {
     }
 
     <T> T execute(Authentication authentication, Supplier<T> write) {
+        return execute(authentication, write, false);
+    }
+
+    <T> T executeWithExclusiveMemberLock(Authentication authentication, Supplier<T> write) {
+        return execute(authentication, write, true);
+    }
+
+    private <T> T execute(Authentication authentication, Supplier<T> write, boolean exclusive) {
         if (!(authentication.getPrincipal() instanceof LocalSecurity.PilotUser user)) {
             if (authentication.getAuthorities().stream().anyMatch(role -> "ROLE_PILOT_TRADER".equals(role.getAuthority()))) {
                 throw expired();
@@ -31,7 +39,8 @@ class PilotSessionWrites {
         }
         return transaction.execute(status -> {
             // Acquire before domain locks. Recovery takes FOR UPDATE on this row.
-            var revision = db.sql("select session_revision from pilot_member where trader_id = :trader for share")
+            String lock = exclusive ? "for update" : "for share";
+            var revision = db.sql("select session_revision from pilot_member where trader_id = :trader " + lock)
                     .param("trader", user.getUsername()).query(Long.class).optional();
             if (revision.isEmpty() || revision.orElseThrow() != user.revision()) {
                 throw expired();

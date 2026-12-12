@@ -1,7 +1,6 @@
 package com.projectforecast.web;
 
 import java.security.Principal;
-import java.util.List;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -14,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -55,16 +55,24 @@ class PilotApi {
     }
 
     @GetMapping("/pilot/support")
-    List<PilotRehearsal.SupportCase> ownCases(Principal user) { return pilot.ownCases(user.getName()); }
+    PilotRehearsal.SupportPage ownCases(Principal user, @RequestParam(required = false) Long before) {
+        return pilot.ownCases(user.getName(), before);
+    }
 
     @PostMapping("/pilot/support")
     @ResponseStatus(HttpStatus.CREATED)
     CaseNumber openCase(Authentication user, @RequestBody PilotRehearsal.CaseInput input) {
-        return new CaseNumber(sessionWrites.execute(user, () -> pilot.openCase(user.getName(), input)));
+        return new CaseNumber(sessionWrites.executeWithExclusiveMemberLock(user, () -> pilot.openCase(user.getName(), input)));
     }
 
     @GetMapping("/staff/pilot")
     PilotRehearsal.Board board() { return pilot.board(); }
+
+    @GetMapping("/staff/pilot/support")
+    PilotRehearsal.SupportPage operatorCases(@RequestParam(defaultValue = "false") boolean closed,
+                                             @RequestParam(required = false) Long before) {
+        return pilot.operatorCases(closed, before);
+    }
 
     @GetMapping("/staff/pilot/reconciliation")
     PilotReconciliation.Snapshot reconciliation() { return reconciliation.snapshot(); }

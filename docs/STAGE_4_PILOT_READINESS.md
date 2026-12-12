@@ -16,6 +16,14 @@ A successful password reset takes effect at database commit. A request from a pr
 
 Acceptance checks cover both lock orderings in PostgreSQL. When recovery holds the member lock first, the stale write must return unauthorized and leave balances, orders and command history unchanged. When the write holds the lock first, recovery waits for its commit and exactly one write remains recorded. After recovery, a fresh session can still cancel an existing order during a pause. Recovery changes neither the credit grant nor the trading rules.
 
+### Bounded support queue
+
+The participant sees their own cases. The operator opens the pending queue by default and can switch to closed history. Each response returns at most 20 cases in descending case ID order. An exclusive cursor retrieves older cases. Poll the newest participant and open operator pages and fetch older and closed pages on demand. Keep existing messages and replies in their append-only tables. Index the pending queue separately so reading it does not scan closed history.
+
+Allow one open account-access case and three open routine cases per participant. Admit at most three routine cases in a rolling hour, including closed cases. Lock the pilot member row exclusively before checking session revision and quota, and update the pending queue in the same transaction as the case or reply. Account-access cases use their own allowance so a full routine queue leaves recovery available. Support remains available after the trading window.
+
+Verify stable page boundaries and role scoping, concurrent submissions at the limit, the rolling limit after replies, and successful account recovery with a full routine queue.
+
 ## Implementation decisions
 
 - Keep the pilot authorization separate from the synthetic policy. The rehearsal uses existing local web infrastructure and an additional explicitly enabled mode. Participant decisions are synthetic inputs, not age or location verification. The repository has no implementation for approving customers for a public pilot.

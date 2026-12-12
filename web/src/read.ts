@@ -9,7 +9,7 @@ export function date(value: string) {
   return `${utc.format(new Date(value))} UTC`;
 }
 
-export function useRead<T>(path: string | undefined, revision: number) {
+export function useRead<T>(path: string | undefined, revision: number, poll = true) {
   const [result, setResult] = useState<{ path?: string; value?: T; error?: string }>({});
   useEffect(() => {
     if (!path) return;
@@ -28,8 +28,8 @@ export function useRead<T>(path: string | undefined, revision: number) {
       } finally { loading = false; }
     }
     void refresh();
-    const timer = window.setInterval(refresh, 4000);
+    const timer = poll ? window.setInterval(refresh, 4000) : undefined;
     return () => { cancelled = true; controller.abort(); clearInterval(timer); };
-  }, [path, revision]);
+  }, [path, revision, poll]);
   return result.path === path ? result : {};
 }

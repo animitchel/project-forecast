@@ -183,6 +183,10 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await operator.getByRole('button', { name: 'Hide code' }).click();
     await operator.getByLabel('Support reply').fill('Verified the synthetic fixture and issued the recovery code.');
     await operator.getByRole('button', { name: 'Reply and close' }).click();
+    const supportQueue = operator.getByRole('region', { name: 'Support queue' });
+    await expect(supportQueue.getByRole('button', { name: 'Issue recovery code' })).toHaveCount(0);
+    await supportQueue.getByRole('button', { name: 'Closed cases' }).click();
+    await expect(supportQueue.getByText(/Verified the synthetic fixture and issued the recovery code/)).toBeVisible();
     await expect(trader.getByText(/Verified the synthetic fixture and issued the recovery code/)).toBeVisible();
     await expect(metric('Closed cases')).toHaveText('1');
     await expect(metric('Median time to reply')).toHaveText(/\d.*\(1 closed case\)/);

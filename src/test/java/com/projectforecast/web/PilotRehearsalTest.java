@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 import java.util.Locale;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -311,6 +312,112 @@ class PilotRehearsalTest {
         }
     }
 
+    @Test
+    void supportPagesKeepStableBoundariesAndSeparatePendingFromHistory() throws Exception {
+        try (var f = new Fixture(temp, true)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            var closedIds = new ArrayList<String>();
+            for (int i = 0; i < 45; i++) {
+                String id = f.pilot.openCase(trader, supportCase(PilotRehearsal.Topic.ACCOUNT));
+                f.pilot.reply(OPERATOR, Long.parseLong(id), "Synthetic account reply.");
+                closedIds.addFirst(id);
+            }
+
+            var pendingIds = new ArrayList<String>();
+            for (int i = 0; i < 7; i++) {
+                String participant = f.enroll();
+                for (int j = 0; j < 3; j++) {
+                    pendingIds.addFirst(f.pilot.openCase(participant, supportCase(PilotRehearsal.Topic.TRADING)));
+                }
+            }
+
+            var first = f.pilot.ownCases(trader, null);
+            assertThat(first.cases()).extracting(PilotRehearsal.SupportCase::id)
+                    .containsExactlyElementsOf(closedIds.subList(0, 20));
+            assertThat(first.nextBefore()).isEqualTo(closedIds.get(19));
+            // Newer inserts leave an existing cursor's older page unchanged.
+            String newer = f.pilot.openCase(trader, supportCase(PilotRehearsal.Topic.ACCOUNT));
+            pendingIds.addFirst(newer);
+            var second = f.pilot.ownCases(trader, Long.parseLong(first.nextBefore()));
+            assertThat(second.cases()).extracting(PilotRehearsal.SupportCase::id)
+                    .containsExactlyElementsOf(closedIds.subList(20, 40));
+            var last = f.pilot.ownCases(trader, Long.parseLong(second.nextBefore()));
+            assertThat(last.cases()).extracting(PilotRehearsal.SupportCase::id)
+                    .containsExactlyElementsOf(closedIds.subList(40, 45));
+            assertThat(last.nextBefore()).isNull();
+
+            var pendingPage = f.pilot.operatorCases(false, null);
+            assertThat(pendingPage.cases()).extracting(PilotRehearsal.SupportCase::id)
+                    .containsExactlyElementsOf(pendingIds.subList(0, 20));
+            assertThat(f.pilot.operatorCases(false, Long.parseLong(pendingPage.nextBefore())).cases())
+                    .extracting(PilotRehearsal.SupportCase::id).containsExactlyElementsOf(pendingIds.subList(20, 22));
+            var history = f.pilot.operatorCases(true, null);
+            assertThat(history.cases()).extracting(PilotRehearsal.SupportCase::id)
+                    .containsExactlyElementsOf(closedIds.subList(0, 20));
+            assertThat(f.pilot.operatorCases(true, Long.parseLong(history.nextBefore())).cases())
+                    .extracting(PilotRehearsal.SupportCase::id).containsExactlyElementsOf(closedIds.subList(20, 40));
+
+            var session = new HttpSession(f);
+            assertThat(session.login(trader, PASSWORD, "")).isEqualTo(204);
+            var response = session.get("/pilot/support?before=" + first.nextBefore());
+            assertThat(response.statusCode()).isEqualTo(200);
+            var page = new JsonMapper().readTree(response.body());
+            assertThat(page.get("cases").size()).isEqualTo(20);
+            assertThat(page.get("cases").get(0).get("id").asText()).isEqualTo(closedIds.get(20));
+            assertThat(session.get("/pilot/support?before=0").statusCode()).isEqualTo(400);
+            assertThat(session.get("/staff/pilot/support").statusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void concurrentRoutineCasesRespectTheCapAndLeaveAccountRecoveryAvailable() throws Exception {
+        try (var f = new Fixture(temp, true); var pool = Executors.newFixedThreadPool(4)) {
+            f.pilot.start(OPERATOR);
+            String trader = f.enroll();
+            var session = new HttpSession(f);
+            assertThat(session.login(trader, PASSWORD, "")).isEqualTo(204);
+            var routine = supportCase(PilotRehearsal.Topic.TRADING);
+            String first = f.pilot.openCase(trader, routine);
+            f.pilot.openCase(trader, routine);
+
+            var start = new CyclicBarrier(4);
+            var attempts = new ArrayList<java.util.concurrent.Future<Integer>>();
+            for (int i = 0; i < 4; i++) {
+                attempts.add(pool.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return session.json("/pilot/support", routine);
+                }));
+            }
+            var statuses = new ArrayList<Integer>();
+            for (var attempt : attempts) statuses.add(attempt.get(10, TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409, 409, 409);
+            assertThat(f.pilot.operatorCases(false, null).cases()).hasSize(3);
+
+            var account = supportCase(PilotRehearsal.Topic.ACCOUNT);
+            assertThat(session.json("/pilot/support", account)).isEqualTo(201);
+            assertThat(session.json("/pilot/support", account)).isEqualTo(409);
+            long accountCase = Long.parseLong(f.pilot.ownCases(trader, null).cases().getFirst().id());
+            var code = f.pilot.recovery(OPERATOR, accountCase, true).code();
+            f.pilot.reply(OPERATOR, accountCase, "Synthetic identity check complete.");
+            var reset = new PilotRehearsal.ResetInput(code, "synthetic-replacement-passphrase");
+            var recovered = new HttpSession(f);
+            assertThat(recovered.json("/pilot/reset", reset)).isEqualTo(204);
+            assertThat(recovered.login(trader, reset.password(), "")).isEqualTo(204);
+            assertThat(session.get("/pilot/support").statusCode()).isEqualTo(401);
+            assertThat(f.amount("available/" + trader)).isEqualTo(1000);
+
+            f.pilot.reply(OPERATOR, Long.parseLong(first), "Routine case closed.");
+            assertThat(recovered.json("/pilot/support", routine)).isEqualTo(429);
+            f.clock.now = f.clock.now.plus(1, ChronoUnit.HOURS);
+            assertThat(recovered.json("/pilot/support", routine)).isEqualTo(201);
+        }
+    }
+
+    private static PilotRehearsal.CaseInput supportCase(PilotRehearsal.Topic topic) {
+        return new PilotRehearsal.CaseInput(topic, "Synthetic support fixture.");
+    }
+
     private static final class HttpSession {
         private final HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5)).cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
@@ -319,6 +426,11 @@ class PilotRehearsalTest {
 
         HttpSession(Fixture f) {
             base = "http://127.0.0.1:" + f.ctx.getEnvironment().getRequiredProperty("local.server.port") + "/api";
+        }
+
+        HttpResponse<String> get(String path) throws Exception {
+            return client.send(HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(10)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
         }
 
         int login(String username, String password, String code) throws Exception {
@@ -344,7 +456,9 @@ class PilotRehearsalTest {
             if (key != null) request.header("Idempotency-Key", key);
             var response = client.send(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                     HttpResponse.BodyHandlers.discarding());
-            if (response.statusCode() == 429) assertThat(response.headers().firstValue("Retry-After")).contains("60");
+            if (response.statusCode() == 429 && (path.equals("/pilot/enroll") || path.equals("/pilot/reset"))) {
+                assertThat(response.headers().firstValue("Retry-After")).contains("60");
+            }
             return response.statusCode();
         }
 
