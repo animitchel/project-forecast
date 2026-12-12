@@ -14,6 +14,18 @@ The local Standard setup check accepted the repository root on a clean checkout 
 
 The [PR #32 verification job](https://github.com/animitchel/project-forecast/actions/runs/49008787229/job/150742625023) recorded 41 Java tests with zero failures, errors or skips. The per-suite totals were 11 trading, 19 pilot, 9 settlement, 1 credential limits and 1 login CSRF. Six browser journeys and the recovery drill also passed. The 100 quota races are iterations inside one pilot test. The nine settlement results include YES, NO and VOID runs of the same parameterised test. Use the [post-merge run](https://github.com/animitchel/project-forecast/actions/runs/49009385199) for the exact main revision.
 
+### Merged candidate verification
+
+On 12 December 2026, [CI run 67](https://github.com/animitchel/project-forecast/actions/runs/49011502306) checked out `94a0298b465c549bd2a942ebeccfc5f0f7920d6d` on `main` after PR #33. Use this revision when reconciling the control mapping with the registered assessment.
+
+| Evidence | Result on this revision | Remaining review |
+| --- | --- | --- |
+| [Backend and browser verification](https://github.com/animitchel/project-forecast/actions/runs/49011502306/job/150751647446) | All 41 Java tests passed with no skips. The five suite totals matched PR #32. All six browser journeys passed. | Record a source review decision for each boundary below. The test totals alone cannot establish coverage. |
+| Recovery and database roles in the same job | The restore drill verified a partial payout, remaining collateral and one pilot account grant. Credential scope checks and the separate migration and runtime step passed. | Check recovery targets and access controls in the intended environment. |
+| AMD64 verification, [ARM64 build](https://github.com/animitchel/project-forecast/actions/runs/49011502306/job/150751647664) and [advisory database comparison](https://github.com/animitchel/project-forecast/actions/runs/49011502306/job/150753770321) | Both image jobs passed and used matching advisory archive digests. | Track residual package decisions under [A03](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria). Image checks do not assess application source. |
+
+No registered report or independent decision was available for this revision. All six source review decisions remain pending. If a report covers another revision, record the changed files and affected boundaries in the restricted register. Obtain reviewer confirmation of coverage or repeat the affected checks before carrying a decision forward.
+
 ## Control mapping
 
 | Boundary | Behaviour observed in source | Existing regression evidence |
