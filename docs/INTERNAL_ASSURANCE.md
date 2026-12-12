@@ -73,6 +73,12 @@ The build rejected a mismatched snapshot hash. A disposable ARM64 database prese
 
 **12 December 2026.** Starting from [merged main](https://github.com/animitchel/project-forecast/actions/runs/48935460593), selected Temurin 25.0.5.1+2 and Node 24.24.0 for local verification and CI. Verified the macOS ARM64 archive checksums against publisher metadata. The [runtime checks](CI.md#runtime-maintenance) rejected the previous shell Java, Maven JVM and Node versions individually before database credential creation. A frontend install under the old Node failed its engine check. These checks cover the documented project commands. The runner's internal Action runtimes, bundled dependencies, Playwright browser and release environment remain separate A03 work.
 
+### GitHub Actions dependency review
+
+**12 December 2026 — partial.** On merged `13ecaf2`, all three full commit pins matched the [latest stable releases checked](CI.md#action-maintenance). [OSV](https://google.github.io/osv.dev/post-v1-querybatch/) returned zero matches for the three tags and three commits. Production-only npm audits of the upstream lockfiles still reported advisory matches for each Action. The shipped JavaScript and upstream source were reviewed separately. Lockfile results alone cannot confirm which vulnerable functions execute.
+
+The workflow now bypasses the Node version-file parser, narrows Maven cache inputs and requires verification for Temurin downloads. Checkout retains read-only access and no persisted credentials. No upstream bundle changed. Reassess advisory applicability and compare shipped bundles when new releases appear. Detailed evidence remains restricted under `PF-ACTIONS-2026-12-12-13ecaf2`. A03 and release approvals remain open.
+
 ## Prioritized follow-up register
 
 | ID | Priority | Open work and required evidence | Owner / status |

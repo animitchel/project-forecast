@@ -57,6 +57,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D031 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved aligning Java and Node after the local launcher and Maven selected different JDKs and both Node environments lagged the security release. Check exact release versions in CI and the documented local workflow. Keep database administration independent of these checks. Review and refresh [runtime pins](CI.md#runtime-maintenance) explicitly as security releases arrive.
 
+**D032 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved GitHub Actions dependency remediation. The latest official releases matched the existing pins. Retain them, use a literal Node version with an independent consistency check, require signed Temurin downloads and disable cross-run JDK caching. This adds a version to maintain and may increase download time. Revisit when [upstream Actions](CI.md#action-maintenance) ship dependency fixes.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

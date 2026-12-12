@@ -37,12 +37,16 @@ jobs:
           distribution: temurin
           # setup-java encodes Temurin 25.0.5.1+2 as security+patch.build.
           java-version: '25.0.5+1.2'
+          verify-signature: true
+          cache-jdk: false
           cache: maven
+          cache-dependency-path: pom.xml
 
       - name: Set up Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .nvmrc
+          # Avoid the Action's multi-format parser. check-runtimes.sh checks .nvmrc.
+          node-version: '24.24.0'
           cache: npm
           cache-dependency-path: web/package-lock.json
 
