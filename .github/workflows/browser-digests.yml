@@ -1,0 +1,35 @@
+name: Review browser archive digests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [aniM/a03-browser-provenance]
+    paths: [.github/workflows/browser-digests.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux64, mac-arm64]
+    steps:
+      - name: Compare candidate archives without executing them
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: 160.0.8195.19
+        run: |
+          set -euo pipefail
+          path="$VERSION/$PLATFORM/chrome-headless-shell-$PLATFORM.zip"
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' -fsSL --retry 3 "https://cdn.playwright.dev/builds/cft/$path" -o playwright.zip
+          curl --proto '=https' -fsSL --retry 3 "https://storage.googleapis.com/chrome-for-testing-public/$path" -o google.zip
+          cmp playwright.zip google.zip
+          unzip -tq google.zip >/dev/null
+          unzip -Z1 google.zip | grep -Fx "chrome-headless-shell-$PLATFORM/chrome-headless-shell"
+          echo "Candidate only $VERSION $PLATFORM"
+          sha256sum playwright.zip google.zip
