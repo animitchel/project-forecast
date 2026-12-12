@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 if ('FORECAST_DB_ADMIN_PASSWORD' in process.env) throw new Error('Unexpected database administrator credential');
+const executablePath = process.env.FORECAST_VERIFIED_SHELL;
+if (!executablePath) throw new Error('Use local/with-db.sh browser to verify the browser archive');
 const browserEnv = { ...process.env };
 delete browserEnv.FORECAST_DB_PASSWORD;
 delete browserEnv.FORECAST_MIGRATION_PASSWORD;
@@ -18,7 +20,11 @@ export default defineConfig({
   testDir: './tests',
   workers: 1,
   globalTeardown: './tests/cleanup.ts',
-  use: { baseURL: `http://127.0.0.1:${webPort}`, ...devices['Desktop Chrome'], launchOptions: { env: browserEnv as Record<string, string> } },
+  use: {
+    baseURL: `http://127.0.0.1:${webPort}`,
+    ...devices['Desktop Chrome'],
+    launchOptions: { executablePath, env: browserEnv as Record<string, string> },
+  },
   webServer: [
     {
       command: 'java -Dloader.main=com.projectforecast.BrowserTestServer -Dloader.path=target/test-classes -cp target/project-forecast-0.1.0-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher --spring.profiles.active=local-web',

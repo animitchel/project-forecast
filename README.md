@@ -61,10 +61,12 @@ For the local pilot rehearsal only, add `--forecast.pilot-rehearsal=true` to the
 With the database running and the jar built, run the browser checks from `web`:
 
 ```sh
-npx playwright install chromium --only-shell
+npm run browser:install
 npm run build
 ../local/with-db.sh browser
 ```
+
+The verified browser suite supports Linux x64 and macOS ARM64. It requires curl and unzip. Run `npm run browser:install` again after `npm ci` clears the cache. On Linux, install system libraries with `./node_modules/.bin/playwright install-deps chromium` from `web`. See [browser verification](docs/BROWSER_PROVENANCE.md) for the archive pins and refresh procedure.
 
 The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
 

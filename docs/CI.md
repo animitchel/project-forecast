@@ -35,7 +35,8 @@ FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify
 ./local/with-db.sh demo
 cd web
 npm ci
-npx playwright install chromium --only-shell
+node --test scripts/browser.test.mjs
+npm run browser:install
 npm run build
 ../local/with-db.sh browser
 cd ..
@@ -48,7 +49,7 @@ CI uses `ci-down` only for the matching disposable GitHub run. Local `stop` pres
 
 ## Browser dependency maintenance
 
-Update the exact Playwright test dependency and its lockfile together. Use the [matching browser](https://playwright.dev/docs/browsers) installed by the locked CLI with `chromium --only-shell`. Compare the downloaded build with the release manifest, run the browser and confirm its version. Keep the synthetic browser and axe checks enabled. Review desktop release notes separately from the headless binary.
+Update the exact Playwright test dependency and its lockfile together. Follow the [browser provenance procedure](BROWSER_PROVENANCE.md) for the [matching browser](https://playwright.dev/docs/browsers). Compare both archives and review their digests before changing the pinned versions. The locked CLI installs Linux system dependencies only. Keep the synthetic browser and axe checks enabled. Review desktop release notes separately from the headless binary.
 
 Vite optionally uses `fsevents` on macOS. The frontend [npm install-script policy](https://docs.npmjs.com/cli/v11/commands/npm-install-scripts/) denies its install script. After a refresh, run `npm ci`, `npm install-scripts ls`, `npm audit --package-lock-only` and `npm audit signatures` from `web` with the project toolchain. Review any new script requests before granting permissions. Check that the macOS watcher still receives file events.
 

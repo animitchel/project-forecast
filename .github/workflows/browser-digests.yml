@@ -2,9 +2,6 @@ name: Review browser archive digests
 
 on:
   workflow_dispatch:
-  push:
-    branches: [aniM/a03-browser-provenance]
-    paths: [.github/workflows/browser-digests.yml]
 
 permissions:
   contents: read
