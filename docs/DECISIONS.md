@@ -61,6 +61,8 @@ Mitchel Ani owns technical, product/operations, legal/compliance coordination, f
 
 **D033 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved reviewing Playwright, its Chromium runtime and the optional macOS watcher. Keep [browser updates](CI.md#browser-dependency-maintenance) tied to the stable Playwright release. Deny the optional watcher’s install script because its packaged native module worked without it. Recheck file watching and accessibility journeys on future upgrades.
 
+**D034 — Accepted for internal development, 12 December 2026.** Mitchel Ani approved [operation-specific database credentials](LOCAL_DATABASE_SECURITY.md#operation-scopes) after the A03 retest identified broad environment inheritance. Replace arbitrary command forwarding with fixed operations and separate packaged migration and runtime JVMs. Keeping in-process Flyway for normal startup would retain schema-owner access. Developers must now run migrations explicitly. Trusted integration fixtures retain both application and migration access. Local file and Docker access remain privileged. See the [assurance register](INTERNAL_ASSURANCE.md) for remaining review.
+
 ## ADR practice
 For each material accepted decision, add a dated record with context, options, chosen approach, consequences, evidence, owner and status. Supersede earlier records explicitly and preserve history. Do not mark an item accepted merely because code was generated.
 

@@ -379,7 +379,7 @@ class SettlementTest {
         }
 
         private static ProcessBuilder docker(String... command) {
-            var args = new java.util.ArrayList<>(List.of("docker", "compose", "exec", "-T", "db"));
+            var args = new java.util.ArrayList<>(List.of("docker", "compose", "-f", "compose.control.yaml", "exec", "-T", "db"));
             args.addAll(List.of(command));
             return new ProcessBuilder(args);
         }
