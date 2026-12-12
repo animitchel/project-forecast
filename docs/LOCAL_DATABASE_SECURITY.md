@@ -9,7 +9,7 @@ Accepted internal scope, 11 December 2026. Owner: Mitchel Ani. Only the disposab
 - Run Flyway as the non-superuser schema owner, and normal JDBC queries as a non-owning runtime role. Grant only the required reads, inserts, sequence usage and mutable columns; deny schema/object creation, role escalation, deletion, truncation and alteration of historical records or triggers. PostgreSQL row locks require UPDATE on at least one column; the append-only support case trigger remains effective for lock-only privileges.
 - Preserve transaction locking, one-time credits, synthetic audience restrictions, recovery, independent review, reconciliation and settlement. Do not change real-user eligibility, release gates or payments.
 - Validate failed missing/incorrect-password connections, valid role access, denied runtime DDL and history mutations, and ordinary virtual trading. Run the full isolated integration, restore and browser suites.
-- Pin the PostgreSQL 18.7 multi-platform base and the signed Debian security snapshot. Apply only the reviewed package updates. Verify the resulting Linux AMD64 and ARM64 images against the same advisory database as the base, preserve existing secure volumes and log the running image identity in CI without exposing environment variables.
+- Pin the PostgreSQL 18.7 multi-platform base and the signed Debian security snapshot. Use a listed archive timestamp that reproduces the reviewed InRelease bytes on a cold build. Apply only the reviewed package updates. Verify the resulting Linux AMD64 and ARM64 images against the same advisory database as the base, preserve existing secure volumes and log the running image identity in CI without exposing environment variables.
 
 ## Run and maintain safely
 
@@ -31,7 +31,7 @@ New schema migrations must explicitly grant necessary runtime permissions; do no
 
 ## Refreshing the database image
 
-The [Dockerfile](../local/postgres/image/Dockerfile) uses the official PostgreSQL 18.7 Trixie index and a [Debian security snapshot](https://snapshot.debian.org/) dated 12 December 2026. APT verifies signed metadata and package hashes. Only the archived source accepts expired metadata, with a required SHA-256 pin on the signed InRelease file. Fresh builds require archive access and fail on verification errors. Ordinary APT sources stay unchanged.
+The [Dockerfile](../local/postgres/image/Dockerfile) uses the official PostgreSQL 18.7 Trixie index and a [Debian security snapshot](https://snapshot.debian.org/) from 11 December 2026 at 04:15:10 UTC. Use the exact [archive entry](https://snapshot.debian.org/archive/debian-security/20261211T041510Z/) when refreshing the pin. An arbitrary cutoff can resolve to different metadata as the archive catches up. APT verifies signed metadata and package hashes. Only the archived source accepts expired metadata, with a required SHA-256 pin on the signed InRelease file. Fresh builds require archive access and fail on verification errors. Ordinary APT sources stay unchanged.
 
 Stop application writes and back up valued data before replacing the secure container. Keep the same project, credentials and volume. Run the startup command above with `--build` after image updates. A restart can reuse the old image. This change keeps PostgreSQL 18.7, the data path and initialization scripts. Never delete a volume to fix a build failure.
 
