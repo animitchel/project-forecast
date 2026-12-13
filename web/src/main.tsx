@@ -364,7 +364,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
             aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
         </div>
-        <QuoteStrip levels={levels} disabled={!ready} select={selectQuote} />
+        <QuoteStrip levels={levels} side={side} disabled={!ready} select={selectQuote} />
         {ready && amount && portfolio && <DepthEstimate levels={levels} orders={portfolio.orders}
           marketId={market.id} outcome={outcome} side={side} amount={amount} />}
         <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
