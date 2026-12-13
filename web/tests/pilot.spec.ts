@@ -9,6 +9,7 @@ const market = '/api/markets/pilot-rehearsal-award';
 test('rehearses mobile invitation, pilot trading pause, support and session recovery', async ({ browser }) => {
   test.setTimeout(150_000);
   const liquidity = '/api/staff/market-liquidity';
+  const history = liquidity + '/history?market=resolution-harbour&outcome=YES';
   const adminContext = await browser.newContext();
   const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
   const recoveryContext = await browser.newContext();
@@ -21,6 +22,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(401);
     expect((await trader.request.get(liquidity)).status()).toBe(401);
+    expect((await trader.request.get(history)).status()).toBe(401);
     await login(operator, 'pilot-operator', await authCode('pilot-operator'));
     expect((await reviewer.request.post('/api/session/login', { headers: await csrf(reviewer.request),
       form: { username: 'pilot-resume-reviewer', password: await credentials('pilot-resume-reviewer') } })).status()).toBe(401);
@@ -29,6 +31,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await reviewer.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await reviewer.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     expect((await reviewer.request.get(liquidity)).status()).toBe(403);
+    expect((await reviewer.request.get(history)).status()).toBe(403);
     expect((await reviewer.request.post('/api/staff/pilot/pause', { headers: await csrf(reviewer.request), data: { reason: 'Not allowed' } })).status()).toBe(403);
     await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
     const integrity = operator.getByRole('region', { name: 'Credit integrity and reconciliation' });
@@ -46,11 +49,32 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await report.getByLabel('Sort markets').selectOption('name');
     await expect(report.getByRole('article').first()).toHaveAccessibleName(/fictional basket index/);
     const harbour = report.getByRole('article', { name: /Harbour Gauge/ });
+    await expect.poll(async () => (await (await operator.request.get(history)).json()).samples.length)
+      .toBeGreaterThan(0);
+    const endBucket = 6000000;
+    const sample = (offset: number, matchedShares: number) => ({
+      observedAt: new Date((endBucket - offset) * 300000).toISOString(), closed: false,
+      matchedShares, filledOrders: 2, cancelled: 0, bid: 44, ask: null, bidShares: 5, askShares: 0,
+    });
+    await operator.route('**/staff/market-liquidity/history**', route => route.fulfill({ json: {
+      intervalSeconds: 300, endBucket, samples: [sample(3, 1), sample(1, 5), sample(0, 8)],
+    } }), { times: 1 });
+    await harbour.getByText('Liquidity history').press('Enter');
+    await expect(harbour.getByText('YES · Bids only for 2 consecutive samples')).toBeVisible();
+    await harbour.getByLabel('History metric').selectOption('matchedShares');
+    await expect(harbour.getByText('Latest 3 · Peak 3 · 3/12 samples')).toBeVisible();
+    await expect(harbour.locator('.sample-chart rect')).toHaveCount(1);
+    await harbour.getByText('Exact observations').press('Enter');
+    await expect(harbour.getByRole('region', { name: 'Historical observations' }).getByText('Missing')).toHaveCount(9);
     await harbour.getByText('Order breakdown').press('Enter');
     await expect(harbour.getByText('Mean — · Median —')).toBeVisible();
     await operator.setViewportSize({ width: 320, height: 780 });
     await assertReflow(operator);
     await assertAccessible(operator, 'synthetic market liquidity');
+    await operator.route('**/staff/market-liquidity/history**', route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await harbour.getByRole('button', { name: 'Refresh history' }).click();
+    await expect(harbour.getByRole('alert')).toContainText('History unavailable');
+    await expect(harbour.locator('.sample-chart')).toHaveCount(0);
     await operator.route('**' + liquidity, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
     await report.getByRole('button', { name: 'Refresh snapshot' }).click();
     await expect(report.getByRole('alert')).toContainText('Snapshot unavailable');

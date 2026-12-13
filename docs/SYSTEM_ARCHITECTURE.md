@@ -33,6 +33,12 @@ The trading engine advances the market sequence atomically with order and fill c
 
 Each fill contributes two order observations and one matched quantity. Group by market and order sequence before counting. An order that first takes liquidity and then rests may later be a maker. Use the earliest taker sequence for that order and subtract its acceptance time from the execution command time. Immediate execution is zero seconds. Wait statistics exclude unexecuted orders. Fill and partial rates use executed quantities, so a cancelled remainder can count towards both a fill and a cancellation. Details are in the [acceptance plan](INTERNAL_PRODUCT.md#market-liquidity-analytics-13-december-2026).
 
-The snapshot scans local fixture history on demand. It stores no history, issues no trade commands and makes no participation or release claims. Benchmark larger workloads before adding automatic refresh, materialised summaries or new indexes.
+### Historical liquidity
+
+In local web mode [LiquiditySampler](../src/main/java/com/projectforecast/web/LiquiditySampler.java) runs on a dedicated single thread at startup and every five minutes. Set `forecast.liquidity-sampling=false` to disable new observations. It takes a committed dashboard snapshot before the separate write transaction, with a 500 ms lock wait limit on writes. A failed transaction rolls back every market and outcome. No orders are submitted and no missing history is inferred.
+
+[LiquidityHistory](../src/main/java/com/projectforecast/web/LiquidityHistory.java) stores the first successful observation per market, outcome and UTC five-minute bucket. V14 reuses 288 slots per side. Conditional upserts reject same-bucket retries and older samples. The operator-only GET `/api/staff/market-liquidity/history?market=resolution-harbour&outcome=YES` rechecks scope and reads the current and previous 287 buckets, oldest first. This bounds storage and visibility. Stopped sampling can leave expired rows on disk until their slots are reused.
+
+The chart shows one, six or 24 hours. YES and NO depth and spreads are independent. Market-wide totals are repeated on both sides and must never be summed across them. Changes are differences in lifetime counters between consecutive observed slots. A partial order counts when first executed. A cancelled remainder may also count as a cancellation. Missing baselines, gaps and declining counters have no delta. Missing sides have no spread. Closed markets have no executable depth. Repeated one-sided observations do not establish continuous conditions between samples.
 
 The [synthetic benchmark suite](LIQUIDITY_BENCHMARKS.md) exercises the transactional engine and repeatable-read dashboard in disposable schemas without starting the pilot.

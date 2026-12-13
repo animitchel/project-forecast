@@ -80,6 +80,8 @@ class TradingEngineTest {
                 "update trader_preferences set trader_id = trader_id",
                 "update watched_market set market_id = market_id",
                 "delete from watched_market",
+                "delete from liquidity_sample",
+                "update liquidity_sample set market_id = market_id",
                 "update trader set eligible = false",
                 "delete from credit_journal",
                 "truncate credit_journal",
