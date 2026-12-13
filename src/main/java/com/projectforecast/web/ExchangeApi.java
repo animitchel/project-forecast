@@ -25,11 +25,11 @@ import com.projectforecast.TradingEngine;
 @RequestMapping("/api")
 class ExchangeApi {
     private final ExchangeReadModel reads;
-    private final MarketLiquidity liquidity;
+    private final LiquidityDashboard liquidity;
     private final TradingEngine trading;
     private final PilotSessionWrites sessionWrites;
 
-    ExchangeApi(ExchangeReadModel reads, TradingEngine trading, PilotSessionWrites sessionWrites, MarketLiquidity liquidity) {
+    ExchangeApi(ExchangeReadModel reads, TradingEngine trading, PilotSessionWrites sessionWrites, LiquidityDashboard liquidity) {
         this.liquidity = liquidity;
         this.reads = reads;
         this.trading = trading;
