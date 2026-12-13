@@ -38,6 +38,10 @@ export async function measureJourney(page: Page, step: 'discovery' | 'ticket' | 
       expect.soft(bounds.hiddenRight, step + ' should fit at ' + width).toBe(0);
       expect.soft(bounds.tableOverflow, step + ' should not require panning at ' + width).toBe(0);
     }
+    if (step === 'cancel' && width <= 360)
+      expect.soft(bounds.bottom, 'Entire cancel button fits on the first screen at ' + width).toBeLessThanOrEqual(780);
+    if (step === 'receipt' && width <= 360)
+      expect.soft(bounds.top, 'Receipt timestamp improves on run 101 at ' + width).toBeLessThan(width === 320 ? 1113 : 1006);
     if (step === 'ticket') expect.soft(bounds.bottom, 'Entire price field fits on the first screen at ' + width)
       .toBeLessThanOrEqual(width === 1280 ? 900 : 780);
     if (step === 'discovery') expect.soft(bounds.top).toBeLessThan(780);

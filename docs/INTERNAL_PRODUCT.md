@@ -66,3 +66,11 @@ Based on the [participant session](PARTICIPANT_SESSION_2026-12-13.md), verify th
 - Keep the reason and keyboard focus through a transient resolution read failure. Show an error and prevent submission until the same proposal is confirmed and still open. Remove the form if eligibility or the window ends. Discard drafts on sign-out, loss of access or leaving the market.
 - When a new published version arrives, remove the previous form and announce the change. Require an explicit start and a blank reason for the replacement. Never send the old draft to the new version.
 - If the reviewed estimate was positive and now shows no matching shares, announce the change alongside the unchanged limit, quantity and reserve. Preserve deliberate placement of resting orders. Clear the warning on editing or restored liquidity. Do not classify stale data or a self-trade warning as zero depth.
+
+### Mobile portfolio, 13 December 2026
+
+- Compare the [participant session](PARTICIPANT_SESSION_2026-12-13.md) and [run 101](https://github.com/animitchel/project-forecast/actions/runs/49056851003) with the same controls at 320, 360 and 1280 pixels. Bring the first cancellation into the initial 780-pixel mobile viewport and reduce the distance to the receipt timestamp. Neither should require horizontal panning.
+- Provide keyboard shortcuts to open orders with a count, receipts, positions, market results, all orders and executions, and credit history. Move focus to each destination, including the expanded activity disclosure.
+- Show side, outcome, limit, fill progress, remaining shares and the reserve cancellation would release at the displayed remainder. Distinguish buy credits from sell shares. The server determines the actual remainder.
+- Keep receipt status, version, quantity, planned and received credits, and time readable. Preserve unknown versus zero payouts. Keep market performance separate. Recheck reserve release, journal movements, both settlement balances and keyboard navigation under throttling.
+- Record geometry and manual checks in [accessibility notes](ACCESSIBILITY.md). Real-device and independent review remain pending.
