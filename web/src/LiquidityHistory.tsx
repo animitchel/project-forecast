@@ -6,7 +6,14 @@ type Sample = {
   observedAt: string; closed: boolean; matchedShares: number; filledOrders: number; cancelled: number;
   bid: number | null; ask: number | null; bidShares: number; askShares: number;
 };
-type History = { endBucket: number; intervalSeconds: number; samples: Sample[] };
+const states = {
+  HEALTHY: 'Healthy', LIMITED: 'Limited', LOW: 'Low liquidity', ONE_SIDED: 'One-sided',
+  EMPTY: 'Empty', CLOSED: 'Closed', INSUFFICIENT: 'Insufficient evidence',
+};
+type History = {
+  endBucket: number; intervalSeconds: number; samples: Sample[];
+  health: { state: keyof typeof states; reason: string };
+};
 const labels = {
   bidShares: 'Bid depth · shares', askShares: 'Ask depth · shares', spread: 'Spread · credits',
   matchedShares: 'New matched shares', filledOrders: 'Newly filled orders', cancelled: 'New cancellations',
@@ -105,7 +112,22 @@ function HistoryPanel({ id }: { id: string }) {
       </select></label>
     </div>
     {error ? <p role="alert">History unavailable. {error}</p> : value ?
-      <Trend history={value} hours={hours} metric={metric} outcome={outcome} /> : <p>Loading history…</p>}
+      <>
+        <div className="sample-health" data-state={value.health.state} role="status">
+          <strong>{outcome} · {states[value.health.state]}</strong>
+          <p>{value.health.reason}</p>
+          <small>Provisional · {value.samples.length ? 'Last sample ' + date(value.samples.at(-1)!.observedAt) : 'No samples'}</small>
+        </div>
+        <details>
+          <summary>How to read the indicator</summary>
+          <p>Three consecutive five-minute samples confirm a healthy, low or one-sided book.
+            A healthy book has at least five shares on each side and a spread of at most four credits.
+            Low liquidity means fewer than two shares on a side or a spread of at least ten credits.</p>
+          <p>Depth includes all prices. Orders may change between samples, and a fill at the best price is never guaranteed.
+            Refresh history to check the latest observation.</p>
+        </details>
+        <Trend history={value} hours={hours} metric={metric} outcome={outcome} />
+      </> : <p>Loading history…</p>}
     <button onClick={() => setRevision(n => n + 1)}>Refresh history</button>
   </>;
 }
