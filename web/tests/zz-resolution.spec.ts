@@ -179,6 +179,8 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       await assertReflow(participant);
       await expect(receipt).toBeFocused();
       await expect(winning.getByRole('cell').last()).toBeVisible();
+      await expect(winning.getByRole('cell').nth(5)).toBeInViewport();
+      await expect(winning.getByRole('cell').nth(5)).toHaveText('100');
     }
     await measureJourney(participant, 'receipt', winning.getByRole('cell').last());
     await assertAccessible(participant, 'mobile settlement receipts');

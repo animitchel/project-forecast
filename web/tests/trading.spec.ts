@@ -48,6 +48,10 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(alice.getByRole('button', { name: 'Review order' })).toBeDisabled();
     await alice.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption('NO');
     await expect(alice.getByTestId('order-available')).toHaveText('1');
+    await alice.getByRole('button', { name: 'Portfolio' }).click();
+    const sell = alice.getByRole('region', { name: 'Open orders', exact: true });
+    await expect(sell.getByRole('cell', { name: '1 YES share', exact: true })).toBeVisible();
+    await expect(sell.getByRole('button', { name: /Cancel order/ })).toHaveAccessibleName(/release up to 1 YES share$/);
     await expect(bob.getByRole('row').filter({ hasText: 'SELL' })).toContainText('60');
     await bob.getByRole('button', { name: 'Use YES SELL quote at 60' }).click();
     await expect(bob.getByLabel('Price (credits)')).toHaveValue('60');
@@ -61,9 +65,19 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByText('1 share traded · Synthetic activity')).toBeVisible();
     await expect(bob.getByText(/Last 60 credits/)).toBeVisible();
     await bob.getByRole('button', { name: 'Portfolio' }).click();
-    await expect(bob.getByRole('row').filter({ hasText: '1 of 2' })).toBeVisible();
-    await measureJourney(bob, 'cancel', bob.getByRole('button', { name: 'Cancel order' }));
-    await bob.getByRole('button', { name: 'Cancel order' }).click();
+    const shortcuts = bob.getByRole('navigation', { name: 'Portfolio shortcuts' });
+    const open = bob.getByRole('region', { name: 'Open orders', exact: true });
+    const cancel = open.getByRole('button', { name: 'Cancel order' });
+    await expect(open.getByRole('row').filter({ hasText: '1 of 2 filled' })).toContainText('1 remaining');
+    await expect(open.getByRole('cell').filter({ hasText: '70 credits' })).toBeVisible();
+    await expect(cancel).toHaveAccessibleName(/release up to 70 credits$/);
+    await measureJourney(bob, 'cancel', cancel);
+    await bob.setViewportSize({ width: 320, height: 780 });
+    await assertAccessible(bob, 'mobile partial fill and reserve release');
+    await shortcuts.getByRole('button', { name: 'Open orders (1)' }).press('Enter');
+    await expect(open.getByRole('heading')).toBeFocused();
+    await cancel.press('Enter');
+    await expect(shortcuts.getByRole('button', { name: 'Open orders (0)' })).toBeVisible();
     await expect(bob.getByRole('status')).toHaveText('1 unfilled share cancelled.');
     await expect(bob.getByTestId('reserved')).toHaveText('0');
     await expect(bob.getByTestId('available')).toHaveText('940');
@@ -73,7 +87,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
       expect.objectContaining({ message: 'Fill · BUY 1 YES at 60 credits each' }),
       expect.objectContaining({ message: expect.stringContaining('Cancelled · Order #') }),
     ]));
-    await alice.getByRole('button', { name: 'Portfolio' }).click();
+    await expect(sell.getByText('No open orders.')).toBeVisible();
     await expect(alice.getByTestId('available')).toHaveText('960');
     const positions = 'Market, Outcome, Available shares, Reserved shares';
     await expect(alice.getByRole('region', { name: positions }).getByRole('row').filter({ hasText: /fictional cup final.*NO/ })).toBeVisible();
@@ -85,7 +99,16 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await bob.setViewportSize({ width: 320, height: 780 });
     await expect(bob.getByRole('region', { name: positions }).getByText('60.00')).toBeVisible();
     await expect(bob.getByRole('region', { name: 'Performance by market' })).toContainText('-60');
-    await bob.getByText('All orders and executions').click();
+    for (const [shortcut, heading] of [
+      ['Results', 'Performance by market'], ['Positions', 'Positions'], ['Credit history', 'Credit history'],
+    ] as const) {
+      await shortcuts.getByRole('button', { name: shortcut }).press('Enter');
+      const target = bob.getByRole('heading', { name: heading, exact: true });
+      await expect(target).toBeFocused();
+      await expect(target).toBeInViewport();
+    }
+    await shortcuts.getByRole('button', { name: 'Trade history' }).press('Enter');
+    await expect(bob.getByText('All orders and executions')).toBeFocused();
     await expect(bob.getByRole('row').filter({ hasText: 'EXECUTION' })).toContainText('BUY YES');
     await assertReflow(bob);
     const bobHistory = bob.getByRole('region', { name: 'Recent closed orders', exact: true });

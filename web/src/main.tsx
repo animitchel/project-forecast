@@ -220,13 +220,13 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         </nav>
     </TopBar>
     <main className="shell" id="main-content" tabIndex={-1}>
-      <div className={requested ? 'page-heading market-title' : 'page-heading'}>
+      <div className={requested || view === 'portfolio' ? 'page-heading compact-title' : 'page-heading'}>
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
           <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support'}</h1></div>
         {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
       </div>
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
-        {accepted ? <OrderStatus {...accepted} portfolio={portfolio.error ? undefined : portfolio.value} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
+        {accepted && view !== 'portfolio' ? <OrderStatus {...accepted} portfolio={portfolio.error ? undefined : portfolio.value} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
       </div>}
       {preferences.error && <p role="alert" className="error">{preferences.error}
         <button onClick={preferences.reload}>Reload preferences</button></p>}
@@ -445,28 +445,61 @@ function AllActivity({ revision }: { revision: number }) {
   </>;
 }
 
+function cancellationRelease(order: Portfolio['orders'][number]) {
+  const amount = order.side === 'BUY' ? order.price * order.remaining : order.remaining;
+  const unit = order.side === 'BUY' ? 'credit' : order.outcome + ' share';
+  return number.format(amount) + ' ' + unit + (amount === 1 ? '' : 's');
+}
+
+function focusSection(id: string) {
+  const target = document.getElementById(id);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'start' });
+}
+
 function PortfolioView({ portfolio, submit, disabled, revision }: {
   portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const activity = useRef<HTMLDetailsElement>(null);
+  function showActivity() {
+    if (!activity.current) return;
+    activity.current.open = true;
+    focusSection('trade-history');
+  }
   return <div className="stack">
-    <nav className="pager" aria-label="Portfolio shortcuts">
-      <button onClick={() => document.getElementById('open-orders')?.focus()}>Open orders ({portfolio.orders.length})</button>
-      <button onClick={() => document.getElementById('settlement-history')?.focus()}>Receipts</button>
-      <button onClick={() => document.getElementById('positions')?.focus()}>Positions</button>
+    <nav className="portfolio-links" aria-label="Portfolio shortcuts">
+      <button onClick={() => focusSection('open-orders')}>Open orders ({portfolio.orders.length})</button>
+      <button onClick={() => focusSection('settlement-history')}>Receipts</button>
+      <button onClick={() => focusSection('net-title')}>Results</button>
+      <button onClick={() => focusSection('positions')}>Positions</button>
+      <button onClick={showActivity}>Trade history</button>
+      <button onClick={() => focusSection('credit-history')}>Credit history</button>
     </nav>
-    <section className="card compact-rows">
+    <section className="card compact-rows orders" aria-labelledby="open-orders">
       <h2 id="open-orders" tabIndex={-1}>Open orders</h2>
-      {portfolio.orders.length ? <Table headings={['Market', 'Side', 'Outcome', 'Limit price', 'Remaining', 'Action']}
-        rows={portfolio.orders.map(item => [marketLink(item), item.side, item.outcome, number.format(item.price),
-          `${number.format(item.remaining)} of ${number.format(item.quantity)}`,
-          <button disabled={disabled} aria-label={`Cancel order: ${item.question}, ${item.side} ${item.outcome}, limit ${number.format(item.price)}, order ${item.sequence}`} onClick={() => void submit(`/markets/${item.marketId}/orders/${item.sequence}/cancel`,
-            undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>Cancel order</button>])} />
+      {portfolio.orders.length ? <>
+        <Table headings={['Market', 'Order', 'Limit (credits)', 'Progress', 'Cancel releases', 'Action']}
+          rows={portfolio.orders.map(item => [
+            marketLink(item), item.side + ' ' + item.outcome, number.format(item.price),
+            <>{item.remaining === item.quantity ? 'Resting' : 'Partially filled'}
+              <small className="muted">{number.format(item.quantity - item.remaining)} of {number.format(item.quantity)} filled</small>
+              <small>{number.format(item.remaining)} remaining</small></>,
+            cancellationRelease(item),
+            <button disabled={disabled}
+              aria-label={`Cancel order: ${item.question}, ${item.side} ${item.outcome}, limit ${number.format(item.price)}, order ${item.sequence}, release up to ${cancellationRelease(item)}`}
+              onClick={() => void submit(`/markets/${item.marketId}/orders/${item.sequence}/cancel`,
+                undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>
+              Cancel order
+            </button>,
+          ])} />
+        <p className="muted">Only unfilled shares can be cancelled. More fills may reduce the amount released.</p>
+      </>
         : <p className="muted">No open orders.</p>}
     </section>
     <PersonalSettlementHistory revision={revision} />
     <section className="card" aria-labelledby="net-title">
-      <h2 id="net-title">Performance by market</h2>
+      <h2 id="net-title" tabIndex={-1}>Performance by market</h2>
       <p>Net credits include purchases, sales, pair backing and settlement. Reserve transfers cancel out.
         Starting grants are excluded.</p>
       {portfolio.performance.length ? <Table headings={['Market', 'Net credits', 'Interpretation']}
@@ -502,8 +535,8 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
           number.format(fill.price), number.format(fill.quantity)])} />
         : <p className="muted">No fills yet.</p>}
     </section>
-    <details className="card" onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary>All orders and executions</summary>
+    <details ref={activity} className="card" onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary id="trade-history">All orders and executions</summary>
       {expanded && <AllActivity revision={revision} />}
     </details>
     <CreditHistory revision={revision} />
@@ -516,9 +549,9 @@ function PersonalSettlementHistory({ revision }: { revision: number }) {
   const history = useRead<SettlementHistory>(`/portfolio/settlements${before ? '?before=' + before : ''}`, revision);
   const page = history.value;
   const statuses = { REDEEMED: 'Redeemed', PENDING: 'Pending', BLOCKED: 'Blocked for review' };
-  return <section className="card compact-rows" aria-labelledby="settlement-history">
+  return <section className="card compact-rows receipts" aria-labelledby="settlement-history">
     <h2 id="settlement-history" tabIndex={-1}>Settlement history</h2>
-    <p className="muted">Final payout plans for your positions. Credits received are settlement credits, not net profit.</p>
+    <p className="muted">Payouts exclude trading costs. See Results for net credits by market.</p>
     {history.error && <p className="error" role="alert">{history.error}</p>}
     {!history.error && !page && <p className="muted">Loading settlement history…</p>}
     {page && (page.entries.length ? <Table headings={['Market', 'Position', 'Final outcome', 'Shares', 'Planned credits',
@@ -543,7 +576,7 @@ function CreditHistory({ revision }: { revision: number }) {
   const history = useRead<Journal>(`/portfolio/history${before ? '?before=' + before : ''}`, revision);
   const page = history.value;
   return <section className="card">
-    <h2>Credit history</h2>
+    <h2 id="credit-history" tabIndex={-1}>Credit history</h2>
     {history.error && <p className="error" role="alert">{history.error}</p>}
     {page && (page.entries.length ? <Table headings={['When (UTC)', 'Activity', 'Market', 'Available change', 'Reserved change']}
       rows={page.entries.map(entry => [entry.acceptedAt ? date(entry.acceptedAt) : 'Setup',

@@ -19,27 +19,18 @@ Stages 0–1 have an [approved local scope and implementation](LOCAL_PROTOTYPE.m
 
 The [A03 review](A03_ASSURANCE_REVIEW.md) supports continuing internal engineering. The [A01 control mapping](A01_CONTROL_EVIDENCE.md) is ready for review. A registered source assessment tied to the candidate remains outstanding while the technical owner tracks A03 evidence gaps. The [assurance register](INTERNAL_ASSURANCE.md#prioritized-follow-up-register) records the separate CI and independent review work.
 
+## Internal product progress, 13 December 2026
+
+The [internal acceptance plan](INTERNAL_PRODUCT.md) covers synthetic scenarios, discovery, depth, guided orders, portfolio history, watchlists, preferences and updates. The [resolution journey](../web/tests/zz-resolution.spec.ts) now tests the keyboard challenge flow on a throttled connection, recovery and both receipts. The [liquidity drill](../web/tests/zzz-liquidity.spec.ts) exercises partial fills, cancellation and collateral recovery. The [participant session](PARTICIPANT_SESSION_2026-12-13.md) led to draft protection and warnings when reviewed liquidity disappears.
+
+The [mobile portfolio](INTERNAL_PRODUCT.md#mobile-portfolio-13-december-2026) adds direct access to six sections, shows what cancellation can release and keeps settlement payouts separate from market performance. Compare the [layout evidence](ACCESSIBILITY.md) with hands-on findings before drawing conclusions.
+
 ## Next internal product task
 
-**Proposed, 12 December 2026.** Resume synthetic product work with a mobile, keyboard-only journey from a proposed outcome to a settlement receipt. Participants have [48 hours after publication](STAGE_3_RESOLUTION.md) to challenge a proposal. The [pilot test](../web/tests/pilot.spec.ts) already exercises narrow screens and a constrained connection for trading and support. The [resolution test](../web/tests/zz-resolution.spec.ts) checks a challenge, reviewer decision and both receipts with default browser contexts and pointer clicks. That leaves a gap in [R6](PILOT_RELEASE_CHECKLIST.md#gates-and-sign-off). This is a coverage gap. No user-facing defect has been confirmed.
+Run an internal real-device review with fictional accounts and virtual credits. Ask testers to place a partially filled order, find and cancel the remainder, explain the reserve release, challenge a proposal and find the final payout and net result. Do not point out shortcuts. Check a constrained connection, keyboard and assistive technology. Record completion, mistakes and assistance needed without personal data. Reproduce and prioritise failures, then retest affected journeys.
 
-### Proposed acceptance criteria
-
-1. Use the existing fictional accounts, clock and isolated database. Preserve the desktop checks and exercise the participant at 320 and 360 CSS pixels with the pilot test’s connection settings.
-2. Reach the proposal, deadline and reason field using only the keyboard. Keep focus visible and stable through polling. Submit once, verify the pending state and confirm that the participant can read the reviewer’s decision and rationale.
-3. Check that the receipt is readable without page-wide horizontal scrolling. Retain the open-challenge finalisation block, independent reviewer, both balance assertions and the existing automated accessibility checks.
-4. Record the tested states and any fixes in the [accessibility review](ACCESSIBILITY.md). Run the complete browser suite. Independent assistive technology and usability evaluation remain pending.
-
-This proposal requires no public accounts, real money or changes to resolution rules. Continue [assurance follow-up](A03_ASSURANCE_REVIEW.md#stage-4-handoff) in parallel. Reprioritise if a control fails or a material issue is confirmed.
+Continue the [assurance follow-up](A03_ASSURANCE_REVIEW.md#stage-4-handoff) in parallel. Review synthetic liquidity separately from organic participation. Independent accessibility and security reviews are outstanding.
 
 ## External pilot review
 
-The next Stage 4 review uses the [draft counsel packet](PILOT_COUNSEL_PACKET.md) and [release checklist](PILOT_RELEASE_CHECKLIST.md). The operating entity and counsel appointment remain pending.
-
-## Internal product sequence agreed 12 December 2026
-
-Follow the [internal acceptance plan](INTERNAL_PRODUCT.md) beginning with the mobile challenge checks above and repeatable scenarios, then discovery, price information, guided orders and portfolio history. Reassess usability before any external decision.
-
-### Participant usability follow-up
-
-The internal branch adds [measured layout checks](ACCESSIBILITY.md), watchlists, account display preferences, optional onboarding and in-app trade and resolution updates. Run the [participant checks](INTERNAL_PRODUCT.md) before review. Manual evaluation on real devices and independent sign-off remain outstanding. No external recruitment or payments.
+The next Stage 4 decision requires the [counsel packet](PILOT_COUNSEL_PACKET.md) and [release checklist](PILOT_RELEASE_CHECKLIST.md). The operating entity, counsel appointment and independent sign-offs remain pending. No external recruitment, public participation, payments or prizes.

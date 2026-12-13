@@ -36,3 +36,9 @@ Require initial discovery within the narrow viewport, direct ticket and receipt 
 ### Open-market ticket, 13 December 2026
 
 Extend the geometry checks to the price field on an open market. The entire input must be within the initial viewport at 320, 360 and 1280 CSS pixels in the reference scenario. Retain the ticket shortcut, keyboard order, review step and independent proposal checks. The synthetic liquidity test exercises the new best-offer control, input focus, multi-level review, accessibility scan and narrow-screen reflow. Manual evaluation remains pending.
+
+### Mobile portfolio, 13 December 2026
+
+[Run 101](https://github.com/animitchel/project-forecast/actions/runs/49056851003) is the pre-change baseline. Compare the same first cancel button and receipt timestamp from the document top. The [layout checks](../web/tests/accessibility.ts) require the whole cancel button within 780 pixels on mobile, earlier receipt timestamps on mobile and no horizontal panning for either target at all three widths. These criteria apply to the reference fixtures. Longer questions and additional orders change the positions.
+
+Test all six shortcuts with the keyboard, the first cancellation and its journal release, and receipt access after throttled challenge review. On a real device, check whether testers can find cancellation and distinguish the amount paid from the market result without coaching. Check focus and table labels with a screen reader. Independent findings and sign-off are pending.
