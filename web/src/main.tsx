@@ -1,4 +1,4 @@
-import { DepthEstimate, QuoteStrip } from './Liquidity';
+import { DepthEstimate, estimateDepth, QuoteStrip } from './Liquidity';
 import { Account, Guide, Updates, usePreferences } from './Participant';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
@@ -293,11 +293,14 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   const [outcome, setOutcome] = useState<Outcome>('YES');
   const [price, setPrice] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [review, setReview] = useState(false);
+  const [review, setReview] = useState<{ hadMatch: boolean }>();
   const limitInput = useRef<HTMLInputElement>(null);
   const closed = market.status === 'CLOSED';
   const ready = !closed && !disabled && !detail.tradingPaused;
   const amount = orderAmount(price, quantity);
+  const estimate = ready && amount && portfolio
+    ? estimateDepth({ levels, orders: portfolio.orders, marketId: market.id, outcome, side, amount }) : undefined;
+  const lostMatch = review?.hadMatch && estimate?.filled === 0;
   const available = portfolio && (side === 'BUY' ? portfolio.available
     : portfolio.positions.find(position => position.marketId === market.id && position.outcome === outcome)?.available ?? 0);
   const canSubmit = ready && amount !== undefined && available !== undefined
@@ -309,15 +312,15 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit || !amount) return;
-    if (!review) { setReview(true); return; }
-    setReview(false);
+    if (!review) { setReview({ hadMatch: (estimate?.filled ?? 0) > 0 }); return; }
+    setReview(undefined);
     void submit(`/markets/${market.id}/orders`, {
       outcome, side, price: amount.limit, quantity: amount.shares,
     }, sequence => 'Order #' + sequence + ' accepted.');
   }
 
   function selectQuote(level: { side: Side; outcome: Outcome; price: number }) {
-    setReview(false);
+    setReview(undefined);
     setSide(level.side === 'SELL' ? 'BUY' : 'SELL');
     setOutcome(level.outcome);
     setPrice(String(level.price));
@@ -353,7 +356,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
       </div>
     </section>
     {!closed && <div className="trade-grid">
-      <form className="card ticket" aria-label="Limit order" onChange={() => setReview(false)} onSubmit={place}>
+      <form className="card ticket" aria-label="Limit order" onChange={() => setReview(undefined)} onSubmit={place}>
         <h2>Limit order</h2>
         <div className="form-grid">
           <label>Side<select id="order-side" value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
@@ -364,13 +367,14 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
             aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
         </div>
-        <QuoteStrip levels={levels} disabled={!ready} select={selectQuote} />
-        {ready && amount && portfolio && <DepthEstimate levels={levels} orders={portfolio.orders}
-          marketId={market.id} outcome={outcome} side={side} amount={amount} />}
+        <QuoteStrip levels={levels} side={side} disabled={!ready} select={selectQuote} />
+        {estimate && <DepthEstimate estimate={estimate} side={side} />}
         <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
         {review && amount && <div id="review-summary" className="notice" aria-live="polite">
           <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
           <p>{market.question}</p>
+          {lostMatch && <p className="error"><strong>No immediate matches remain at your limit.</strong>
+            {' '}If you place this order now, the entire order may wait for a match.</p>}
           <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
             {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
         </div>}
