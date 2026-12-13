@@ -32,6 +32,55 @@ class LiquidityBenchmarkTest {
         }
     }
 
+    @Test
+    @Timeout(value = 3, unit = TimeUnit.MINUTES)
+    void samplingOverhead() throws Exception {
+        var load = LiquidityWorkload.balanced(20, 400, 10, false);
+        for (int pair = 1; pair <= 4; pair++) {
+            boolean first = pair % 2 == 0;
+            System.out.println(sample(load, pair, first));
+            System.out.println(sample(load, pair, !first));
+        }
+    }
+
+    private String sample(LiquidityWorkload load, int pair, boolean enabled) throws Exception {
+        try (var scenario = new TradingScenario()) {
+            load.seed(scenario);
+            load.mint(scenario.engine);
+            var clock = new TradingScenario.MutableClock();
+            var probe = new IncrementalLiquidityProbe(scenario.context, clock);
+            var orders = new Samples();
+            var captures = new Samples();
+            Runnable sampler = () -> {
+                probe.capture(captures.times::add);
+                clock.now = clock.now.plusSeconds(300);
+            };
+            var batch = load.phases().getFirst();
+            orders.run(scenario.engine, batch, enabled ? sampler : null);
+            if (enabled) assertThat(captures.times).isNotEmpty();
+            var eligible = scenario.db.sql("""
+                    select count(*) from market where publication_state = 'OPEN' and not pilot_only
+                    """).query(Long.class).single();
+            var coverage = scenario.db.sql("""
+                    select count(*) from liquidity_sample group by observed_at
+                    """).query(Long.class).list();
+            assertThat(coverage).hasSize(captures.times.size());
+            for (long rows : coverage) assertThat(rows).isEqualTo(2 * eligible);
+            var totals = new LiquidityProbe(scenario.context, scenario.clock).read(ignored -> {});
+            assertThat(totals).isEqualTo(new Totals(batch.size(), 0, load.expectedFilledOrders(),
+                    load.expectedFills(), load.expectedFills()));
+            TradingScenario.assertInvariants(scenario.db);
+            try (var replay = new TradingScenario()) {
+                load.seed(replay);
+                scenario.assertReplay(replay, true);
+            }
+            return String.format(Locale.ROOT,
+                    "SAMPLING pair=%d enabled=%s orders=%d orders/s=%.2f order_ms=%s captures=%d capture_ms=%s",
+                    pair, enabled, batch.size(), batch.size() * 1e9 / orders.elapsed,
+                    orders.summary(), captures.times.size(), captures.summary());
+        }
+    }
+
     private String measure(LiquidityWorkload load, boolean incremental) throws Exception {
         try (var scenario = new TradingScenario()) {
             load.seed(scenario);

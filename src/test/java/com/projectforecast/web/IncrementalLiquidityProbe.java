@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public final class IncrementalLiquidityProbe {
     private final LiquidityDashboard dashboard;
     private final MarketLiquidity report;
+    private final LiquidityHistory history;
     private final TransactionTemplate transaction;
 
     public IncrementalLiquidityProbe(ApplicationContext context, Clock clock) {
@@ -22,6 +23,7 @@ public final class IncrementalLiquidityProbe {
         var manager = context.getBean(PlatformTransactionManager.class);
         report = new MarketLiquidity(db, clock);
         dashboard = new LiquidityDashboard(db, clock, report, manager);
+        history = new LiquidityHistory(clock, db, dashboard, manager);
         transaction = new TransactionTemplate(manager);
         transaction.setReadOnly(true);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -32,6 +34,12 @@ public final class IncrementalLiquidityProbe {
         var result = dashboard.read();
         duration.accept(System.nanoTime() - start);
         return result;
+    }
+
+    public void capture(LongConsumer duration) {
+        long start = System.nanoTime();
+        history.capture();
+        duration.accept(System.nanoTime() - start);
     }
 
     public void observe(LongConsumer duration) {
