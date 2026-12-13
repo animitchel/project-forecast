@@ -32,3 +32,7 @@ The resolution test includes keyboard traversal of evidence, deadline, challenge
 | Receipt timestamp | 7628 (+429) | 7552 (+389) | 3116 |
 
 Require initial discovery within the narrow viewport, direct ticket and receipt navigation with stable focus, and zero horizontal panning for cancellation and receipt details. Preserve readable headers, explicit review and accessible tables. This is automated geometry and interaction evidence. Manual visual and assistive technology evaluation remains open.
+
+### Open-market ticket, 13 December 2026
+
+Extend the geometry checks to the price field on an open market. The entire input must be within the initial viewport at 320, 360 and 1280 CSS pixels in the reference scenario. Retain the ticket shortcut, keyboard order, review step and independent proposal checks. The synthetic liquidity test exercises the new best-offer control, input focus, multi-level review, accessibility scan and narrow-screen reflow. Manual evaluation remains pending.

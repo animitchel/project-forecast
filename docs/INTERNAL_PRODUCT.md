@@ -30,3 +30,25 @@ Measure the first market, the limit ticket, the cancellation control and a settl
 - Offer a short, optional explanation of virtual credits, matching, reserves and settlement, with a route to reopen it. No onboarding step should place an order.
 - Show recent personal executions, cancellations, published resolution milestones, challenge decisions and settlements in an in-app view with market links. Use committed data and filter by account, rehearsal scope and preferences. Never disclose another trader's details or unpublished decisions. No email, push delivery, tracking scripts or sensitive browser storage.
 - Exercise persistence, isolation, denials, navigation and reflow in Playwright, retaining reconciliation and recovery checks in CI.
+
+## Design and liquidity acceptance, 13 December 2026
+
+Keep the existing local simulation and independent publication path. Prioritise price entry for an open event and the resolution timeline after cutoff. On the reference event the price input should start within the first 780 CSS pixels at widths 320 and 360, and within 900 at 1280. Retain keyboard control, visible rules, accessible labels, explicit confirmation, warnings and page reflow. Show real quotes on both sides, including unavailable states. Never suggest a guaranteed fill.
+
+Use only the isolated Playwright schema and existing approved fictional Harbour Gauge fixture. Rehearse a fresh empty market, two-sided interest, two sell price levels, a partial fill with price improvement, duplicate replay, cancellation, reserve release, inventory recovery and a final merge. Assert the available plus reserved credit totals, collateral, individual positions and immutable postings. Exclude all synthetic results from organic participation metrics. No new web mutation endpoints, background traders, automatic account grants or live environment changes.
+
+### Repeatable liquidity drill
+
+Run the [browser suite](../README.md#run-the-local-browser-exchange) for the automated rehearsal. The test uses only the isolated database and never starts a trader process outside the test. For a manual walkthrough, use two separate profiles on a fresh local setup and open **Will the Harbour Gauge reach 120?** with Alice and Bob. This market already has terms. Check it is empty before beginning. Use whole virtual credits and review every limit.
+
+| Step | Action | What to verify |
+| --- | --- | --- |
+| 1 | Bob enters BUY YES at 60 without submitting. | No offer and no immediate match. |
+| 2 | Alice mints three pairs. She lists one YES at 59, two YES at 54 and one NO at 47. | 300 credits back three shares of each outcome. |
+| 3 | Bob bids for one YES at 49 and one NO at 39. | 88 reserved. Best YES bid and ask are 49 and 54. |
+| 4 | Bob selects YES ask, changes the limit to 60 and quantity to four, reviews and submits once. | The preview reserves up to 240. Two shares fill at 54 and one at 59. The remaining share rests at 60. Bob spent 167 and has 148 reserved including his earlier bids. |
+| 5 | Bob cancels his three open orders in Portfolio. | Zero reserves. He still holds three YES. |
+| 6 | Bob buys the NO at 47, then lists three YES at 55 and one NO at 49. | Four shares are offered back. |
+| 7 | Alice buys all four at those prices and merges three pairs. | Both traders recover their starting credits. The book is empty, eight shares traded and collateral is zero. |
+
+The balanced round trip is a deliberate test of conservation, not evidence of demand or profitability. The automated path also retries the exact same request keys and checks the journal. Use a fresh isolated schema to repeat from an empty history. Do not reset existing accounts or edit postings.

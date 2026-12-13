@@ -1,0 +1,132 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import type { MarketDetail, Portfolio } from '../src/api';
+import { assertAccessible, assertReflow } from './accessibility';
+import { csrf, login, testDatabase } from './fixtures';
+
+const market = 'resolution-harbour';
+const path = '/api/markets/' + market;
+
+async function command(page: Page, endpoint: string, key: string, data?: unknown): Promise<number> {
+  const response = await page.request.post(path + endpoint, {
+    headers: { ...await csrf(page.request), 'Idempotency-Key': key }, data,
+  });
+  expect(response.status()).toBe(200);
+  return (await response.json()).result;
+}
+
+async function portfolio(page: Page): Promise<Portfolio> {
+  const response = await page.request.get('/api/portfolio');
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
+test('synthetic liquidity: sweep two prices, release the remainder and unwind both outcomes', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const maker = await browser.newContext();
+  const taker = await browser.newContext({ viewport: { width: 320, height: 780 } });
+  const alice = await maker.newPage();
+  const bob = await taker.newPage();
+  const db = testDatabase();
+  await db.connect();
+  try {
+    await Promise.all([login(alice, 'alice'), login(bob, 'bob')]);
+    const startA = await portfolio(alice);
+    const startB = await portfolio(bob);
+    const book = async (): Promise<MarketDetail> => (await bob.request.get(path)).json();
+    const order = (page: Page, key: string, side: 'BUY' | 'SELL', outcome: 'YES' | 'NO', price: number, quantity: number) =>
+      command(page, '/orders', key, { side, outcome, price, quantity });
+    const reconcile = async (collateral: number) => {
+      const a = await portfolio(alice);
+      const b = await portfolio(bob);
+      const { rows } = await db.query(`
+        with movements as (
+          select debit_account as account, -amount as delta from credit_journal where market_id = $1
+          union all select credit_account, amount from credit_journal where market_id = $1
+        )
+        select account, sum(delta)::int as delta from movements group by account
+      `, [market]);
+      const changes = Object.fromEntries(rows.map(row => [row.account, row.delta]));
+      expect(changes['collateral/' + market]).toBe(collateral);
+      expect(changes['available/alice']).toBe(a.available - startA.available);
+      expect(changes['available/bob'] ?? 0).toBe(b.available - startB.available);
+      expect(changes['reserved/bob'] ?? 0).toBe(b.reserved - startB.reserved);
+      expect(changes['reserved/alice'] ?? 0).toBe(a.reserved - startA.reserved);
+      expect(a.available + a.reserved + b.available + b.reserved + collateral)
+        .toBe(startA.available + startA.reserved + startB.available + startB.reserved);
+      for (const outcome of ['YES', 'NO']) {
+        const total = [...a.positions, ...b.positions].filter(p => p.marketId === market && p.outcome === outcome)
+          .reduce((sum, p) => sum + p.available + p.reserved, 0);
+        expect(total * 100).toBe(collateral);
+      }
+    };
+
+    await bob.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
+    await expect(bob.getByText('No resting orders.')).toBeVisible();
+    const price = bob.getByLabel('Price (credits)');
+    await price.fill('60');
+    await expect(bob.getByText(/No match at this limit/)).toBeVisible();
+    await command(alice, '/pairs', 'inventory', { operation: 'MINT', quantity: 3 });
+    // Add the more expensive offer first to distinguish price priority from arrival order.
+    await order(alice, 'yes-high', 'SELL', 'YES', 59, 1);
+    await order(alice, 'yes-low', 'SELL', 'YES', 54, 2);
+    await order(alice, 'no-offer', 'SELL', 'NO', 47, 1);
+    const bidYes = await order(bob, 'yes-bid', 'BUY', 'YES', 49, 1);
+    const bidNo = await order(bob, 'no-bid', 'BUY', 'NO', 39, 1);
+    await reconcile(300);
+    expect((await book()).market).toMatchObject({ volume: 0, yesAsk: 54, noAsk: 47 });
+    const best = bob.getByRole('button', { name: /YES ask.*54/ });
+    await expect(best).toBeEnabled({ timeout: 10_000 });
+    await best.click();
+    await expect(price).toHaveValue('54');
+    await expect(price).toBeFocused();
+    await price.fill('60');
+    await bob.getByLabel('Quantity', { exact: true }).fill('4');
+    await expect(bob.getByText(/3 of 4 could fill for 167 credits spent. 1 would wait/)).toBeVisible();
+    await bob.getByRole('button', { name: 'Review order' }).click();
+    await expect(bob.getByText(/Reserve up to 240 credits/)).toBeVisible();
+    await assertAccessible(bob, 'multi-level order review');
+    await assertReflow(bob);
+    const incoming = bob.waitForRequest(r => r.method() === 'POST' && r.url().endsWith(path + '/orders'));
+    await bob.getByRole('button', { name: 'Place limit order' }).click();
+    await expect(bob.getByRole('status')).toContainText('Partially filled · 3 of 4 filled.');
+    const sent = await incoming;
+    const key = await sent.headerValue('Idempotency-Key');
+    expect(key).toBeTruthy();
+    const sequence = await command(bob, '/orders', key!, sent.postDataJSON());
+    const filled = await portfolio(bob);
+    expect(filled.orders.find(o => o.marketId === market && o.sequence === sequence)?.remaining).toBe(1);
+    expect(filled.reserved - startB.reserved).toBe(148);
+    expect(filled.available - startB.available).toBe(-315);
+    const snapshot = await book();
+    expect(snapshot.market.volume).toBe(3);
+    expect(snapshot.prints.map(p => [p.price, p.quantity])).toEqual([[59, 1], [54, 2]]);
+    await reconcile(300);
+
+    await bob.getByRole('combobox', { name: 'Side', exact: true }).selectOption('SELL');
+    await price.fill('60');
+    await expect(bob.getByText(/Self-trades are rejected/)).toBeVisible();
+    for (const id of [sequence, bidYes, bidNo]) {
+      const endpoint = '/orders/' + id + '/cancel';
+      expect(await command(bob, endpoint, 'release-' + id)).toBe(1);
+      expect(await command(bob, endpoint, 'release-' + id)).toBe(1);
+    }
+    expect((await portfolio(bob)).reserved).toBe(startB.reserved);
+    expect((await portfolio(bob)).available).toBe(startB.available - 167);
+    await order(bob, 'take-no', 'BUY', 'NO', 47, 1);
+    await order(bob, 'resell-yes', 'SELL', 'YES', 55, 3);
+    await order(bob, 'resell-no', 'SELL', 'NO', 49, 1);
+    await order(alice, 'recover-yes', 'BUY', 'YES', 55, 3);
+    await order(alice, 'recover-no', 'BUY', 'NO', 49, 1);
+    await command(alice, '/pairs', 'release-inventory', { operation: 'MERGE', quantity: 3 });
+    await reconcile(0);
+    expect((await book()).levels).toEqual([]);
+    expect((await book()).market.volume).toBe(8);
+    expect((await portfolio(alice)).available).toBe(startA.available);
+    expect((await portfolio(bob)).available).toBe(startB.available);
+    const result = await db.query("select balance::int as balance from credit_account where id = 'collateral/' || $1", [market]);
+    expect(result.rows).toEqual([{ balance: 0 }]);
+  } finally {
+    await Promise.all([maker.close(), taker.close(), db.end()]);
+  }
+});

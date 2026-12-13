@@ -36,14 +36,15 @@ export function Discovery({ markets, watched, filter, change, open }: {
       ? results.length + ' fictional market' + (results.length === 1 ? '' : 's') + ' · Prices in virtual credits'
       : saved && !watched.length ? 'Your watchlist is empty. Open a market and choose Add to watchlist.'
       : 'No matches. Try another question or clear the filters.'}</p>
-    <div className="event-grid">{results?.map(m => <button className="card event" key={m.id}
+    <div className="event-grid">{results?.map(m => <button className="card event" data-category={m.category} key={m.id}
       onClick={() => open(m.id)}>
-      <span className="market-meta">{m.category}<span className={m.status === 'OPEN' ? 'tag open' : 'tag'}>{m.status}</span></span>
+      <span className="market-meta"><span className="sector">{m.category}</span><span className={m.status === 'OPEN' ? 'tag open' : 'tag'}>{m.status}</span></span>
       <strong>{m.question}</strong>
       {m.status === 'OPEN' && <span className="quotes">
         <span>YES ask <b>{m.yesAsk ?? '—'}</b></span><span>NO ask <b>{m.noAsk ?? '—'}</b></span>
       </span>}
-      <small>{m.volume.toLocaleString('en')} share{m.volume === 1 ? '' : 's'} traded · Cutoff {date(m.closesAt)}</small>
+      <small className="market-foot"><span>{m.volume.toLocaleString('en')} share{m.volume === 1 ? '' : 's'} traded</span>
+        <time dateTime={m.closesAt}>Cutoff {date(m.closesAt)}</time></small>
       {!m.automatic && <small>Practice only · No automatic settlement</small>}
     </button>)}</div>
     <p className="muted">An ask is the lowest listed selling price. A dash means no offer. All activity is synthetic.</p>
@@ -63,6 +64,7 @@ function Prices({ detail, outcome }: { detail: MarketDetail; outcome: Outcome })
     {latest ? <>
       <p>Last {latest.price} credits · {date(latest.acceptedAt)}</p>
       {prints.length > 1 && <svg viewBox="0 0 300 104" aria-hidden="true">
+        <path d="M2 2 H298 M2 52 H298 M2 102 H298" stroke="currentColor" opacity=".22" strokeDasharray="3 3" />
         <polyline fill="none" stroke="currentColor" strokeWidth="2.5"
           points={prints.slice().reverse().map((p, i) => (2 + 296 * i / (prints.length - 1)) + ',' + (102 - p.price)).join(' ')} />
       </svg>}

@@ -50,6 +50,8 @@ npm run dev
 
 Open [the local exchange](http://127.0.0.1:5173/). Local setup generates separate passwords for `alice` and `bob` in the private, ignored `.forecast-local/secure-accounts.properties` file. Use separate browser profiles for the two traders. The server and browser tooling bind to loopback. Use `FORECAST_API_PORT` in both terminals if port 8080 is occupied. A fresh database or schema gives both traders 1,000 virtual credits.
 
+For a two-trader order book exercise, follow the [repeatable liquidity drill](docs/INTERNAL_PRODUCT.md#repeatable-liquidity-drill). The automated version runs only in the isolated browser suite.
+
 For the staff workflow, use `market-author` and `market-reviewer`. In your authenticator app, manually add each account as time-based with its own `.otp` setup key from the same private file (six digits, 30-second period, SHA-1). Use its generated code with the account password at sign-in. Wait for the next code before signing into the same staff account again. The author drafts a market and the reviewer reviews and opens it. Use separate browser profiles to keep the staff sessions independent.
 
 Use `resolver` and `resolution-reviewer` for outcome decisions, with their own generated passwords and authenticator setup keys. To exercise the workflow, create a fictional market with a near-term cutoff, a distinct fallback source, and a later evidence deadline. Open it with the market reviewer, trade with the test accounts, then record and review evidence after cutoff. The real local app enforces the 48-hour challenge window. The automated browser test advances a clock available only on the test classpath.
