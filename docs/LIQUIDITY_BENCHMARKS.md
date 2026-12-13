@@ -1,0 +1,27 @@
+# Synthetic liquidity benchmarks
+
+## Scope and acceptance criteria
+
+13 December 2026. Measure local, synchronous trading transactions against isolated PostgreSQL schemas. Use synthetic traders and fully backed virtual shares. Do not activate the pilot, contact external systems, change matching policy or time HTTP requests.
+
+- Exercise balanced bursts, only bids, only asks, excess competing takers, a multi-level sweep, duplicate retries and cancellation of remaining orders. Include one-market and ten-market runs and a concurrent read of the existing analytics query.
+- Standard verification must run a small deterministic workload mix. An opt-in extended run adds 1,000, 5,000 and 10,000 logical orders with bounded workers. No production capacity claim or timing gate.
+- Require expected fill quantities, order counts, no overselling, complete backing, journal reconciliation, reserve release and identical replay in a second schema. Stop on unexpected rejection, timeout, inconsistent snapshot or mismatched results. Never report a failed scenario as a successful timing sample.
+- Report aggregate throughput, mean, p50, p95 and p99 order service times, cancellation and snapshot timing, errors and order participation in fills. Exclude setup, minting, deliberate duplicates, validation and replay from order timing. No credentials, personal data, raw ledger dumps or uploaded artifacts.
+
+## Running and reading the suite
+
+Run `./local/with-db.sh verify` with the usual local prerequisites. Set `FORECAST_BENCHMARK=extended` before the command to include the longer comparisons. On GitHub, open the backend integration step in CI and search for `BENCH `. Extended runs include the six standard scenarios.
+
+| Mode | Traders | Orders per scenario | Markets | Workload |
+| --- | ---: | ---: | ---: | --- |
+| Standard | 10 | 100 | 1 | 100 bids, 100 asks, 20 asks then 80 competing bids, or 99 asks then a 66-share sweep |
+| Standard | 10 | 100 | 1 or 10 | Balanced, with concurrent analytics only on ten markets |
+| Extended | 50 | 1,000 | 1 or 10 | Balanced, plus a repeat on one market with concurrent analytics |
+| Extended | 100 or 250 | 5,000 or 10,000 respectively | 10 | Balanced |
+
+Each synthetic user starts with 10,000 virtual credits. Sellers mint inventory through the engine. Balanced orders alternate one-share asks and bids at 50 across distinct sellers and buyers. Up to eight workers draw from each batch without think time. The business clock stays fixed. The concurrent reader starts with the workers and waits 100 ms between snapshots. The first read may see an empty book.
+
+Throughput divides logical orders by summed batch wall time from worker release to last return. Latencies use a monotonic clock around synchronous calls, including connection and lock waits. Each millisecond field lists mean/p50/p95/p99 using nearest ranks for percentiles. The snapshot field repeats a single post-order measurement. Concurrent reads are separate. A missing sample is n/a. Filled orders count both sides, fills count each match once. Remaining orders are cancelled in a separate batch. Each batch retries its first command outside timing.
+
+Only compare complete successful runs. Check for all six or eleven lines and a passing job. Each successful scenario has zero errors by construction. Engine errors fail the test. Replay compares journal order within each market because independent markets can interleave posting IDs. The shared runner, JVM warm-up, fixed scenario order and database cache affect timings. Repeat matched comparisons before drawing conclusions about contention or analytics overhead.
