@@ -200,7 +200,7 @@ main a { color: #155542; text-underline-offset: .2em; }
 .market-title h1 { font-size: 1.6rem; }
 .market-tools { justify-content: space-between; }
 .market-tools button { padding-inline: .55rem; font-size: .875rem; }
-.quote-strip { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .5rem; margin-bottom: .85rem; }
+.quote-strip { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .5rem; margin-block: .85rem; }
 .quote-strip button, .book button { background: #e4f4ed; color: #154f3a; border-color: #608d79; }
 .quote-strip button + button, .book button.ask { background: #fff0e6; color: #783813; border-color: #b67957; }
 .quote-strip button { display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left;
@@ -215,10 +215,13 @@ main a { color: #155542; text-underline-offset: .2em; }
 .depth-note { background: #f0f5f3; padding: .75rem; border-radius: .5rem; margin-block: .85rem; }
 .depth-note p { margin-block: .3rem; }
 @media (max-width: 43rem) {
-  .market-title { margin-block: .6rem; }
+  .market-title { margin-block: .4rem; gap: .25rem; }
   .market-title h1 { font-size: 1rem; display: inline; margin-left: .4rem; letter-spacing: normal; }
   .market-title .balance { width: 100%; justify-content: space-between; }
   .market-title .balance dd { font-size: 1rem; }
+  .market-title .balance { gap: .4rem; }
+  .market-title .balance > div { display: flex; align-items: baseline; gap: .25rem; flex-wrap: wrap; }
+  .market-title .balance dt { font-size: .8125rem; }
   .market-tools { gap: .25rem; margin-bottom: .6rem; }
   .market-tools button { padding-inline: .35rem; min-height: 42px; }
   .market-heading, .ticket, .book { padding: .75rem; }

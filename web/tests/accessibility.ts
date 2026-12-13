@@ -38,8 +38,8 @@ export async function measureJourney(page: Page, step: 'discovery' | 'ticket' | 
       expect.soft(bounds.hiddenRight, step + ' should fit at ' + width).toBe(0);
       expect.soft(bounds.tableOverflow, step + ' should not require panning at ' + width).toBe(0);
     }
-    if (step === 'ticket') expect.soft(bounds.top, 'Ticket starts on the first screen at ' + width)
-      .toBeLessThan(width === 1280 ? 900 : 780);
+    if (step === 'ticket') expect.soft(bounds.bottom, 'Entire price field fits on the first screen at ' + width)
+      .toBeLessThanOrEqual(width === 1280 ? 900 : 780);
     if (step === 'discovery') expect.soft(bounds.top).toBeLessThan(780);
     console.log('Journey layout', step, JSON.stringify(bounds));
   }

@@ -35,4 +35,4 @@ Require initial discovery within the narrow viewport, direct ticket and receipt 
 
 ### Open-market ticket, 13 December 2026
 
-Extend the geometry checks to the price field on an open market. Its top must be within the initial viewport at 320, 360 and 1280 CSS pixels in the reference scenario. Retain the ticket shortcut, keyboard order, review step and independent proposal checks. The synthetic liquidity test exercises the new best-offer control, input focus, multi-level review, accessibility scan and narrow-screen reflow. Manual evaluation remains pending.
+Extend the geometry checks to the price field on an open market. The entire input must be within the initial viewport at 320, 360 and 1280 CSS pixels in the reference scenario. Retain the ticket shortcut, keyboard order, review step and independent proposal checks. The synthetic liquidity test exercises the new best-offer control, input focus, multi-level review, accessibility scan and narrow-screen reflow. Manual evaluation remains pending.

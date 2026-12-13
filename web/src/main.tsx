@@ -355,7 +355,6 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     {!closed && <div className="trade-grid">
       <form className="card ticket" aria-label="Limit order" onChange={() => setReview(false)} onSubmit={place}>
         <h2>Limit order</h2>
-        <QuoteStrip levels={levels} disabled={!ready} select={selectQuote} />
         <div className="form-grid">
           <label>Side<select id="order-side" value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
           <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
@@ -365,6 +364,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
             aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
         </div>
+        <QuoteStrip levels={levels} disabled={!ready} select={selectQuote} />
         {ready && amount && portfolio && <DepthEstimate levels={levels} orders={portfolio.orders}
           marketId={market.id} outcome={outcome} side={side} amount={amount} />}
         <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
