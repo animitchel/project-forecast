@@ -63,6 +63,10 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
 
     await bob.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
     await expect(bob.getByText('No resting orders.')).toBeVisible();
+    const bobSide = bob.getByRole('combobox', { name: 'Side', exact: true });
+    await bobSide.selectOption('SELL');
+    await expect(bob.getByRole('button', { name: /YES bid.*No bid/ })).toBeDisabled();
+    await bobSide.selectOption('BUY');
     const price = bob.getByLabel('Price (credits)');
     await price.fill('60');
     await expect(bob.getByText(/No match at this limit/)).toBeVisible();
@@ -75,6 +79,22 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     const bidNo = await order(bob, 'no-bid', 'BUY', 'NO', 39, 1);
     await reconcile(300);
     expect((await book()).market).toMatchObject({ volume: 0, yesAsk: 54, noAsk: 47 });
+    await alice.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
+    const side = alice.getByRole('combobox', { name: 'Side', exact: true });
+    await side.selectOption('SELL');
+    const quantity = alice.getByLabel('Quantity', { exact: true });
+    await quantity.fill('2');
+    await alice.getByRole('button', { name: /NO bid.*39/ }).press('Enter');
+    await expect(side).toHaveValue('SELL');
+    await expect(quantity).toHaveValue('2');
+    await expect(alice.getByLabel('Price (credits)')).toBeFocused();
+    await expect(alice.getByText(/1 of 2 could fill for 39 credits received/)).toBeVisible();
+    await alice.getByRole('button', { name: 'Review order' }).click();
+    await expect(alice.getByRole('button', { name: 'Place limit order' })).toBeEnabled();
+    await alice.getByRole('button', { name: /YES bid.*49/ }).click();
+    await expect(alice.getByRole('button', { name: 'Place limit order' })).toHaveCount(0);
+    await expect(alice.getByText(/1 of 2 could fill for 49 credits received/)).toBeVisible();
+
     const best = bob.getByRole('button', { name: /YES ask.*54/ });
     await expect(best).toBeEnabled({ timeout: 10_000 });
     await best.click();
@@ -103,8 +123,9 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     expect(snapshot.prints.map(p => [p.price, p.quantity])).toEqual([[59, 1], [54, 2]]);
     await reconcile(300);
 
-    await bob.getByRole('combobox', { name: 'Side', exact: true }).selectOption('SELL');
-    await price.fill('60');
+    await bobSide.selectOption('SELL');
+    await bob.getByRole('button', { name: /YES bid.*60/ }).click();
+    await expect(price).toHaveValue('60');
     await expect(bob.getByText(/Self-trades are rejected/)).toBeVisible();
     for (const id of [sequence, bidYes, bidNo]) {
       const endpoint = '/orders/' + id + '/cancel';

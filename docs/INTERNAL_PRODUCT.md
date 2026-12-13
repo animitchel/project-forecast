@@ -52,3 +52,9 @@ Run the [browser suite](../README.md#run-the-local-browser-exchange) for the aut
 | 7 | Alice buys all four at those prices and merges three pairs. | Both traders recover their starting credits. The book is empty, eight shares traded and collateral is zero. |
 
 The balanced round trip is a deliberate test of conservation, not evidence of demand or profitability. The automated path also retries the exact same request keys and checks the journal. Use a fresh isolated schema to repeat from an empty history. Do not reset existing accounts or edit postings.
+
+### Sell ticket shortcuts, 13 December 2026
+
+- Show best asks for Buy and best bids for Sell, independently for YES and NO. Disable a missing quote and never infer a price from the other outcome.
+- Selecting a shortcut preserves side and quantity, fills the outcome and price, returns focus to price and clears prior review. Require fresh review before submission.
+- In the synthetic drill after step 3, preview Alice selling NO at 39 and YES at 49 without placing either order. After step 4, verify Bob still sees the self-trade warning at 60.
