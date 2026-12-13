@@ -20,3 +20,13 @@ Virtual credit and real-money ledgers/environments are separate. Store currency/
 
 ## Recovery and operations
 Define backup retention, recovery point/time targets and capacity targets before public pilot. Test restore and replay, ledger invariants, market-writer failover and outbox recovery. Observe matching latency, rejection rate, backlog, ledger imbalance, reserve coverage and reconciliation breaks. Keep an emergency stop for new orders, separate from controlled refunds and withdrawals. No infrastructure or third-party integration is selected by this design.
+
+## Synthetic market liquidity
+
+The local web profile exposes `GET /api/staff/market-liquidity` only to the MFA-authenticated pilot operator. It works independently of the pilot switch. The operator opens **Market liquidity · synthetic fixtures** or requests a refresh. Category filtering and sorting use the same response without polling. The client hides the data if refresh fails.
+
+[MarketLiquidity](../src/main/java/com/projectforecast/web/MarketLiquidity.java) reads committed PostgreSQL state in a read-only repeatable-read transaction. One query aggregates activity and another aggregates current books using the same cutoff time. Both include only ordinary markets with publication state OPEN. Closed markets retain history. Open-order counts reflect stored status until cutoff processing releases the remainder. Books disappear at cutoff even if that processing is pending. The report returns market identifiers and aggregates only. The separate [rehearsal metrics](STAGE_4_PILOT_READINESS.md#internal-rehearsal-performance-dashboard) retain their cohort and time window.
+
+Each fill contributes two order observations and one matched quantity. Group by market and order sequence before counting. An order that first takes liquidity and then rests may later be a maker. Use the earliest taker sequence for that order and subtract its acceptance time from the execution command time. Immediate execution is zero seconds. Wait statistics exclude unexecuted orders. Fill and partial rates use executed quantities, so a cancelled remainder can count towards both a fill and a cancellation. Details are in the [acceptance plan](INTERNAL_PRODUCT.md#market-liquidity-analytics-13-december-2026).
+
+The snapshot scans local fixture history on demand. It stores no history, issues no trade commands and makes no participation or release claims. Benchmark larger workloads before adding automatic refresh, materialised summaries or new indexes.

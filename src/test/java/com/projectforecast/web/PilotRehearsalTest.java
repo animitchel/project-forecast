@@ -683,6 +683,56 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void marketLiquidityCountsEachFillOnceAndKeepsCancelledPartialExecutions() {
+        try (var f = new Fixture(temp, false)) {
+            var report = f.ctx.getBean(MarketLiquidity.class);
+            String id = "fictional-award";
+            f.db.sql("""
+                    insert into market(id, category, question, closes_at, publication_state)
+                    values ('draft-report', 'SPORTS', 'Draft', now() + interval '1 day', 'DRAFT')
+                    """).update();
+            var initial = report.snapshot();
+            assertThat(initial.markets()).extracting(m -> m.activity().id())
+                    .contains(id, "fictional-final").doesNotContain("draft-report", MARKET);
+            assertThat(initial.markets()).allSatisfy(m -> {
+                assertThat(m.activity().accepted()).isZero();
+                assertThat(m.activity().medianSeconds()).isNull();
+                assertThat(m.activity().meanSeconds()).isNull();
+                assertThat(m.books()).isEmpty();
+            });
+
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "inventory", 5));
+            f.trading.execute(TradeCommand.order(id, "alice", "low", YES, SELL, 54, 2));
+            long ask = f.trading.execute(TradeCommand.order(id, "alice", "high", YES, SELL, 59, 3));
+            var oneSided = report.snapshot().markets().stream().filter(m -> m.activity().id().equals(id)).findFirst().orElseThrow();
+            assertThat(oneSided.books().get("YES")).isEqualTo(new MarketLiquidity.Book(id, "YES", null, 54, 0, 5));
+            f.clock.now = f.clock.now.plusSeconds(30);
+            var sweep = TradeCommand.order(id, "bob", "sweep", YES, BUY, 60, 4);
+            assertThat(f.trading.execute(sweep)).isEqualTo(f.trading.execute(sweep));
+            f.trading.execute(TradeCommand.order(id, "bob", "bid", YES, BUY, 40, 2));
+            f.trading.execute(TradeCommand.order(id, "bob", "other", TradeCommand.Outcome.NO, BUY, 35, 1));
+            var live = report.snapshot().markets().stream().filter(m -> m.activity().id().equals(id)).findFirst().orElseThrow();
+            assertThat(live.books().get("YES")).isEqualTo(new MarketLiquidity.Book(id, "YES", 40, 59, 2, 1));
+            assertThat(live.books().get("NO")).isEqualTo(new MarketLiquidity.Book(id, "NO", 35, null, 1, 0));
+            assertThat(live.activity().openOrders()).isEqualTo(3);
+
+            f.trading.execute(TradeCommand.cancel(id, "alice", "cancel", ask));
+            var view = report.snapshot();
+            var row = view.markets().stream().filter(m -> m.activity().id().equals(id)).findFirst().orElseThrow();
+            assertThat(row.activity()).isEqualTo(new MarketLiquidity.Activity(id, "ENTERTAINMENT",
+                    "Will Blue Horizon win the fictional film award?", false, 5, 2, 2, 1, 2, 1, 2, 4, 20.0, 30.0));
+            assertThat(row.books().get("YES").ask()).isNull();
+            assertThat(view.markets()).filteredOn(m -> !m.activity().id().equals(id))
+                    .allSatisfy(m -> assertThat(m.activity().matchedShares()).isZero());
+            f.clock.now = Instant.parse("2100-01-01T00:00:00Z");
+            var closed = report.snapshot().markets().stream().filter(m -> m.activity().id().equals(id)).findFirst().orElseThrow();
+            assertThat(closed.activity().closed()).isTrue();
+            assertThat(closed.books()).isEmpty();
+            assertThat(closed.activity().matchedShares()).isEqualTo(4);
+        }
+    }
+
+    @Test
     void measuresDistinctTradingParticipantsAndSupportAcrossTheRehearsalWindow() {
         try (var f = new Fixture(temp, true)) {
             assertThat(f.metrics().state()).isEqualTo("NOT_STARTED");
@@ -720,6 +770,8 @@ class PilotRehearsalTest {
             f.trading.execute(TradeCommand.order(MARKET, later, "late", YES, BUY, 70, 1));
             f.trading.execute(TradeCommand.cancel(MARKET, maker, "cancel-partial", ask));
             var expected = new PilotMetrics.Trading(4, 3, 3, 20.0, 5, 0, 3, 2, 3, 3);
+            assertThat(f.ctx.getBean(MarketLiquidity.class).snapshot().markets())
+                    .noneMatch(m -> m.activity().id().equals(MARKET));
             assertThat(f.metrics().trading()).isEqualTo(expected);
             assertThat(f.metrics().startsAt().toInstant()).isEqualTo(start);
             assertThat(f.metrics().observedAt().toInstant()).isEqualTo(f.clock.now);
