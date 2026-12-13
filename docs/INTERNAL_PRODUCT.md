@@ -30,3 +30,9 @@ Measure the first market, the limit ticket, the cancellation control and a settl
 - Offer a short, optional explanation of virtual credits, matching, reserves and settlement, with a route to reopen it. No onboarding step should place an order.
 - Show recent personal executions, cancellations, published resolution milestones, challenge decisions and settlements in an in-app view with market links. Use committed data and filter by account, rehearsal scope and preferences. Never disclose another trader's details or unpublished decisions. No email, push delivery, tracking scripts or sensitive browser storage.
 - Exercise persistence, isolation, denials, navigation and reflow in Playwright, retaining reconciliation and recovery checks in CI.
+
+## Design and liquidity acceptance, 13 December 2026
+
+Keep the existing local simulation and independent publication path. Prioritise price entry for an open event and the resolution timeline after cutoff. On the reference event the price input should start within the first 780 CSS pixels at widths 320 and 360, and within 900 at 1280. Retain keyboard control, visible rules, accessible labels, explicit confirmation, warnings and page reflow. Show real quotes on both sides, including unavailable states. Never suggest a guaranteed fill.
+
+Use only the isolated Playwright schema and existing approved fictional Harbour Gauge fixture. Rehearse a fresh empty market, two-sided interest, two sell price levels, a partial fill with price improvement, duplicate replay, cancellation, reserve release, inventory recovery and a final merge. Assert the available plus reserved credit totals, collateral, individual positions and immutable postings. Exclude all synthetic results from organic participation metrics. No new web mutation endpoints, background traders, automatic account grants or live environment changes.

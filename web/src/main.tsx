@@ -1,3 +1,4 @@
+import { DepthEstimate, QuoteStrip } from './Liquidity';
 import { Account, Guide, Updates, usePreferences } from './Participant';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
@@ -219,7 +220,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         </nav>
     </TopBar>
     <main className="shell" id="main-content" tabIndex={-1}>
-      <div className="page-heading">
+      <div className={requested ? 'page-heading market-title' : 'page-heading'}>
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
           <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support'}</h1></div>
         {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
@@ -315,6 +316,14 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     }, sequence => 'Order #' + sequence + ' accepted.');
   }
 
+  function selectQuote(level: { side: Side; outcome: Outcome; price: number }) {
+    setReview(false);
+    setSide(level.side === 'SELL' ? 'BUY' : 'SELL');
+    setOutcome(level.outcome);
+    setPrice(String(level.price));
+    limitInput.current?.focus();
+  }
+
   function pairs(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -327,44 +336,26 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     <section className="card market-heading">
       <div className="market-meta"><span>{market.category}</span><span className={closed ? 'tag' : 'tag open'}>{closed ? 'Closed' : 'Open'}</span></div>
       <h2>{market.question}</h2>
-      <p className="muted">Cutoff {date(market.closesAt)}</p>
+      <div className="market-times">
+        <span>Cutoff {date(market.closesAt)}</span>
+        <span>{lastTrade ? `Last trade ${date(lastTrade)}` : 'No trades yet.'}</span>
+      </div>
       {detail.tradingPaused && !closed && <p className="notice">Pilot trading paused. You can still cancel unfilled orders.</p>}
-      <p className="muted">{lastTrade ? `Last trade ${date(lastTrade)}` : 'No trades yet.'}</p>
-      {!closed && <button className="primary" disabled={!ready}
-        onClick={() => document.getElementById('order-side')?.focus()}>Go to order ticket</button>}
-      <details className="rules">
-        <summary>Market rules · Version {rule.version}</summary>
-        <p>{rule.ruleText}</p>
-        <p className="muted">Evidence source: {rule.evidenceSource}</p>
-      </details>
+
+      <div className="market-actions">
+        {!closed && <button className="primary" disabled={!ready}
+          onClick={() => document.getElementById('order-side')?.focus()}>Go to order ticket</button>}
+        <details className="rules">
+          <summary>Market rules · Version {rule.version}</summary>
+          <p>{rule.ruleText}</p>
+          <p className="muted">Evidence source: {rule.evidenceSource}</p>
+        </details>
+      </div>
     </section>
-    <details className="card">
-      <summary>How to make your first prediction</summary>
-      <p>Use free practice credits only. You cannot buy, transfer or redeem them. Choose YES if you expect the event to happen, or NO otherwise.</p>
-      <p>Choose a selling offer or enter your own maximum buy price. A match needs a seller of the same outcome.
-        Unfilled orders reserve credits until cancelled or closed. You can cancel the remainder in Portfolio.</p>
-      {detail.settlementTerms && <p>For example, buying one YES at 40 costs 40 if filled at that price. If held to settlement,
-        YES pays {detail.settlementTerms.winningPayout}, NO pays zero and VOID pays {detail.settlementTerms.voidPayout} credits.</p>}
-    </details>
-    <MarketPrices detail={detail} />
-    <TraderResolution marketId={market.id} closed={closed} />
-    <div className="trade-grid">
-      <section className="card">
-        <h2>Order book</h2>
-        {levels.length === 0 ? <p className="muted">No resting orders.</p> :
-          <Table headings={['Outcome', 'Side', 'Price', 'Shares']} rows={levels.map(level =>
-            [level.outcome, level.side, <button disabled={!ready}
-              aria-label={'Use ' + level.outcome + ' ' + level.side + ' quote at ' + level.price}
-              onClick={() => {
-                setReview(false);
-                setSide(level.side === 'SELL' ? 'BUY' : 'SELL');
-                setOutcome(level.outcome);
-                setPrice(String(level.price));
-                limitInput.current?.focus();
-              }}>{level.price}</button>, number.format(level.quantity)])} />}
-      </section>
-      <form className="card" aria-label="Limit order" onChange={() => setReview(false)} onSubmit={place}>
+    {!closed && <div className="trade-grid">
+      <form className="card ticket" aria-label="Limit order" onChange={() => setReview(false)} onSubmit={place}>
         <h2>Limit order</h2>
+        <QuoteStrip levels={levels} disabled={!ready} select={selectQuote} />
         <div className="form-grid">
           <label>Side<select id="order-side" value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
           <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
@@ -374,6 +365,8 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
             aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
         </div>
+        {ready && amount && portfolio && <DepthEstimate levels={levels} orders={portfolio.orders}
+          marketId={market.id} outcome={outcome} side={side} amount={amount} />}
         <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
         {review && amount && <div id="review-summary" className="notice" aria-live="polite">
           <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
@@ -384,17 +377,38 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
         <button className="primary" disabled={!canSubmit} aria-describedby={review ? 'order-validation review-summary' : 'order-validation'}>
           {review ? 'Place limit order' : 'Review order'}</button>
       </form>
-    </div>
-    <form className="card" aria-label="Complete pairs" onSubmit={pairs}>
-      <h2>Complete pairs</h2>
-      <p className="muted">Minting one YES and one NO locks 100 credits. Merging releases 100 credits per available pair.</p>
-      <div className="inline-form">
-        <label>Pair action<select name="operation"><option value="MINT">Mint</option><option value="MERGE">Merge</option></select></label>
-        <label>Pairs<input name="pairs" type="number" min="1" max="1000000" step="1" defaultValue="1" required /></label>
-        <button disabled={!ready} aria-describedby="pair-availability">Submit pair action</button>
-      </div>
-      <p className="muted" id="pair-availability" aria-live="polite">{unavailableReason}</p>
-    </form>
+      <section className="card book">
+        <h2>Order book</h2>
+        <p className="muted">Select a price to fill in the ticket. Review before submitting.</p>
+        {levels.length === 0 ? <p className="muted">No resting orders.</p> :
+          <Table headings={['Outcome', 'Side', 'Price', 'Shares']} rows={levels.map(level =>
+            [level.outcome, level.side, <button disabled={!ready} className={level.side === 'BUY' ? 'bid' : 'ask'}
+              aria-label={'Use ' + level.outcome + ' ' + level.side + ' quote at ' + level.price}
+              onClick={() => selectQuote(level)}>{level.price}</button>, number.format(level.quantity)])} />}
+      </section>
+    </div>}
+    <TraderResolution marketId={market.id} closed={closed} />
+    <MarketPrices detail={detail} />
+    {!closed && <>
+      <details className="card">
+        <summary>How to make your first prediction</summary>
+        <p>Use free practice credits only. You cannot buy, transfer or redeem them. Choose YES if you expect the event to happen, or NO otherwise.</p>
+        <p>Choose a selling offer or enter your own maximum buy price. A match needs a seller of the same outcome.
+          Unfilled orders reserve credits until cancelled or closed. You can cancel the remainder in Portfolio.</p>
+        {detail.settlementTerms && <p>For example, buying one YES at 40 costs 40 if filled at that price. If held to settlement,
+          YES pays {detail.settlementTerms.winningPayout}, NO pays zero and VOID pays {detail.settlementTerms.voidPayout} credits.</p>}
+      </details>
+      <form className="card" aria-label="Complete pairs" onSubmit={pairs}>
+        <h2>Complete pairs</h2>
+        <p className="muted">Minting one YES and one NO locks 100 credits. Merging releases 100 credits per available pair.</p>
+        <div className="inline-form">
+          <label>Pair action<select name="operation"><option value="MINT">Mint</option><option value="MERGE">Merge</option></select></label>
+          <label>Pairs<input name="pairs" type="number" min="1" max="1000000" step="1" defaultValue="1" required /></label>
+          <button disabled={!ready} aria-describedby="pair-availability">Submit pair action</button>
+        </div>
+        <p className="muted" id="pair-availability" aria-live="polite">{unavailableReason}</p>
+      </form>
+    </>}
   </div>;
 }
 
