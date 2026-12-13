@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "build": "tsc --noEmit && vite build",
     "browser:install": "node scripts/browser.mjs install",
-    "test": "node scripts/browser.mjs test"
+    "review:device": "npm run build && node scripts/device-review.mjs",
+    "test": "node --test scripts/device-review.test.mjs && node scripts/browser.mjs test"
   },
   "dependencies": {
     "react": "19.3.1",

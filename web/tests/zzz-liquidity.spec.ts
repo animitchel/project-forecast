@@ -22,9 +22,9 @@ async function portfolio(page: Page): Promise<Portfolio> {
 }
 
 test('synthetic liquidity: sweep two prices, release the remainder and unwind both outcomes', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const maker = await browser.newContext();
-  const taker = await browser.newContext({ viewport: { width: 320, height: 780 } });
+  const taker = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 780 } });
   const alice = await maker.newPage();
   const bob = await taker.newPage();
   const db = testDatabase();
@@ -61,7 +61,18 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
       }
     };
 
-    await bob.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
+    // Touch emulation is a regression check. Physical device observations are recorded separately.
+    const connection = await taker.newCDPSession(bob);
+    await connection.send('Network.enable');
+    await connection.send('Network.emulateNetworkConditions', {
+      offline: false, latency: 150, downloadThroughput: 48_000, uploadThroughput: 16_000, connectionType: 'cellular3g',
+    });
+    const writes: string[] = [];
+    bob.on('request', request => {
+      const endpoint = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && endpoint.startsWith(path + '/orders')) writes.push(endpoint);
+    });
+    await bob.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).tap();
     await expect(bob.getByText('No resting orders.')).toBeVisible();
     const bobSide = bob.getByRole('combobox', { name: 'Side', exact: true });
     await bobSide.selectOption('SELL');
@@ -97,13 +108,14 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
 
     const best = bob.getByRole('button', { name: /YES ask.*54/ });
     await expect(best).toBeEnabled({ timeout: 10_000 });
-    await best.click();
+    await best.tap();
     await expect(price).toHaveValue('54');
     await expect(price).toBeFocused();
     await price.fill('60');
     await bob.getByLabel('Quantity', { exact: true }).fill('4');
     await expect(bob.getByText(/3 of 4 could fill for 167 credits spent. 1 would wait/)).toBeVisible();
-    await bob.getByRole('button', { name: 'Review order' }).click();
+    await bob.getByRole('button', { name: 'Review order' }).tap();
+    expect(writes).toEqual([]);
     await expect(bob.getByText(/Reserve up to 240 credits/)).toBeVisible();
     // Simulate a disappearing book without mutating either trader's resting orders.
     const displayed = await book();
@@ -121,7 +133,7 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     await assertAccessible(bob, 'multi-level order review');
     await assertReflow(bob);
     const incoming = bob.waitForRequest(r => r.method() === 'POST' && r.url().endsWith(path + '/orders'));
-    await bob.getByRole('button', { name: 'Place limit order' }).click();
+    await bob.getByRole('button', { name: 'Place limit order' }).tap();
     await expect(bob.getByRole('status')).toContainText('Partially filled · 3 of 4 filled.');
     const sent = await incoming;
     const key = await sent.headerValue('Idempotency-Key');
@@ -140,7 +152,25 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     await bob.getByRole('button', { name: /YES bid.*60/ }).click();
     await expect(price).toHaveValue('60');
     await expect(bob.getByText(/Self-trades are rejected/)).toBeVisible();
-    for (const id of [sequence, bidYes, bidNo]) {
+    await bob.getByRole('button', { name: 'Portfolio', exact: true }).tap();
+    await bob.getByRole('button', { name: /^Open orders/ }).tap();
+    const cancel = bob.getByRole('button', { name: new RegExp('Cancel order: .*BUY YES, limit 60, order ' + sequence + ',') });
+    await expect(cancel).toHaveAccessibleName(/release up to 60 credits$/);
+    const release = '/orders/' + sequence + '/cancel';
+    const cancellation = bob.waitForRequest(r => r.method() === 'POST' && r.url().endsWith(path + release));
+    await cancel.tap();
+    await expect(bob.getByRole('status')).toHaveText('1 unfilled share cancelled.');
+    await expect(cancel).toHaveCount(0);
+    expect(writes).toEqual([path + '/orders', path + release]);
+    const releaseKey = await (await cancellation).headerValue('Idempotency-Key');
+    expect(releaseKey).toBeTruthy();
+    expect(await command(bob, release, releaseKey!)).toBe(1);
+    const afterCancel = await portfolio(bob);
+    expect(afterCancel.reserved - startB.reserved).toBe(88);
+    expect(afterCancel.available - filled.available).toBe(60);
+    await reconcile(300);
+    await connection.detach();
+    for (const id of [bidYes, bidNo]) {
       const endpoint = '/orders/' + id + '/cancel';
       expect(await command(bob, endpoint, 'release-' + id)).toBe(1);
       expect(await command(bob, endpoint, 'release-' + id)).toBe(1);
