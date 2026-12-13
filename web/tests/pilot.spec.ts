@@ -51,16 +51,21 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     const harbour = report.getByRole('article', { name: /Harbour Gauge/ });
     await expect.poll(async () => (await (await operator.request.get(history)).json()).samples.length)
       .toBeGreaterThan(0);
+    expect((await (await operator.request.get(history)).json()).health.state).toBe('EMPTY');
     const endBucket = 6000000;
     const sample = (offset: number, matchedShares: number) => ({
       observedAt: new Date((endBucket - offset) * 300000).toISOString(), closed: false,
       matchedShares, filledOrders: 2, cancelled: 0, bid: 44, ask: null, bidShares: 5, askShares: 0,
     });
     await operator.route('**/staff/market-liquidity/history**', route => route.fulfill({ json: {
+      health: { state: 'INSUFFICIENT', reason: 'Waiting for three consecutive samples in the same category.' },
       intervalSeconds: 300, endBucket, samples: [sample(3, 1), sample(1, 5), sample(0, 8)],
     } }), { times: 1 });
     await harbour.getByText('Liquidity history').press('Enter');
     await expect(harbour.getByText('YES · Bids only for 2 consecutive samples')).toBeVisible();
+    await expect(harbour.getByText('YES · Insufficient evidence')).toBeVisible();
+    await harbour.getByText('How to read the indicator').press('Enter');
+    await expect(harbour.getByText(/Depth includes all prices/)).toBeVisible();
     await harbour.getByLabel('History metric').selectOption('matchedShares');
     await expect(harbour.getByText('Latest 3 · Peak 3 · 3/12 samples')).toBeVisible();
     await expect(harbour.locator('.sample-chart rect')).toHaveCount(1);
@@ -75,6 +80,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await harbour.getByRole('button', { name: 'Refresh history' }).click();
     await expect(harbour.getByRole('alert')).toContainText('History unavailable');
     await expect(harbour.locator('.sample-chart')).toHaveCount(0);
+    await expect(harbour.locator('.sample-health')).toHaveCount(0);
     await operator.route('**' + liquidity, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
     await report.getByRole('button', { name: 'Refresh snapshot' }).click();
     await expect(report.getByRole('alert')).toContainText('Snapshot unavailable');

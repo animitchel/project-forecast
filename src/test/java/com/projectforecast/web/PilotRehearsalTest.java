@@ -683,6 +683,49 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void sampledHealthDistinguishesPersistentDepthAndMissesBetweenSlotDisruptions() {
+        try (var f = new Fixture(temp, false)) {
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            String id = "fictional-award";
+            var start = f.clock.now;
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "stock", 6));
+            f.trading.execute(TradeCommand.order(id, "alice", "ask", YES, SELL, 52, 5));
+            long bid = f.trading.execute(TradeCommand.order(id, "bob", "bid", YES, BUY, 48, 5));
+            history.capture();
+            // An entire minute without a bid occurs between two observations.
+            f.clock.now = start.plusSeconds(60);
+            f.trading.execute(TradeCommand.cancel(id, "bob", "pull", bid));
+            f.clock.now = start.plusSeconds(120);
+            f.trading.execute(TradeCommand.order(id, "bob", "replace", YES, BUY, 48, 5));
+            for (int slot = 1; slot <= 2; slot++) {
+                f.clock.now = start.plusSeconds(300L * slot);
+                history.capture();
+            }
+            assertThat(history.history(id, YES).health().state()).isEqualTo(LiquidityHealth.State.HEALTHY);
+            assertThat(history.history(id, TradeCommand.Outcome.NO).health().state()).isEqualTo(LiquidityHealth.State.EMPTY);
+            long take = f.trading.execute(TradeCommand.order(id, "bob", "take", YES, BUY, 52, 5));
+            assertThat(f.db.sql("select remaining from trade_order where market_id = :id and sequence = :seq")
+                    .param("id", id).param("seq", take).query(Long.class).single()).isZero();
+            for (int slot = 3; slot <= 5; slot++) {
+                f.clock.now = start.plusSeconds(300L * slot);
+                history.capture();
+            }
+            assertThat(history.history(id, YES).health().state()).isEqualTo(LiquidityHealth.State.ONE_SIDED);
+            f.trading.execute(TradeCommand.order(id, "alice", "thin", YES, SELL, 52, 1));
+            for (int slot = 6; slot <= 8; slot++) {
+                f.clock.now = start.plusSeconds(300L * slot);
+                history.capture();
+            }
+            assertThat(history.history(id, YES).health().state()).isEqualTo(LiquidityHealth.State.LOW);
+            long partial = f.trading.execute(TradeCommand.order(id, "bob", "partial", YES, BUY, 52, 5));
+            assertThat(f.db.sql("select remaining from trade_order where market_id = :id and sequence = :seq")
+                    .param("id", id).param("seq", partial).query(Long.class).single()).isEqualTo(4L);
+            f.clock.now = Instant.parse("2100-01-01T00:00:00Z");
+            assertThat(history.history(id, YES).health().state()).isEqualTo(LiquidityHealth.State.CLOSED);
+        }
+    }
+
+    @Test
     void liquidityHistoryKeepsFirstObservationGapsAndBoundedScope() {
         try (var f = new Fixture(temp, false)) {
             var history = f.ctx.getBean(LiquidityHistory.class);

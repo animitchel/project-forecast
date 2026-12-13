@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,7 +19,7 @@ import com.projectforecast.TradeCommand.Outcome;
 @RestController
 @Profile("local-web")
 class LiquidityHistory {
-    private static final int SECONDS = 300;
+    static final int SECONDS = 300;
     private static final int SLOTS = 288;
     private final Clock clock;
     private final JdbcClient db;
@@ -33,10 +35,11 @@ class LiquidityHistory {
 
     record Sample(OffsetDateTime observedAt, boolean closed, long matchedShares, long filledOrders,
                   long cancelled, Integer bid, Integer ask, long bidShares, long askShares) {}
-    record History(long endBucket, int intervalSeconds, List<Sample> samples) {}
+    record History(long endBucket, int intervalSeconds, List<Sample> samples, LiquidityHealth health) {}
 
     @GetMapping("/api/staff/market-liquidity/history")
-    History history(@RequestParam String market, @RequestParam Outcome outcome) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public History history(@RequestParam String market, @RequestParam Outcome outcome) {
         var now = OffsetDateTime.now(clock);
         long end = Math.floorDiv(now.toEpochSecond(), SECONDS);
         var start = java.time.Instant.ofEpochSecond((end - SLOTS + 1) * SECONDS).atOffset(java.time.ZoneOffset.UTC);
@@ -49,7 +52,11 @@ class LiquidityHistory {
                 order by s.observed_at
                 """).param("id", market).param("outcome", outcome.name()).param("start", start)
                 .param("now", now).query(Sample.class).list();
-        return new History(end, SECONDS, rows);
+        boolean closed = db.sql("""
+                select closed or closes_at <= :now from market
+                where id = :id and publication_state = 'OPEN' and not pilot_only
+                """).param("now", now).param("id", market).query(Boolean.class).optional().orElse(false);
+        return new History(end, SECONDS, rows, LiquidityHealth.assess(rows, now, closed));
     }
 
     void capture() {

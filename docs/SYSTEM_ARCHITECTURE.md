@@ -29,7 +29,7 @@ The local web profile exposes `GET /api/staff/market-liquidity` only to the MFA-
 
 [LiquidityDashboard](../src/main/java/com/projectforecast/web/LiquidityDashboard.java) serializes operator reads within each local web instance before acquiring a connection. Each refresh checks the published market list in a new read-only repeatable-read transaction. Reuse activity only when the market ID, command sequence, question, category and effective closure match. Recalculate changed markets in one batch, or all markets on cold start, zero reuse or more than 512 changes to bound SQL parameters. Always rebuild current books. Replace the in-memory aggregate map only after commit. Absent markets disappear with that replacement. On data access failure, discard the map and retry once via the original full query in a new transaction. A failed retry reaches the caller. The next request starts cold.
 
-The trading engine advances the market sequence atomically with order and fill changes. No trading path waits on the refresh monitor. Restart all local web instances when restoring, reseeding or correcting data outside the engine, since those operations can reuse a sequence. Each restart rebuilds on demand. Only per-market activity and version metadata survive between requests. There is no background poll or historical storage.
+The trading engine advances the market sequence atomically with order and fill changes. No trading path waits on the refresh monitor. Restart all local web instances when restoring, reseeding or correcting data outside the engine, since those operations can reuse a sequence. Each restart rebuilds on demand. Only per-market activity and version metadata survive between requests. The cache itself performs no polling. The separate sampler below persists bounded history.
 
 Each fill contributes two order observations and one matched quantity. Group by market and order sequence before counting. An order that first takes liquidity and then rests may later be a maker. Use the earliest taker sequence for that order and subtract its acceptance time from the execution command time. Immediate execution is zero seconds. Wait statistics exclude unexecuted orders. Fill and partial rates use executed quantities, so a cancelled remainder can count towards both a fill and a cancellation. Details are in the [acceptance plan](INTERNAL_PRODUCT.md#market-liquidity-analytics-13-december-2026).
 
@@ -40,5 +40,19 @@ In local web mode [LiquiditySampler](../src/main/java/com/projectforecast/web/Li
 [LiquidityHistory](../src/main/java/com/projectforecast/web/LiquidityHistory.java) stores the first successful observation per market, outcome and UTC five-minute bucket. V14 reuses 288 slots per side. Conditional upserts reject same-bucket retries and older samples. The operator-only GET `/api/staff/market-liquidity/history?market=resolution-harbour&outcome=YES` rechecks scope and reads the current and previous 287 buckets, oldest first. This bounds storage and visibility. Stopped sampling can leave expired rows on disk until their slots are reused.
 
 The chart shows one, six or 24 hours. YES and NO depth and spreads are independent. Market-wide totals are repeated on both sides and must never be summed across them. Changes are differences in lifetime counters between consecutive observed slots. A partial order counts when first executed. A cancelled remainder may also count as a cancellation. Missing baselines, gaps and declining counters have no delta. Missing sides have no spread. Closed markets have no executable depth. Repeated one-sided observations do not establish continuous conditions between samples.
+
+### Provisional book health
+
+The history endpoint checks current closure and [classifies the selected outcome](../src/main/java/com/projectforecast/web/LiquidityHealth.java) at request time in one read-only repeatable-read transaction. The last observed timestamp remains visible. The client refreshes on request. A closed market takes priority. No sample or a last observation older than five minutes means insufficient evidence. An empty book is reported immediately.
+
+| Indicator | Observation rule |
+| --- | --- |
+| Healthy | Three consecutive buckets with at least five shares on each side and spread at most four credits |
+| Limited | Latest two-sided observation falls between healthy and low thresholds |
+| Low liquidity | Three consecutive buckets with spread at least ten credits or fewer than two shares on either side, with both sides quoted |
+| One-sided | Three consecutive buckets with the same side missing and the other quoted |
+| Insufficient evidence | A required run is incomplete, interrupted or stale |
+
+Depth sums all prices. The five-share scenario tests size and the best spread independently. A one-minute withdrawal can occur between samples with no visible change to either depth observation. Never interpret the indicator as continuous availability or a promise of best-price execution. It drives no orders, trading permissions, alerts or public labels.
 
 The [synthetic benchmark suite](LIQUIDITY_BENCHMARKS.md) exercises the transactional engine and repeatable-read dashboard in disposable schemas without starting the pilot.
