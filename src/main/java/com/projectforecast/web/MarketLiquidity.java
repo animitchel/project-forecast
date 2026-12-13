@@ -28,7 +28,26 @@ class MarketLiquidity {
     public Snapshot snapshot() {
         var observed = OffsetDateTime.now(clock);
         // Collapse both legs to one row per order before counting orders or measuring waits.
-        var activity = db.sql("""
+        var activity = activity(observed);
+        var books = books(observed);
+        return combine(observed, activity, books);
+    }
+
+    List<Activity> activity(OffsetDateTime observed) {
+        return db.sql(ACTIVITY).param("now", observed).query(Activity.class).list();
+    }
+
+    Map<String, Map<String, Book>> books(OffsetDateTime observed) {
+        return db.sql(BOOKS).param("now", observed).query(Book.class).list().stream()
+                .collect(Collectors.groupingBy(Book::marketId, Collectors.toMap(Book::outcome, Function.identity())));
+    }
+
+    static Snapshot combine(OffsetDateTime observed, List<Activity> activity, Map<String, Map<String, Book>> books) {
+        return new Snapshot(observed, activity.stream()
+                .map(row -> new Market(row, books.getOrDefault(row.id(), Map.of()))).toList());
+    }
+
+    static final String ACTIVITY = """
                 with markets as (
                     select id, category, question, (closed or closes_at <= :now) as closed
                     from market where publication_state = 'OPEN' and not pilot_only
@@ -60,9 +79,9 @@ class MarketLiquidity {
                        percentile_cont(0.5) within group (order by o.wait_seconds) as median_seconds
                 from markets m left join orders o on o.market_id = m.id
                 group by m.id, m.category, m.question, m.closed order by m.id
-                """).param("now", observed).query(Activity.class).list();
+                """;
 
-        var books = db.sql("""
+    static final String BOOKS = """
                 select m.id as market_id, o.outcome,
                        max(o.price) filter (where o.side = 'BUY') as bid,
                        min(o.price) filter (where o.side = 'SELL') as ask,
@@ -72,11 +91,7 @@ class MarketLiquidity {
                 where m.publication_state = 'OPEN' and not m.pilot_only and not m.closed
                   and m.closes_at > :now and o.status = 'OPEN'
                 group by m.id, o.outcome
-                """).param("now", observed).query(Book.class).list().stream()
-                .collect(Collectors.groupingBy(Book::marketId, Collectors.toMap(Book::outcome, Function.identity())));
-        return new Snapshot(observed, activity.stream()
-                .map(row -> new Market(row, books.getOrDefault(row.id(), Map.of()))).toList());
-    }
+                """;
 
     record Snapshot(OffsetDateTime observedAt, List<Market> markets) {}
     record Market(Activity activity, Map<String, Book> books) {}

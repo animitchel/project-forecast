@@ -42,6 +42,12 @@ class LiquidityBenchmarkTest {
             var snapshots = new Samples();
             assertThat(probe.read(snapshots.times::add)).isEqualTo(new Totals(n, open,
                     load.expectedFilledOrders(), load.expectedFills(), load.expectedFills()));
+            if (n >= 5000) {
+                profile(probe, n + "-initial");
+                var owner = IsolatedSchemas.owner(scenario.context, scenario.schema);
+                owner.sql("ANALYZE market, trade_order, trade_command, trade_fill").update();
+                profile(probe, n + "-analyzed");
+            }
             TradingScenario.assertInvariants(scenario.db);
             assertThat(scenario.db.sql("""
                     with legs as (
@@ -81,6 +87,21 @@ class LiquidityBenchmarkTest {
                     load.expectedFills(), load.expectedFilledOrders(), orders.summary(), open, cancels.summary(),
                     snapshots.summary(), reads.times.size(), reads.summary());
         }
+    }
+
+    private static void profile(LiquidityProbe probe, String phase) {
+        var times = probe.profile(7, phase);
+        System.out.printf("PROFILE %s count=%d begin_ms=%s activity_ms=%s books_ms=%s assembly_ms=%s total_ms=%s%n",
+                phase, times.size(), summary(times, LiquidityProbe.Timing::begin),
+                summary(times, LiquidityProbe.Timing::activity), summary(times, LiquidityProbe.Timing::books),
+                summary(times, LiquidityProbe.Timing::assembly), summary(times, LiquidityProbe.Timing::total));
+    }
+
+    private static String summary(List<LiquidityProbe.Timing> times,
+                                  java.util.function.ToLongFunction<LiquidityProbe.Timing> field) {
+        var samples = new Samples();
+        times.forEach(t -> samples.times.add(field.applyAsLong(t)));
+        return samples.summary();
     }
 
     private static final class Samples {
