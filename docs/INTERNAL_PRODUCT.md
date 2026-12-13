@@ -96,3 +96,10 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Preserve the operator role, MFA, response shape, ordering and exact full-report semantics. Only reuse per-market aggregate activity when sequence, visible metadata and effective closure still match. Recheck publication scope and live books on every read.
 - Serialize refreshes per application instance before opening the database transaction. Publish only a committed complete replacement. On incremental data access failure, clear state and try one fresh full read. Propagate full-read failure. Never serve the previous report on error.
 - Verify cold start, restart, concurrent refresh during trading, publication, retries, partial fills, cancellations, cutoff and recovery against the full query. Keep the trading transaction independent. Retain the benchmark comparisons.
+
+### Historical liquidity acceptance, 13 December 2026
+
+- In local web mode sample ordinary published virtual markets at startup and every five minutes. Persist only aggregate observations for YES and NO. Reuse the consistent dashboard read and keep sampling off the trading, cutoff and settlement paths.
+- Use a bounded 288-slot UTC ring per market and outcome. Keep the first successful observation in each bucket. Reject duplicate or older writes, persist both sides atomically and preserve data across restart. Never backfill missed time.
+- Provide operator-only reads with the existing MFA gate. Show last hour, six hours or 24 hours, executable spread and depth, changes in total matched shares, filled orders and cancellations. Compute changes only between adjacent observed buckets. Label market totals separately from outcome metrics. Distinguish empty, one-sided, closed and missing observations. Provide accessible values and a narrow-screen chart.
+- Test access, scope, duplicate capture, time gaps, wraparound, fills, cancellation, absence of executable quotes, browser reflow and failure handling. No automated liquidity rating, alerts or changes to trading rules.

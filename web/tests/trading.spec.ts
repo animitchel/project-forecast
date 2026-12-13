@@ -14,6 +14,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await login(alice, 'alice');
     await login(bob, 'bob');
     expect((await bob.request.get('/api/staff/market-liquidity')).status()).toBe(403);
+    expect((await bob.request.get('/api/staff/market-liquidity/history?market=fictional-award&outcome=YES')).status()).toBe(403);
     await measureJourney(bob, 'discovery', bob.locator('.event').first());
     await alice.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: market }).click();

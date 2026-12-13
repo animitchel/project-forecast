@@ -27,7 +27,7 @@ The [mobile portfolio](INTERNAL_PRODUCT.md#mobile-portfolio-13-december-2026) ad
 
 ## Next internal product task
 
-Review [synthetic benchmark results](LIQUIDITY_BENCHMARKS.md) before tuning the engine. Next, define which historical samples would help operators distinguish short bursts from persistent one-sided books. Keep health thresholds separate until repeated observations support them.
+Review [synthetic benchmark results](LIQUIDITY_BENCHMARKS.md) before tuning the engine. The [operator history](SYSTEM_ARCHITECTURE.md#historical-liquidity) shows sampled activity and depth over 24 hours. Next, evaluate sampling cost and whether five-minute observations distinguish short bursts from persistent one-sided books. Keep health thresholds separate until repeated observations support them.
 
 ### Deferred physical-device review
 

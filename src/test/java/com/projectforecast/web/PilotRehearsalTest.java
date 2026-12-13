@@ -683,6 +683,78 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void liquidityHistoryKeepsFirstObservationGapsAndBoundedScope() {
+        try (var f = new Fixture(temp, false)) {
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            String id = "fictional-award";
+            var start = f.clock.now;
+            f.db.sql("""
+                    insert into market(id, category, question, closes_at, publication_state)
+                    values ('draft-history', 'SPORTS', 'Draft', now() + interval '1 day', 'DRAFT')
+                    """).update();
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "inventory", 5));
+            long ask = f.trading.execute(TradeCommand.order(id, "alice", "ask", YES, SELL, 54, 3));
+            f.trading.execute(TradeCommand.order(id, "bob", "bid", YES, BUY, 40, 1));
+            history.capture();
+            assertThat(f.db.sql("select count(*) from liquidity_sample where market_id in ('draft-history', :pilot)")
+                    .param("pilot", MARKET).query(Long.class).single()).isZero();
+            assertThat(history.history(MARKET, YES).samples()).isEmpty();
+            assertThat(history.history(id, TradeCommand.Outcome.NO).samples()).singleElement()
+                    .satisfies(s -> assertThat(s.bid()).isNull());
+            f.clock.now = start.plusSeconds(30);
+            f.trading.execute(TradeCommand.order(id, "bob", "take", YES, BUY, 60, 2));
+            history.capture();
+            assertThat(history.history(id, YES).samples()).singleElement().satisfies(s -> {
+                assertThat(s.bid()).isEqualTo(40);
+                assertThat(s.ask()).isEqualTo(54);
+                assertThat(s.askShares()).isEqualTo(3);
+                assertThat(s.matchedShares()).isZero();
+            });
+            f.clock.now = start.plusSeconds(300);
+            history.capture();
+            f.trading.execute(TradeCommand.cancel(id, "alice", "cancel", ask));
+            f.clock.now = start.plusSeconds(900);
+            history.capture();
+            var restarted = new LiquidityHistory(f.clock, f.db, f.ctx.getBean(LiquidityDashboard.class),
+                    f.ctx.getBean(PlatformTransactionManager.class));
+            var rows = restarted.history(id, YES).samples();
+            assertThat(rows).extracting(s -> s.observedAt().toInstant())
+                    .containsExactly(start, start.plusSeconds(300), start.plusSeconds(900));
+            assertThat(rows.get(1).matchedShares()).isEqualTo(2);
+            assertThat(rows.get(1).filledOrders()).isEqualTo(2);
+            assertThat(rows.get(2).cancelled()).isOne();
+            assertThat(rows.get(2).ask()).isNull();
+            f.clock.now = start.plusSeconds(86400);
+            history.capture();
+            assertThat(history.history(id, YES).samples()).hasSize(3);
+            f.clock.now = start;
+            history.capture();
+            assertThat(history.history(id, YES).samples()).isEmpty();
+            f.clock.now = Instant.parse("2100-01-01T00:00:00Z");
+            history.capture();
+            assertThat(history.history(id, YES).samples()).singleElement().satisfies(s -> {
+                assertThat(s.closed()).isTrue();
+                assertThat(s.bid()).isNull();
+                assertThat(s.bidShares()).isZero();
+            });
+        }
+    }
+
+    @Test
+    void failedLiquidityCaptureRollsBackBothSidesAndCanRetry() {
+        try (var f = new Fixture(temp, false)) {
+            var owner = IsolatedSchemas.owner(f.ctx, f.schema);
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            owner.sql("alter table liquidity_sample add constraint fail_second check (outcome <> 'NO')").update();
+            assertThatThrownBy(history::capture).isInstanceOf(DataAccessException.class);
+            assertThat(f.db.sql("select count(*) from liquidity_sample").query(Long.class).single()).isZero();
+            owner.sql("alter table liquidity_sample drop constraint fail_second").update();
+            history.capture();
+            assertThat(history.history("fictional-award", YES).samples()).hasSize(1);
+        }
+    }
+
+    @Test
     void dashboardSerializesReadersWithoutBlockingTrading() throws Exception {
         try (var f = new Fixture(temp, false); var pool = Executors.newFixedThreadPool(2)) {
             var ready = new CountDownLatch(1);
@@ -1060,7 +1132,7 @@ class PilotRehearsalTest {
                             "pilotTestClock", Clock.class, () -> clock, definition -> definition.setPrimary(true)))
                     .run("--spring.flyway.schemas=" + schema, "--spring.datasource.hikari.schema=" + schema,
                             "--forecast.accounts-file=" + path.resolve("accounts.properties"),
-                            "--server.port=0", "--forecast.cutoff-delay=PT1H", "--forecast.settlement-delay=PT1H",
+                            "--server.port=0", "--forecast.liquidity-sampling=false", "--forecast.cutoff-delay=PT1H", "--forecast.settlement-delay=PT1H",
                             "--spring.main.banner-mode=off", "--logging.level.root=ERROR",
                             "--forecast.pilot-rehearsal=" + enabled);
             db = ctx.getBean(JdbcClient.class);
