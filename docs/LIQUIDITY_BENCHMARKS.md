@@ -62,3 +62,28 @@ The five-share fixture tests the difference between five available shares and a 
 - Each five-order cycle transfers five YES shares at 42, then returns them through two asks of two at 39 and three at 44. Advance the business clock one second per order. Both directions exchange 210 credits. Require zero residual depth, weighted prices of 42, buy slippage of three, sell slippage of zero and exact completion and gap counts.
 - Measure first and repeated read-only repeatable-read execution reports on each side. Alternate sides across seven measured repetitions after the first pass. Include connection, SQL, reconciliation and transaction completion. Exclude HTTP, setup and assertions. Report median and maximum in milliseconds. Preserve timeouts, verify balances and replay the complete history in a second schema before publishing timings. No production capacity inference.
 - Prepare test-only operator rules for persistent shortages, slippage, abrupt depth withdrawal and prolonged waits. Verify clear, repeated, interrupted, stale and closed cases, including differences between command-level interruptions and five-minute samples. No live alerts, automatic execution scans, polling changes or external delivery.
+
+### Test-only alert candidates
+
+Evaluate one fixed synthetic market, outcome and incoming side per rehearsal. Use a read-only transaction and the existing history scope. Require fresh evidence, reject duplicate or out-of-order evaluations and record only newly active conditions. A fresh clear observation rearms a condition. Stop on closure. Gaps must not count as evidence of recovery. Check these provisional examples using actual synthetic orders before proposing operator delivery.
+
+| Candidate | Rehearsal condition |
+| --- | --- |
+| Shortage | Existing low or one-sided rating, or three consecutive empty samples |
+| Slippage | At least five immediately executed shares in the last five minutes averaging at least three adverse credits per share against each taker's best fill |
+| Withdrawal | One cancellation releases at least five opposing shares in the last five minutes |
+| Waiting | At least one open order on the selected side remains entirely unfilled for five minutes |
+
+Use an exclusive lower and inclusive upper bound for rolling windows. An unfilled order can be intentional. A large cancellation is neither proof of misconduct nor proof of an empty book. These rules have no notifications, user identifiers, live scheduler or effect on trading. Calibrate against operator-reviewed histories before choosing thresholds or delivery policy.
+
+### First single-market measurements
+
+[13 December 2026 CI run](https://github.com/animitchel/project-forecast/actions/runs/49179024168). Each EXECUTION field is first read / median of seven subsequent reads / maximum of the seven, in milliseconds. BUY runs before SELL in each round. A first read can already benefit from warm caches.
+
+| Cumulative orders | BUY | SELL |
+| ---: | ---: | ---: |
+| 10,000 | 117.323 / 92.967 / 118.432 | 120.009 / 95.580 / 109.972 |
+| 50,000 | 186.639 / 179.689 / 215.790 | 191.509 / 178.709 / 188.360 |
+| 100,000 | 383.766 / 365.750 / 420.754 | 353.684 / 362.902 / 415.444 |
+
+At the final checkpoint each side had 20,000 depth interruptions and 19,999 recoveries under five minutes, each lasting four simulated seconds. The book ended empty. These are deliberately repeated cycles with two participants and no concurrent writes during measurement. Keep full replay on demand. This experiment does not establish a safe scan frequency across many markets.

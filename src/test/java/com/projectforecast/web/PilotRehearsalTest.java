@@ -683,6 +683,87 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void trialComparesBriefWithdrawalWithFiveMinuteSamplesAndSuppressesRepeats() {
+        try (var f = new Fixture(temp, false)) {
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            var execution = f.ctx.getBean(ExecutionQuality.class);
+            String id = "fictional-award";
+            var trial = new LiquidityAlertTrial(f.ctx, id, YES, BUY);
+            var now = f.clock.now;
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "stock", 5));
+            long ask = f.trading.execute(TradeCommand.order(id, "alice", "ask", YES, SELL, 44, 5));
+            history.capture();
+            assertThat(trial.evaluate(now.atOffset(ZoneOffset.UTC))).isEmpty();
+            f.clock.now = now.plusSeconds(60);
+            var pull = TradeCommand.cancel(id, "alice", "pull", ask);
+            assertThat(f.trading.execute(pull)).isEqualTo(5);
+            assertThat(f.trading.execute(pull)).isEqualTo(5);
+            f.clock.now = now.plusSeconds(120);
+            long replacement = f.trading.execute(TradeCommand.order(id, "alice", "replace", YES, SELL, 44, 5));
+            f.clock.now = now.plusSeconds(300);
+            history.capture();
+            assertThat(history.history(id, YES).samples()).extracting(LiquidityHistory.Sample::askShares)
+                    .containsExactly(5L, 5L);
+            assertThat(execution.inspect(id, YES, BUY, 44, 5).gaps())
+                    .isEqualTo(new ExecutionQuality.Gaps(1, 1, 1, 60000L));
+            var at = f.clock.now.atOffset(ZoneOffset.UTC);
+            assertThat(trial.evaluate(at)).containsExactly(LiquidityAlertTrial.Candidate.WITHDRAWAL);
+            assertThat(trial.evaluate(at)).isEmpty();
+            assertThat(trial.evaluate(at.minusSeconds(1))).isEmpty();
+            assertThat(new LiquidityAlertTrial(f.ctx, id, YES, SELL).evaluate(at)).isEmpty();
+            assertThat(new LiquidityAlertTrial(f.ctx, MARKET, YES, BUY).evaluate(at)).isEmpty();
+            f.clock.now = now.plusSeconds(310);
+            assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC))).isEmpty();
+            f.clock.now = now.plusSeconds(360); // The event at 60 is outside the open lower bound.
+            assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC))).isEmpty();
+            f.clock.now = now.plusSeconds(361);
+            f.trading.execute(TradeCommand.cancel(id, "alice", "again", replacement));
+            assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC)))
+                    .containsExactly(LiquidityAlertTrial.Candidate.WITHDRAWAL);
+        }
+    }
+
+    @Test
+    void trialSeparatesSlippageFromLongWaitsAndRequiresFreshShortageEvidence() {
+        try (var f = new Fixture(temp, false)) {
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            String id = "fictional-final";
+            var trial = new LiquidityAlertTrial(f.ctx, id, YES, BUY);
+            var start = f.clock.now;
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "stock", 5));
+            f.trading.execute(TradeCommand.order(id, "alice", "low", YES, SELL, 39, 2));
+            f.trading.execute(TradeCommand.order(id, "alice", "high", YES, SELL, 44, 3));
+            f.trading.execute(TradeCommand.order(id, "bob", "sweep", YES, BUY, 44, 5));
+            f.trading.execute(TradeCommand.order(id, "bob", "rest", YES, BUY, 20, 1));
+            assertThat(trial.evaluate(start.atOffset(ZoneOffset.UTC))).isEmpty();
+            f.clock.now = start.plusSeconds(1);
+            history.capture();
+            assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC)))
+                    .containsExactly(LiquidityAlertTrial.Candidate.SLIPPAGE);
+            f.clock.now = start.plusSeconds(299);
+            assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC))).isEmpty();
+            f.clock.now = start.plusSeconds(300);
+            history.capture();
+            assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC)))
+                    .containsExactly(LiquidityAlertTrial.Candidate.WAITING);
+            f.clock.now = start.plusSeconds(601); // No observation in bucket two.
+            assertThat(new LiquidityAlertTrial(f.ctx, id, YES, BUY).evaluate(f.clock.now.atOffset(ZoneOffset.UTC))).isEmpty();
+            for (int slot : List.of(3, 4)) {
+                f.clock.now = start.plusSeconds(300L * slot);
+                history.capture();
+                assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC))).isEmpty();
+            }
+            f.clock.now = start.plusSeconds(1500);
+            history.capture();
+            assertThat(trial.evaluate(f.clock.now.atOffset(ZoneOffset.UTC)))
+                    .containsExactly(LiquidityAlertTrial.Candidate.SHORTAGE);
+            f.clock.now = Instant.parse("2100-01-01T00:00:00Z");
+            history.capture();
+            assertThat(new LiquidityAlertTrial(f.ctx, id, YES, BUY).evaluate(f.clock.now.atOffset(ZoneOffset.UTC))).isEmpty();
+        }
+    }
+
+    @Test
     void executionQualityTracksSweepsLaterFillsAndSubSampleGaps() {
         try (var f = new Fixture(temp, false)) {
             String id = "fictional-award";
