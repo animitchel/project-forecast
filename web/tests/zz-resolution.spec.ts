@@ -9,7 +9,7 @@ const market = 'browser-resolution-demo';
 const question = 'Will the port gauge record 120 or more?';
 
 test('resolves a challenged market and reconciles both browser portfolios', async ({ browser }) => {
-  test.setTimeout(135_000);
+  test.setTimeout(180_000);
   const db = testDatabase();
   await db.connect();
   const directory = process.env.FORECAST_E2E_DIR!;
@@ -88,6 +88,26 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect.poll(notices).toContain('Proposed · YES · v1');
     await expect(bob!.getByText(/Challenge deadline/)).toBeVisible();
     await assertAccessible(bob!, 'trader challenge form');
+    // Only intercept Alice's reads. Bob still challenges the real published version below.
+    const resolutionPath = `**/api/markets/${market}/resolution`;
+    const draft = alice!.getByLabel('Challenge reason');
+    await draft.fill('Check version one.');
+    const original = await (await alice!.request.get(`/api/markets/${market}/resolution`)).json();
+    const replacement = { ...original.proposals[0], version: 2, outcome: 'NO', evidence: 'Corrected bulletin' };
+    let eligible = true;
+    await alice!.route(resolutionPath, route => route.fulfill({ json: {
+      ...original, canChallenge: eligible, proposals: [replacement, ...original.proposals],
+    } }));
+    await expect(alice!.getByText(/Proposal changed to version 2/)).toBeVisible({ timeout: 12_000 });
+    await expect(draft).toHaveCount(0);
+    await alice!.getByRole('button', { name: 'Start challenge for version 2' }).press('Enter');
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('');
+    await draft.fill('New evidence.');
+    eligible = false;
+    await expect(draft).toHaveCount(0, { timeout: 12_000 });
+    await alice!.unroute(resolutionPath);
+
     const participant = bob!;
     const connection = await participant.context().newCDPSession(participant);
     await connection.send('Network.enable');
@@ -110,11 +130,19 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       await expect(participant.getByText(/Challenge deadline/)).toBeVisible();
       await tabTo(reason);
       await assertReflow(participant);
+      await participant.keyboard.type('Please verify the bulletin date.');
+      await participant.route(resolutionPath, route => route.fulfill({ status: 503, json: {} }));
+      const submit = participant.getByRole('button', { name: 'Submit challenge' });
+      await expect(participant.getByText(/Submission is paused/)).toBeVisible({ timeout: 12_000 });
+      await expect(submit).toBeDisabled();
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveValue('Please verify the bulletin date.');
+      await participant.unroute(resolutionPath);
+      await expect(submit).toBeEnabled({ timeout: 12_000 });
+      await expect(reason).toBeFocused();
+      await expect(reason).toHaveValue('Please verify the bulletin date.');
+      if (width !== widths.at(-1)) await reason.clear();
     }
-    await participant.keyboard.type('Please verify the bulletin date.');
-    await participant.waitForResponse(r => r.url().endsWith('/' + market + '/resolution') && r.ok());
-    await expect(reason).toBeFocused();
-    await expect(reason).toHaveValue('Please verify the bulletin date.');
     await tabTo(participant.getByRole('button', { name: 'Submit challenge' }));
     await participant.keyboard.press('Enter');
     await expect(bob!.getByText('Your challenge: Awaiting decision')).toBeVisible();

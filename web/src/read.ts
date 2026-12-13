@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, errorMessage } from './api';
+import { api, ApiError, errorMessage } from './api';
 
 const utc = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 
@@ -10,7 +10,7 @@ export function date(value: string) {
 }
 
 export function useRead<T>(path: string | undefined, revision: number, poll = true) {
-  const [result, setResult] = useState<{ path?: string; value?: T; error?: string }>({});
+  const [result, setResult] = useState<{ path?: string; value?: T; error?: string; transient?: boolean }>({});
   useEffect(() => {
     if (!path) return;
     let cancelled = false;
@@ -23,8 +23,13 @@ export function useRead<T>(path: string | undefined, revision: number, poll = tr
         const value = await api<T>(path, { signal: controller.signal });
         if (!cancelled) setResult({ path, value });
       } catch (e) {
-        if (!cancelled) setResult(previous => ({ path, value: previous.path === path ? previous.value : undefined,
-          error: errorMessage(e) }));
+        const transient = !(e instanceof ApiError) || e.status >= 500 || e.status === 429 || e.status === 408;
+        if (!cancelled) setResult(previous => ({
+          path, value: previous.path === path ? previous.value : undefined,
+          error: errorMessage(e) || 'Refresh failed.',
+          // A later outage must not restore a form hidden by an access denial.
+          transient: transient && (previous.path !== path || previous.transient !== false),
+        }));
       } finally { loading = false; }
     }
     void refresh();

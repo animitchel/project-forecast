@@ -58,3 +58,11 @@ The balanced round trip is a deliberate test of conservation, not evidence of de
 - Show best asks for Buy and best bids for Sell, independently for YES and NO. Disable a missing quote and never infer a price from the other outcome.
 - Selecting a shortcut preserves side and quantity, fills the outcome and price, returns focus to price and clears prior review. Require fresh review before submission.
 - In the synthetic drill after step 3, preview Alice selling NO at 39 and YES at 49 without placing either order. After step 4, verify Bob still sees the self-trade warning at 60.
+
+### Interrupted reviews, 13 December 2026
+
+Based on the [participant session](PARTICIPANT_SESSION_2026-12-13.md), verify these cases before merging.
+
+- Keep the reason and keyboard focus through a transient resolution read failure. Show an error and prevent submission until the same proposal is confirmed and still open. Remove the form if eligibility or the window ends. Discard drafts on sign-out, loss of access or leaving the market.
+- When a new published version arrives, remove the previous form and announce the change. Require an explicit start and a blank reason for the replacement. Never send the old draft to the new version.
+- If the reviewed estimate was positive and now shows no matching shares, announce the change alongside the unchanged limit, quantity and reserve. Preserve deliberate placement of resting orders. Clear the warning on editing or restored liquidity. Do not classify stale data or a self-trade warning as zero depth.
