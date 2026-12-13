@@ -683,9 +683,77 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void dashboardSerializesReadersWithoutBlockingTrading() throws Exception {
+        try (var f = new Fixture(temp, false); var pool = Executors.newFixedThreadPool(2)) {
+            var ready = new CountDownLatch(1);
+            var resume = new CountDownLatch(1);
+            var full = f.ctx.getBean(MarketLiquidity.class);
+            var before = full.snapshot();
+            var paused = new MarketLiquidity(f.db, f.clock) {
+                @Override
+                Map<String, Map<String, Book>> books(java.time.OffsetDateTime observed) {
+                    ready.countDown();
+                    try {
+                        assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(ex);
+                    }
+                    return super.books(observed);
+                }
+            };
+            var dashboard = new LiquidityDashboard(f.db, f.clock, paused,
+                    f.ctx.getBean(PlatformTransactionManager.class));
+            var first = pool.submit(dashboard::snapshot);
+            try {
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                f.trading.execute(TradeCommand.order("fictional-award", "alice", "bid", YES, BUY, 43, 2));
+                var second = pool.submit(dashboard::read);
+                resume.countDown();
+                assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(before);
+                var refreshed = second.get(10, TimeUnit.SECONDS);
+                assertThat(refreshed.misses()).isOne();
+                assertThat(refreshed.snapshot()).isEqualTo(full.snapshot()).isNotEqualTo(before);
+                assertThat(dashboard.read().misses()).isZero();
+            } finally {
+                resume.countDown();
+            }
+        }
+    }
+
+    @Test
+    void dashboardRetriesAbortedReadOnceAndNeverReturnsStaleData() {
+        try (var f = new Fixture(temp, false)) {
+            var full = f.ctx.getBean(MarketLiquidity.class);
+            var failing = new MarketLiquidity(f.db, f.clock) {
+                int failures;
+                @Override
+                Map<String, Map<String, Book>> books(java.time.OffsetDateTime observed) {
+                    if (failures > 0) {
+                        failures--;
+                        f.db.sql("select 1 / 0").query(Integer.class).single();
+                    }
+                    return super.books(observed);
+                }
+            };
+            var dashboard = new LiquidityDashboard(f.db, f.clock, failing,
+                    f.ctx.getBean(PlatformTransactionManager.class));
+            var initial = dashboard.snapshot();
+            f.trading.execute(TradeCommand.order("fictional-award", "alice", "bid", YES, BUY, 40, 1));
+            failing.failures = 1;
+            assertThat(dashboard.snapshot()).isEqualTo(full.snapshot()).isNotEqualTo(initial);
+            assertThat(dashboard.read().misses()).isPositive();
+            failing.failures = 2;
+            assertThatThrownBy(dashboard::snapshot).isInstanceOf(DataAccessException.class);
+            assertThat(dashboard.read().misses()).isPositive();
+            assertThat(dashboard.snapshot()).isEqualTo(full.snapshot());
+        }
+    }
+
+    @Test
     void marketLiquidityCountsEachFillOnceAndKeepsCancelledPartialExecutions() {
         try (var f = new Fixture(temp, false)) {
-            var report = f.ctx.getBean(MarketLiquidity.class);
+            var report = f.ctx.getBean(LiquidityDashboard.class);
             String id = "fictional-award";
             f.db.sql("""
                     insert into market(id, category, question, closes_at, publication_state)
@@ -700,6 +768,13 @@ class PilotRehearsalTest {
                 assertThat(m.activity().meanSeconds()).isNull();
                 assertThat(m.books()).isEmpty();
             });
+
+            f.db.sql("update market set publication_state = 'REVIEWED' where id = 'draft-report'").update();
+            assertThat(report.read().misses()).isZero();
+            f.db.sql("update market set publication_state = 'OPEN' where id = 'draft-report'").update();
+            var published = report.read();
+            assertThat(published.misses()).isOne();
+            assertThat(published.snapshot()).isEqualTo(f.ctx.getBean(MarketLiquidity.class).snapshot());
 
             f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "inventory", 5));
             f.trading.execute(TradeCommand.order(id, "alice", "low", YES, SELL, 54, 2));

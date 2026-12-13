@@ -90,3 +90,9 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Report mean and median time from order acceptance to its first execution, with sample count. Count both participating orders but each trade and its volume only once. Preserve a genuine zero wait.
 - Show YES and NO separately with best bid, best ask, spread and total remaining shares by side. Suppress executable quotes after cutoff. Do not infer opposite prices, estimate historical depth or grade market health.
 - Allow category filtering and deterministic sorting by activity, execution and name. Test role restrictions, market isolation, repeats, multi-fill orders, cancellation, empty and one-sided books, closed markets, narrow screens and keyboard use. Separate measurements from real demand.
+
+### Incremental dashboard acceptance, 13 December 2026
+
+- Preserve the operator role, MFA, response shape, ordering and exact full-report semantics. Only reuse per-market aggregate activity when sequence, visible metadata and effective closure still match. Recheck publication scope and live books on every read.
+- Serialize refreshes per application instance before opening the database transaction. Publish only a committed complete replacement. On incremental data access failure, clear state and try one fresh full read. Propagate full-read failure. Never serve the previous report on error.
+- Verify cold start, restart, concurrent refresh during trading, publication, retries, partial fills, cancellations, cutoff and recovery against the full query. Keep the trading transaction independent. Retain the benchmark comparisons.
