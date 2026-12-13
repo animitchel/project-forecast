@@ -51,7 +51,8 @@ record LiquidityWorkload(String name, int traders, int markets, List<List<TradeC
     static List<LiquidityWorkload> extended() {
         return List.of(balanced(50, 1000, 1, false), balanced(50, 1000, 10, false),
                 balanced(50, 1000, 1, true), balanced(100, 5000, 10, false),
-                balanced(250, 10000, 10, false));
+                balanced(250, 10000, 10, false),
+                balanced(500, 50000, 25, false), balanced(1000, 100000, 50, false));
     }
 
     void seed(TradingScenario scenario) {
