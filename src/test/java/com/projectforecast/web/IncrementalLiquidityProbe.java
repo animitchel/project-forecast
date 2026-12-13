@@ -20,10 +20,9 @@ public final class IncrementalLiquidityProbe {
     // Scope the existing SQL through outer CTEs. Keep its exact median and fill semantics.
     private static final String SCOPED = """
             with trade_fill as (select * from trade_fill where market_id in (:ids)),
-                 trade_order as (select * from trade_order where market_id in (:ids)),
-                 market as (select * from market where id in (:ids))
+                 trade_order as (select * from trade_order where market_id in (:ids))
             select * from (
-            """ + MarketLiquidity.ACTIVITY + ") scoped";
+            """ + MarketLiquidity.ACTIVITY + ") scoped where scoped.id in (:ids)";
 
     private record Version(String id, long sequence, String question, String category, boolean closed) {}
     private record Entry(Version version, MarketLiquidity.Activity activity) {}
