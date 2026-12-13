@@ -82,3 +82,11 @@ Use the built client and the ordinary local API with no pilot. The optional revi
 Exercise participant touch controls for discovery, review, placement and cancellation on a constrained connection. Check a partial fill, one placement, one cancellation, reserve release and journal reconciliation. Preserve the separate keyboard, challenge, receipt and balance checks. Automation cannot count as human or physical-device evidence.
 
 For each hands-on pass, capture device class, input mode, connection, elapsed time, errors, assistance, outcome and retest without identifiers. Set provisional targets before observation. Stop for unexpected writes or accounting discrepancies. Retain no account details or raw session captures.
+
+### Market liquidity analytics, 13 December 2026
+
+- Provide an on-demand, read-only snapshot for the MFA-authenticated pilot operator. Include published ordinary synthetic markets, even when empty or closed. Exclude draft, reviewed and pilot-only markets and all individual identities. Keep the rehearsal cohort dashboard unchanged.
+- For each market report lifetime accepted and open orders, distinct ordering traders, fully and partially executed orders, cancellations, fill count and matched shares. Count an order with any execution once in the fill rate. Divide each rate by accepted orders and show unavailable for zero orders. Cancellations include partially executed orders with a cancelled remainder.
+- Report mean and median time from order acceptance to its first execution, with sample count. Count both participating orders but each trade and its volume only once. Preserve a genuine zero wait.
+- Show YES and NO separately with best bid, best ask, spread and total remaining shares by side. Suppress executable quotes after cutoff. Do not infer opposite prices, estimate historical depth or grade market health.
+- Allow category filtering and deterministic sorting by activity, execution and name. Test role restrictions, market isolation, repeats, multi-fill orders, cancellation, empty and one-sided books, closed markets, narrow screens and keyboard use. Separate measurements from real demand.

@@ -84,6 +84,7 @@ class LocalSecurity {
                         .hasAnyRole("TRADER", "PILOT_TRADER")
                         .requestMatchers("/api/markets/**", "/api/portfolio", "/api/portfolio/activity", "/api/portfolio/history", "/api/portfolio/settlements")
                         .hasAnyRole("TRADER", "PILOT_TRADER")
+                        .requestMatchers(HttpMethod.GET, "/api/staff/market-liquidity").hasRole("PILOT_OPERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/staff/markets").hasAnyRole("MARKET_AUTHOR", "MARKET_REVIEWER")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets").hasRole("MARKET_AUTHOR")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets/*/review", "/api/staff/markets/*/open")
