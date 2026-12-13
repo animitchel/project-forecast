@@ -683,6 +683,93 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void executionQualityTracksSweepsLaterFillsAndSubSampleGaps() {
+        try (var f = new Fixture(temp, false)) {
+            String id = "fictional-award";
+            var api = f.ctx.getBean(ExecutionQuality.class);
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "stock", 8));
+            f.trading.execute(TradeCommand.order(id, "alice", "low", YES, SELL, 50, 2));
+            long high = f.trading.execute(TradeCommand.order(id, "alice", "high", YES, SELL, 55, 4));
+            var limited = api.inspect(id, YES, BUY, 54, 5).quote();
+            assertThat(limited.available()).isEqualTo(2);
+            assertThat(limited.fill()).isEqualTo(2);
+            assertThat(limited.next()).isEqualTo(55);
+            var sweep = api.inspect(id, YES, BUY, 55, 5).quote();
+            assertThat(sweep.available()).isEqualTo(6);
+            assertThat(sweep.fill()).isEqualTo(5);
+            assertThat(sweep.credits()).isEqualTo(265);
+            assertThat(sweep.average()).isEqualByComparingTo("53");
+            assertThat(sweep.slippage()).isEqualByComparingTo("3");
+            assertThat(sweep.last()).isEqualTo(55);
+            assertThat(sweep.next()).isEqualTo(55);
+            f.trading.execute(TradeCommand.cancel(id, "alice", "withdraw", high));
+            f.clock.now = f.clock.now.plusSeconds(60);
+            f.trading.execute(TradeCommand.order(id, "alice", "restore", YES, SELL, 55, 4));
+            var buy = TradeCommand.order(id, "bob", "buy", YES, BUY, 55, 7);
+            var seq = f.trading.execute(buy);
+            assertThat(f.trading.execute(buy)).isEqualTo(seq);
+            var after = api.inspect(id, YES, BUY, 55, 5);
+            assertThat(after.gaps()).isEqualTo(new ExecutionQuality.Gaps(2, 1, 1, 60000L));
+            assertThat(after.quote().best()).isNull();
+            assertThat(after.quality().immediatePartial()).isOne();
+            assertThat(after.quality().completed()).isZero();
+            f.trading.execute(TradeCommand.order(id, "alice", "finish", YES, SELL, 55, 1));
+            var quality = api.inspect(id, YES, BUY, 55, 5).quality();
+            assertThat(quality.orders()).isOne();
+            assertThat(quality.completed()).isOne();
+            assertThat(quality.immediateShares()).isEqualTo(6);
+            assertThat(quality.multiPriceOrders()).isOne();
+            assertThat(quality.expectedPrice()).isEqualByComparingTo("53.333");
+            assertThat(quality.actualPrice()).isEqualByComparingTo(quality.expectedPrice());
+            assertThat(quality.slippage()).isEqualByComparingTo("3.333");
+            assertThat(api.inspect(id, YES, SELL, 1, 1).quality().cancelled()).isOne();
+            f.clock.now = Instant.parse("2100-01-01T00:00:00Z");
+            assertThat(api.inspect(id, YES, BUY, 55, 5).quote()).isNull();
+            assertThat(api.inspect(id, YES, BUY, 55, 5).quality()).isEqualTo(quality);
+        }
+    }
+
+    @Test
+    void executionQualityUsesDescendingBidsAndIsolatesOutcomesAndScope() {
+        try (var f = new Fixture(temp, false)) {
+            var api = f.ctx.getBean(ExecutionQuality.class);
+            String id = "fictional-final";
+            var no = TradeCommand.Outcome.NO;
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "stock", 5));
+            f.trading.execute(TradeCommand.order(id, "bob", "low", no, BUY, 40, 3));
+            f.trading.execute(TradeCommand.order(id, "bob", "high", no, BUY, 60, 2));
+            assertThat(api.inspect(id, YES, SELL, 1, 1_000_000).quote().fill()).isZero();
+            assertThat(api.inspect(id, no, SELL, 61, 3).quote().average()).isNull();
+            assertThat(api.inspect(id, no, SELL, 60, 3).quote().fill()).isEqualTo(2);
+            var quote = api.inspect(id, no, SELL, 40, 5).quote();
+            assertThat(quote.best()).isEqualTo(60);
+            assertThat(quote.next()).isNull();
+            assertThat(quote.credits()).isEqualTo(240);
+            assertThat(quote.average()).isEqualByComparingTo("48");
+            f.trading.execute(TradeCommand.order(id, "alice", "sale", no, SELL, 40, 5));
+            var quality = api.inspect(id, no, SELL, 40, 5).quality();
+            assertThat(quality.immediateFull()).isOne();
+            assertThat(quality.slippage()).isEqualByComparingTo("12");
+            assertThat(quality.actualPrice()).isEqualByComparingTo(quote.average());
+            assertThat(api.inspect(id, no, BUY, 99, 5).quality().completed()).isEqualTo(2);
+            f.db.sql("""
+                    insert into market(id, category, question, closes_at, publication_state)
+                    values ('draft-quality', 'SPORTS', 'Draft', now() + interval '1 day', 'DRAFT')
+                    """).update();
+            for (var market : List.of(MARKET, "draft-quality", "missing")) {
+                assertThatThrownBy(() -> api.inspect(market, YES, BUY, 50, 5))
+                        .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
+            }
+            for (int limit : List.of(0, 100)) {
+                assertThatThrownBy(() -> api.inspect(id, YES, BUY, limit, 1)).isInstanceOf(ResponseStatusException.class);
+            }
+            for (long size : List.of(0L, 1000001L)) {
+                assertThatThrownBy(() -> api.inspect(id, YES, BUY, 1, size)).isInstanceOf(ResponseStatusException.class);
+            }
+        }
+    }
+
+    @Test
     void sampledHealthDistinguishesPersistentDepthAndMissesBetweenSlotDisruptions() {
         try (var f = new Fixture(temp, false)) {
             var history = f.ctx.getBean(LiquidityHistory.class);

@@ -281,3 +281,8 @@ main a { color: #155542; text-underline-offset: .2em; }
 .sample-health[data-state="LIMITED"] { border-color: #896009; background: #fff4d2; }
 .sample-health[data-state="LOW"] { border-color: #ac4c13; background: #fff0e0; }
 .sample-health[data-state="ONE_SIDED"] { border-color: #a82f32; background: #fae7e3; }
+
+.execution-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-block: .7rem; }
+.execution-inputs + button { margin-bottom: .5rem; }
+.execution-report { border-top: 1px solid var(--line); padding-block: .8rem; }
+.execution-report h4 { margin: 1rem 0 .4rem; }
