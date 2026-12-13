@@ -74,3 +74,11 @@ Based on the [participant session](PARTICIPANT_SESSION_2026-12-13.md), verify th
 - Show side, outcome, limit, fill progress, remaining shares and the reserve cancellation would release at the displayed remainder. Distinguish buy credits from sell shares. The server determines the actual remainder.
 - Keep receipt status, version, quantity, planned and received credits, and time readable. Preserve unknown versus zero payouts. Keep market performance separate. Recheck reserve release, journal movements, both settlement balances and keyboard navigation under throttling.
 - Record geometry and manual checks in [accessibility notes](ACCESSIBILITY.md). Real-device and independent review remain pending.
+
+### Device review acceptance, 13 December 2026
+
+Use the built client and the ordinary local API with no pilot. The optional review command must refuse invalid ports, redirects, failed responses and an enabled or ambiguous pilot before opening a fixed loopback preview. It must never edit account data, clocks, network settings or balances. Use an operator-controlled private device connection. Record unavailable devices as untested.
+
+Exercise participant touch controls for discovery, review, placement and cancellation on a constrained connection. Check a partial fill, one placement, one cancellation, reserve release and journal reconciliation. Preserve the separate keyboard, challenge, receipt and balance checks. Automation cannot count as human or physical-device evidence.
+
+For each hands-on pass, capture device class, input mode, connection, elapsed time, errors, assistance, outcome and retest without identifiers. Set provisional targets before observation. Stop for unexpected writes or accounting discrepancies. Retain no account details or raw session captures.
