@@ -124,3 +124,7 @@ For drift, reproduce the reference and proposed revisions separately with matchi
 Leave unexplained changes blocked. For an intentional change, document the cause, evidence and reviewer in the restricted register. Review the workflow digest change explicitly and confirm a second isolated build agrees. Never derive the expected value from the current job. This reference is part of the reviewed branch and can change in a PR. For intentional plugin updates, review the effective POM and resolved plugin versions, update the expected set and fixtures together and repeat clean verification.
 
 The inventory includes downloaded support libraries without assigning them to a particular plugin. It excludes Maven core, POMs, JDK libraries and embedded components. A descriptor indicates a packaged plugin and cannot establish execution. These post-build checks do not authenticate publishers or prevent build-time execution. Advisory matching and independent review remain separate [A03 work](A03_ASSURANCE_REVIEW.md#open-work-and-closure-criteria).
+
+## Liquidity benchmark selection
+
+Backend verification runs the [standard scenarios](LIQUIDITY_BENCHMARKS.md). A manual CI dispatch or a push to `aniM/**` with `[benchmark]` in the tip commit message also runs the extended scenarios. Only the selected mode enters the test environment. Pull requests and pushes to main retain standard coverage.

@@ -1,0 +1,41 @@
+# Synthetic liquidity benchmarks
+
+## Scope and acceptance criteria
+
+13 December 2026. Measure local, synchronous trading transactions against isolated PostgreSQL schemas. Use synthetic traders and fully backed virtual shares. Do not activate the pilot, contact external systems, change matching policy or time HTTP requests.
+
+- Exercise balanced bursts, only bids, only asks, excess competing takers, a multi-level sweep, duplicate retries and cancellation of remaining orders. Include one-market and ten-market runs and a concurrent read of the existing analytics query.
+- Standard verification must run a small deterministic workload mix. An opt-in extended run adds 1,000, 5,000, 10,000, 50,000 and 100,000 logical orders with bounded workers. No production capacity claim or timing gate.
+- Require expected fill quantities, order counts, no overselling, complete backing, journal reconciliation, reserve release and identical replay in a second schema. Stop on unexpected rejection, timeout, inconsistent snapshot or mismatched results. Never report a failed scenario as a successful timing sample.
+- Report aggregate throughput, mean, p50, p95 and p99 order service times, cancellation and snapshot timing, errors and order participation in fills. Exclude setup, minting, deliberate duplicates, validation and replay from order timing. No credentials, personal data, raw ledger dumps or uploaded artifacts.
+
+## Running and reading the suite
+
+Run `./local/with-db.sh verify` with the usual local prerequisites. Set `FORECAST_BENCHMARK=extended` before the command to include the longer comparisons. On GitHub, open the backend integration step in CI and search for `BENCH `. Extended runs include the six standard scenarios.
+
+| Mode | Traders | Orders per scenario | Markets | Workload |
+| --- | ---: | ---: | ---: | --- |
+| Standard | 10 | 100 | 1 | 100 bids, 100 asks, 20 asks then 80 competing bids, or 99 asks then a 66-share sweep |
+| Standard | 10 | 100 | 1 or 10 | Balanced, with concurrent analytics only on ten markets |
+| Extended | 50 | 1,000 | 1 or 10 | Balanced, plus a repeat on one market with concurrent analytics |
+| Extended | 100 or 250 | 5,000 or 10,000 respectively | 10 | Balanced |
+| Extended | 500 or 1,000 | 50,000 or 100,000 respectively | 25 or 50 respectively | Balanced |
+
+Each synthetic user starts with 10,000 virtual credits. Sellers mint inventory through the engine. Balanced orders alternate one-share asks and bids at 50 across distinct sellers and buyers. Up to eight workers draw from each batch without think time. The business clock stays fixed. The concurrent reader starts with the workers and waits 100 ms between snapshots. The first read may see an empty book.
+
+Throughput divides logical orders by summed batch wall time from worker release to last return. Latencies use a monotonic clock around synchronous calls, including connection and lock waits. Each millisecond field lists mean/p50/p95/p99 using nearest ranks for percentiles. The snapshot field repeats a single post-order measurement. Concurrent reads are separate. A missing sample is n/a. Filled orders count both sides, fills count each match once. Remaining orders are cancelled in a separate batch. Each batch retries its first command outside timing.
+
+Only compare complete successful runs. Check for all six or thirteen lines and a passing job. Each successful scenario has zero errors by construction. Engine errors fail the test. Replay compares journal order within each market because independent markets can interleave posting IDs. The shared runner, JVM warm-up, fixed scenario order and database cache affect timings. Repeat matched comparisons before drawing conclusions about contention or analytics overhead.
+
+## Snapshot investigation, 13 December 2026
+
+Reproduce the 5,000 and 10,000 order outliers on the same isolated schemas used for replay. Separate the initial observation from repeated reads. Compare activity and book execution plans, estimates and buffer use before and after refreshing planner statistics on benchmark data only. Require equal complete snapshots under the fixed clock, unchanged reconciliation and replay, no live data or identifiers in output and no timing gate. Only adopt a query change supported by matched measurements.
+
+The extended run compares the initial snapshot with two phases at 5,000 orders and above. Each phase warms up once, then collects seven repeated reads with the fixed business clock. The second phase follows an explicit ANALYZE of the four input tables as the test schema owner. PostgreSQL may also update statistics automatically during a run. The application role retains its existing privileges.
+
+Read PROFILE fields as mean/p50/p95/p99 milliseconds. With seven samples both upper percentiles are the maximum, so compare medians and review the individual plans. Begin includes transaction setup and connection acquisition. Activity and books include JDBC mapping. Assembly combines the mapped results. Total also includes transaction completion. PLAN lines are separate diagnostic executions after sampling. Treat all diagnostics as provisional until the entire run passes.
+
+For scale validation, run the extended checks with two additional balanced workloads of 50,000 orders across 25 markets and 100,000 across 50 markets. Require the same ledger checks, full replay, profile comparisons and zero unexpected errors. Keep these larger workloads out of normal PR verification.
+
+
+In the [intermediate run](https://github.com/animitchel/project-forecast/actions/runs/49149436368), seven 10,000-order reads had a median of 1,242.501 ms before ANALYZE and 49.846 ms afterwards. The initial plan estimated 12 rows and returned 10,005 including five empty markets. Check the first-trade join for discarded rows when comparing the revised query. Require unchanged first-fill times for orders that rest, sweep or retain a cancelled remainder. These are diagnostic comparisons on shared runners.

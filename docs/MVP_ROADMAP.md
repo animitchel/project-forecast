@@ -27,7 +27,7 @@ The [mobile portfolio](INTERNAL_PRODUCT.md#mobile-portfolio-13-december-2026) ad
 
 ## Next internal product task
 
-Use the [synthetic market dashboard](SYSTEM_ARCHITECTURE.md#synthetic-market-liquidity) to baseline repeatable liquidity scenarios. Next, define benchmark workloads for one-sided books, order bursts, competing takers and cancellations. Check conservation and replay before interpreting timing. Keep historical sampling and health thresholds separate from the current snapshot.
+Review [synthetic benchmark results](LIQUIDITY_BENCHMARKS.md) before tuning the engine. Next, define which historical samples would help operators distinguish short bursts from persistent one-sided books. Keep health thresholds separate until repeated observations support them.
 
 ### Deferred physical-device review
 
