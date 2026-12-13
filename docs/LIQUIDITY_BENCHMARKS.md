@@ -36,3 +36,6 @@ The extended run compares the initial snapshot with two phases at 5,000 orders a
 Read PROFILE fields as mean/p50/p95/p99 milliseconds. With seven samples both upper percentiles are the maximum, so compare medians and review the individual plans. Begin includes transaction setup and connection acquisition. Activity and books include JDBC mapping. Assembly combines the mapped results. Total also includes transaction completion. PLAN lines are separate diagnostic executions after sampling. Treat all diagnostics as provisional until the entire run passes.
 
 For scale validation, run the extended checks with two additional balanced workloads of 50,000 orders across 25 markets and 100,000 across 50 markets. Require the same ledger checks, full replay, profile comparisons and zero unexpected errors. Keep these larger workloads out of normal PR verification.
+
+
+In the [intermediate run](https://github.com/animitchel/project-forecast/actions/runs/49149436368), seven 10,000-order reads had a median of 1,242.501 ms before ANALYZE and 49.846 ms afterwards. The initial plan estimated 12 rows and returned 10,005 including five empty markets. Check the first-trade join for discarded rows when comparing the revised query. Require unchanged first-fill times for orders that rest, sweep or retain a cancelled remainder. These are diagnostic comparisons on shared runners.

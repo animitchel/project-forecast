@@ -64,7 +64,9 @@ class MarketLiquidity {
                     from trade_order o
                     join trade_command placed on placed.market_id = o.market_id and placed.sequence = o.sequence
                     left join execution e on e.market_id = o.market_id and e.order_id = o.sequence
-                    left join trade_command first_trade on first_trade.market_id = o.market_id
+                    -- Keep both lookup keys on the execution row so PostgreSQL can probe
+                    -- the complete command key even when market estimates are stale.
+                    left join trade_command first_trade on first_trade.market_id = e.market_id
                         and first_trade.sequence = e.first_fill
                 )
                 select m.id, m.category, m.question, (m.closed or m.closes_at <= :now) as closed,
