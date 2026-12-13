@@ -27,6 +27,10 @@ The [mobile portfolio](INTERNAL_PRODUCT.md#mobile-portfolio-13-december-2026) ad
 
 ## Next internal product task
 
+Use the [synthetic market dashboard](SYSTEM_ARCHITECTURE.md#synthetic-market-liquidity) to baseline repeatable liquidity scenarios. Next, define benchmark workloads for one-sided books, order bursts, competing takers and cancellations. Check conservation and replay before interpreting timing. Keep historical sampling and health thresholds separate from the current snapshot.
+
+### Deferred physical-device review
+
 Conduct the [internal device review](DEVICE_REVIEW.md) with fictional accounts and virtual credits. Use the [blank worksheet](DEVICE_OBSERVATIONS.md) for each condition. The setup and automated touch rehearsal are available. Physical-device findings and independent sign-off are pending. Ask testers to place a partially filled order, find and cancel the remainder, explain the reserve release, challenge a proposal and find the final payout and net result. Do not point out shortcuts. Check a constrained connection, keyboard and assistive technology. Record completion, mistakes and assistance needed without personal data. Reproduce and prioritise failures, then retest affected journeys.
 
 Continue the [assurance follow-up](A03_ASSURANCE_REVIEW.md#stage-4-handoff) in parallel. Review synthetic liquidity separately from organic participation. Independent accessibility and security reviews are outstanding.

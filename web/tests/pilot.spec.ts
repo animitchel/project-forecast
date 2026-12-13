@@ -8,6 +8,7 @@ const market = '/api/markets/pilot-rehearsal-award';
 
 test('rehearses mobile invitation, pilot trading pause, support and session recovery', async ({ browser }) => {
   test.setTimeout(150_000);
+  const liquidity = '/api/staff/market-liquidity';
   const adminContext = await browser.newContext();
   const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
   const recoveryContext = await browser.newContext();
@@ -19,6 +20,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
   try {
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(401);
+    expect((await trader.request.get(liquidity)).status()).toBe(401);
     await login(operator, 'pilot-operator', await authCode('pilot-operator'));
     expect((await reviewer.request.post('/api/session/login', { headers: await csrf(reviewer.request),
       form: { username: 'pilot-resume-reviewer', password: await credentials('pilot-resume-reviewer') } })).status()).toBe(401);
@@ -26,6 +28,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(reviewer.getByRole('heading', { name: 'Independent resumption review' })).toBeVisible();
     expect((await reviewer.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await reviewer.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
+    expect((await reviewer.request.get(liquidity)).status()).toBe(403);
     expect((await reviewer.request.post('/api/staff/pilot/pause', { headers: await csrf(reviewer.request), data: { reason: 'Not allowed' } })).status()).toBe(403);
     await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
     const integrity = operator.getByRole('region', { name: 'Credit integrity and reconciliation' });
@@ -33,6 +36,29 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     const metric = (name: string) => metrics.getByRole('row').filter({ has: operator.getByRole('rowheader', { name, exact: true }) }).getByRole('cell');
     await expect(integrity.getByText('Start the rehearsal to view integrity checks.')).toBeVisible();
     await expect(metrics.getByText('Start the rehearsal to view performance metrics.')).toBeVisible();
+    const toggle = operator.getByText('Market liquidity · synthetic fixtures');
+    const report = operator.getByRole('region', { name: 'Market liquidity', exact: true });
+    await toggle.press('Enter');
+    await expect(report.getByRole('article', { name: /River Foxes/ })).toBeVisible();
+    await expect(report.getByText(/Pilot orders are excluded/)).toBeVisible();
+    await report.getByLabel('Market category').selectOption('ECONOMICS');
+    await expect(report.getByRole('article', { name: /River Foxes/ })).toHaveCount(0);
+    await report.getByLabel('Sort markets').selectOption('name');
+    await expect(report.getByRole('article').first()).toHaveAccessibleName(/fictional basket index/);
+    const harbour = report.getByRole('article', { name: /Harbour Gauge/ });
+    await harbour.getByText('Order breakdown').press('Enter');
+    await expect(harbour.getByText('Mean — · Median —')).toBeVisible();
+    await operator.setViewportSize({ width: 320, height: 780 });
+    await assertReflow(operator);
+    await assertAccessible(operator, 'synthetic market liquidity');
+    await operator.route('**' + liquidity, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await report.getByRole('button', { name: 'Refresh snapshot' }).click();
+    await expect(report.getByRole('alert')).toContainText('Snapshot unavailable');
+    await expect(report.getByRole('article')).toHaveCount(0);
+    await report.getByRole('button', { name: 'Refresh snapshot' }).click();
+    await expect(harbour).toBeVisible();
+    await toggle.press('Enter');
+    await operator.setViewportSize({ width: 1280, height: 900 });
     await operator.getByRole('button', { name: 'Start two-week rehearsal' }).click();
     await expect(integrity.getByText('All 9 integrity checks balanced.')).toBeVisible();
     await expect(metric('First-trade completion rate')).toHaveText('Not available');
@@ -97,6 +123,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
+    expect((await trader.request.get(liquidity)).status()).toBe(403);
     await connection.detach();
     await trader.setViewportSize({ width: 320, height: 780 });
     await trader.reload();

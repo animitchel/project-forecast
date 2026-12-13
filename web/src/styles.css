@@ -247,3 +247,21 @@ main a { color: #155542; text-underline-offset: .2em; }
   .book td, .book th { padding-inline: .2rem; }
   .market-foot { display: grid; }
 }
+
+/* Operator snapshots */
+.liquidity summary { cursor: pointer; font-weight: 650; padding-block: .6rem; }
+.liquidity-controls, .liquidity-grid { display: grid; gap: .8rem; }
+.liquidity-controls { grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); align-items: end; }
+.liquidity-grid { grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); align-items: start; }
+.liquidity-market { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.liquidity-market h3 { margin-top: .5rem; }
+.liquidity-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; background: #f2f5f2; padding: .7rem; }
+.liquidity-stats dt, .liquidity-market small { color: var(--muted); font-size: .875rem; }
+.liquidity-stats dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.liquidity-market small { display: block; }
+.liquidity-market table { table-layout: fixed; }
+.liquidity-market td, .liquidity-market th { padding: .45rem .1rem; }
+@media (max-width: 30rem) {
+  .liquidity, .liquidity-market { padding: .65rem; }
+  .liquidity-market th { font-size: .8rem; }
+}
