@@ -1,3 +1,4 @@
+import { Account, Guide, Updates, usePreferences } from './Participant';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -107,8 +108,8 @@ function TopBar({ session, logout, children }: { session: Session; logout(): voi
     document.getElementById('main-content')?.focus();
   }}>Skip to main content</a><header className="topbar"><div className="topbar-inner">
     <Brand />
-    {children}
     <div className="session"><span>{session.username}</span><button onClick={logout}>Sign out</button></div>
+    {children}
   </div></header></>;
 }
 
@@ -141,7 +142,9 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
-  const view = route === '#portfolio' ? 'portfolio' : pilotAccount && route === '#support' ? 'support' : 'markets';
+  const preferences = usePreferences();
+  const view = route === '#account' ? 'account' : route === '#updates' ? 'updates'
+    : route === '#portfolio' ? 'portfolio' : pilotAccount && route === '#support' ? 'support' : 'markets';
   const setView = (next: string) => { location.hash = next; };
   const [filter, setFilter] = useState(new URLSearchParams());
   const [revision, setRevision] = useState(0);
@@ -167,6 +170,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const markets = useRead<Market[]>('/markets', revision);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
   const requested = route.startsWith('#market/') ? route.slice(8) : '';
+  const watched = preferences.value?.watched ?? [];
   const current = markets.value?.find(m => m.id === requested)?.id;
   const detail = useRead<MarketDetail>(view === 'markets' && current ? `/markets/${current}` : undefined, revision);
 
@@ -208,6 +212,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         <nav aria-label="Main navigation">
           <button aria-current={view === 'markets' ? 'page' : undefined} onClick={() => setView('markets')}>Markets</button>
           <button aria-current={view === 'portfolio' ? 'page' : undefined} onClick={() => setView('portfolio')}>Portfolio</button>
+          <button aria-current={view === 'updates' ? 'page' : undefined} onClick={() => setView('updates')}>Updates</button>
+          <button aria-current={view === 'account' ? 'page' : undefined} onClick={() => setView('account')}>Account</button>
           {pilotAccount && <button aria-current={view === 'support' ? 'page' : undefined}
             onClick={() => setView('support')}>Support</button>}
         </nav>
@@ -215,21 +221,31 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     <main className="shell" id="main-content" tabIndex={-1}>
       <div className="page-heading">
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
-          <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : 'Support'}</h1></div>
-        {portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
+          <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support'}</h1></div>
+        {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
       </div>
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
         {accepted ? <OrderStatus {...accepted} portfolio={portfolio.error ? undefined : portfolio.value} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
       </div>}
-      {view === 'support' ? <PilotSupport /> : view === 'markets' ?
+      {preferences.error && <p role="alert" className="error">{preferences.error}
+        <button onClick={preferences.reload}>Reload preferences</button></p>}
+      {view === 'account' ? (preferences.value ? <Account preferences={preferences} username={session.username} />
+        : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <Updates />
+        : view === 'support' ? <PilotSupport /> : view === 'markets' ?
         <div className="stack">
           {markets.error && <p role="alert" className="error">Market information may be stale. {markets.error}</p>}
-          {!requested ? <Discovery markets={markets.value} filter={filter} change={(key, value) => {
+          {!requested && preferences.value?.settings.showGuide && <Guide />}
+          {!requested ? <Discovery watched={watched} markets={markets.value} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
             updated.set(key, value);
             setFilter(updated);
           }} open={id => setView('market/' + id)} /> : <div>
-            <button className="back" onClick={() => setView('markets')}>← All markets</button>
+            <div className="market-tools">
+              <button onClick={() => setView('markets')}>← All markets</button>
+              {current && preferences.value && <button disabled={preferences.busy}
+                aria-pressed={watched.includes(current)} onClick={() => void preferences.watch(current, !watched.includes(current))}>
+                {watched.includes(current) ? 'Remove from watchlist' : 'Add to watchlist'}</button>}
+            </div>
             {markets.value && !current && <p role="alert">Market unavailable for this account.</p>}
             {current && !detail.value && !detail.error && <p>Loading market…</p>}
             {detail.error && <p role="alert" className="error">Quotes may be stale. {detail.error}</p>}
@@ -314,6 +330,8 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
       <p className="muted">Cutoff {date(market.closesAt)}</p>
       {detail.tradingPaused && !closed && <p className="notice">Pilot trading paused. You can still cancel unfilled orders.</p>}
       <p className="muted">{lastTrade ? `Last trade ${date(lastTrade)}` : 'No trades yet.'}</p>
+      {!closed && <button className="primary" disabled={!ready}
+        onClick={() => document.getElementById('order-side')?.focus()}>Go to order ticket</button>}
       <details className="rules">
         <summary>Market rules · Version {rule.version}</summary>
         <p>{rule.ruleText}</p>
@@ -348,7 +366,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
       <form className="card" aria-label="Limit order" onChange={() => setReview(false)} onSubmit={place}>
         <h2>Limit order</h2>
         <div className="form-grid">
-          <label>Side<select value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
+          <label>Side<select id="order-side" value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
           <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
             <option value="YES">YES</option><option value="NO">NO</option></select></label>
           <label>Price (credits)<input ref={limitInput} placeholder="Choose a limit" type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
@@ -414,6 +432,21 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   return <div className="stack">
+    <nav className="pager" aria-label="Portfolio shortcuts">
+      <button onClick={() => document.getElementById('open-orders')?.focus()}>Open orders ({portfolio.orders.length})</button>
+      <button onClick={() => document.getElementById('settlement-history')?.focus()}>Receipts</button>
+      <button onClick={() => document.getElementById('positions')?.focus()}>Positions</button>
+    </nav>
+    <section className="card compact-rows">
+      <h2 id="open-orders" tabIndex={-1}>Open orders</h2>
+      {portfolio.orders.length ? <Table headings={['Market', 'Side', 'Outcome', 'Limit price', 'Remaining', 'Action']}
+        rows={portfolio.orders.map(item => [marketLink(item), item.side, item.outcome, number.format(item.price),
+          `${number.format(item.remaining)} of ${number.format(item.quantity)}`,
+          <button disabled={disabled} aria-label={`Cancel order: ${item.question}, ${item.side} ${item.outcome}, limit ${number.format(item.price)}, order ${item.sequence}`} onClick={() => void submit(`/markets/${item.marketId}/orders/${item.sequence}/cancel`,
+            undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>Cancel order</button>])} />
+        : <p className="muted">No open orders.</p>}
+    </section>
+    <PersonalSettlementHistory revision={revision} />
     <section className="card" aria-labelledby="net-title">
       <h2 id="net-title">Performance by market</h2>
       <p>Net credits include purchases, sales, pair backing and settlement. Reserve transfers cancel out.
@@ -423,7 +456,7 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
           item.complete ? 'Realised result' : 'Open exposure · credit flow only'])} /> : <p>No market activity yet.</p>}
     </section>
     <section className="card">
-      <h2>Positions</h2>
+      <h2 id="positions" tabIndex={-1}>Positions</h2>
       <p className="muted">Average buy price covers all purchases of that outcome, excluding minted pairs.
         A bid estimate requires enough depth at the best bid, no own order there and no reserved shares.
         A dash means unavailable. Execution is never guaranteed.</p>
@@ -431,15 +464,6 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
         rows={portfolio.positions.map(item => [marketLink(item), item.outcome, number.format(item.available), number.format(item.reserved),
           averageBuy(item.cost, item.acquired), item.bidValue ?? '—'])} />
         : <p className="muted">No positions yet.</p>}
-    </section>
-    <section className="card">
-      <h2>Open orders</h2>
-      {portfolio.orders.length ? <Table headings={['Market', 'Side', 'Outcome', 'Limit price', 'Remaining', 'Action']}
-        rows={portfolio.orders.map(item => [marketLink(item), item.side, item.outcome, number.format(item.price),
-          `${number.format(item.remaining)} of ${number.format(item.quantity)}`,
-          <button disabled={disabled} aria-label={`Cancel order: ${item.question}, ${item.side} ${item.outcome}, limit ${number.format(item.price)}, order ${item.sequence}`} onClick={() => void submit(`/markets/${item.marketId}/orders/${item.sequence}/cancel`,
-            undefined, remaining => `${number.format(remaining)} unfilled share${remaining === 1 ? '' : 's'} cancelled.`)}>Cancel order</button>])} />
-        : <p className="muted">No open orders.</p>}
     </section>
     <section className="card" aria-labelledby="closed-orders">
       <h2 id="closed-orders">Recent closed orders</h2>
@@ -464,7 +488,6 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
       <summary>All orders and executions</summary>
       {expanded && <AllActivity revision={revision} />}
     </details>
-    <PersonalSettlementHistory revision={revision} />
     <CreditHistory revision={revision} />
   </div>;
 }
@@ -475,8 +498,8 @@ function PersonalSettlementHistory({ revision }: { revision: number }) {
   const history = useRead<SettlementHistory>(`/portfolio/settlements${before ? '?before=' + before : ''}`, revision);
   const page = history.value;
   const statuses = { REDEEMED: 'Redeemed', PENDING: 'Pending', BLOCKED: 'Blocked for review' };
-  return <section className="card" aria-labelledby="settlement-history">
-    <h2 id="settlement-history">Settlement history</h2>
+  return <section className="card compact-rows" aria-labelledby="settlement-history">
+    <h2 id="settlement-history" tabIndex={-1}>Settlement history</h2>
     <p className="muted">Final payout plans for your positions. Credits received are settlement credits, not net profit.</p>
     {history.error && <p className="error" role="alert">{history.error}</p>}
     {!history.error && !page && <p className="muted">Loading settlement history…</p>}
@@ -520,7 +543,7 @@ function CreditHistory({ revision }: { revision: number }) {
 function Table({ headings, rows }: { headings: string[]; rows: ReactNode[][] }) {
   return <div className="table-scroll" tabIndex={0} role="region" aria-label={headings.join(', ')}><table aria-label={headings.join(', ')}>
     <thead><tr>{headings.map(heading => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
-    <tbody>{rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
+    <tbody>{rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j} data-heading={headings[j]}>{cell}</td>)}</tr>)}</tbody>
   </table></div>;
 }
 

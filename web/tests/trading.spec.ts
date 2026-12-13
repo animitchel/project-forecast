@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { csrf, login, testDatabase } from './fixtures';
-import { assertAccessible, assertReflow } from './accessibility';
+import { assertAccessible, assertReflow, measureJourney } from './accessibility';
 
 const market = 'Will the River Foxes win the fictional cup final?';
 
@@ -13,6 +13,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
   try {
     await login(alice, 'alice');
     await login(bob, 'bob');
+    await measureJourney(bob, 'discovery', bob.locator('.event').first());
     await alice.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: market }).click();
     await expect(bob.getByLabel('Price (credits)')).toHaveValue('');
@@ -61,11 +62,17 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByText(/Last 60 credits/)).toBeVisible();
     await bob.getByRole('button', { name: 'Portfolio' }).click();
     await expect(bob.getByRole('row').filter({ hasText: '1 of 2' })).toBeVisible();
+    await measureJourney(bob, 'cancel', bob.getByRole('button', { name: 'Cancel order' }));
     await bob.getByRole('button', { name: 'Cancel order' }).click();
     await expect(bob.getByRole('status')).toHaveText('1 unfilled share cancelled.');
     await expect(bob.getByTestId('reserved')).toHaveText('0');
     await expect(bob.getByTestId('available')).toHaveText('940');
     await expect(bob.getByText('No open orders.')).toBeVisible();
+    const notices = await (await bob.request.get('/api/portfolio/updates')).json();
+    expect(notices).toEqual(expect.arrayContaining([
+      expect.objectContaining({ message: 'Fill · BUY 1 YES at 60 credits each' }),
+      expect.objectContaining({ message: expect.stringContaining('Cancelled · Order #') }),
+    ]));
     await alice.getByRole('button', { name: 'Portfolio' }).click();
     await expect(alice.getByTestId('available')).toHaveText('960');
     const positions = 'Market, Outcome, Available shares, Reserved shares';
@@ -251,4 +258,65 @@ test('pages private activity across a multi-maker execution without repeating th
       })).ok()).toBe(true);
     }
   } finally { await Promise.all(contexts.map(c => c.close())); }
+});
+
+test('keeps watchlists, onboarding and update preferences personal across sign-ins', async ({ browser, request }) => {
+  test.setTimeout(75_000);
+  const owner = await browser.newContext({ viewport: { width: 320, height: 780 } });
+  const other = await browser.newContext();
+  const bob = await owner.newPage();
+  const alice = await other.newPage();
+  const preferences = '/api/portfolio/preferences';
+  const watch = '/api/markets/fictional-final/watch';
+  try {
+    expect((await request.get(preferences)).status()).toBe(401);
+    expect((await request.get('/api/portfolio/updates')).status()).toBe(401);
+    await login(bob, 'bob');
+    await login(alice, 'alice');
+    const headers = await csrf(bob.request);
+    expect((await bob.request.post(watch, { data: { saved: true } })).status()).toBe(403);
+    expect((await bob.request.post(preferences, { headers, data: { showGuide: false } })).status()).toBe(400);
+    expect((await bob.request.post('/api/markets/pilot-rehearsal-award/watch', {
+      headers, data: { saved: true },
+    })).status()).toBe(404);
+    await bob.getByText('New here? Learn the basics').click();
+    await expect(bob.getByText('Review first.')).toBeVisible();
+    await bob.getByRole('button', { name: market }).click();
+    await bob.getByRole('button', { name: 'Add to watchlist' }).click();
+    await expect(bob.getByRole('button', { name: 'Remove from watchlist' })).toBeVisible();
+    expect((await bob.request.post(watch, { headers, data: { saved: true } })).ok()).toBe(true);
+    await bob.getByRole('button', { name: 'Updates' }).click();
+    await expect(bob.getByRole('heading', { name: 'Recent updates' })).toBeVisible();
+    await assertAccessible(bob, 'recent updates');
+    await assertReflow(bob);
+    await bob.getByRole('button', { name: 'Account', exact: true }).click();
+    for (const label of ['Show the balance summary', 'Show the guide', 'Trade updates']) {
+      await bob.getByRole('checkbox', { name: new RegExp(label) }).uncheck();
+    }
+    await bob.getByRole('button', { name: 'Save preferences' }).click();
+    await expect(bob.getByText('Preferences saved.')).toBeVisible();
+    await assertAccessible(bob, 'account preferences');
+    await assertReflow(bob);
+    await bob.getByRole('button', { name: 'Sign out' }).click();
+    await expect(bob.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await login(bob, 'bob');
+    const filter = bob.getByRole('checkbox', { name: /Watchlist only/ });
+    await expect(filter).toHaveAccessibleName(/Watchlist only \(1\)/);
+    await expect(bob.getByTestId('available')).toHaveCount(0);
+    await expect(bob.getByText('New here? Learn the basics')).toHaveCount(0);
+    await filter.check();
+    await expect(bob.locator('.event')).toHaveCount(1);
+    await expect(alice.getByRole('checkbox', { name: /Watchlist only/ })).toHaveAccessibleName(/Watchlist only \(0\)/);
+    await expect(alice.getByTestId('available')).toBeVisible();
+    expect((await (await alice.request.get(preferences)).json()).watched).toEqual([]);
+    await bob.getByRole('button', { name: market }).click();
+    await bob.getByRole('button', { name: 'Remove from watchlist' }).click();
+    await expect(bob.getByRole('button', { name: 'Add to watchlist' })).toBeVisible();
+    await bob.getByRole('button', { name: 'Updates' }).click();
+    await expect(bob.getByText('No updates to show.')).toBeVisible();
+  } finally {
+    await bob.request.post(preferences, { headers: await csrf(bob.request),
+      data: { showBalances: true, showGuide: true, tradeUpdates: true, resolutionUpdates: true } });
+    await Promise.all([owner.close(), other.close()]);
+  }
 });

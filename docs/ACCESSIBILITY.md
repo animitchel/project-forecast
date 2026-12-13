@@ -19,3 +19,16 @@ The initial automated scan of existing sign-in, trader, pilot and staff states f
 ## Internal lifecycle coverage, 12 December 2026
 
 The resolution test includes keyboard traversal of evidence, deadline, challenge input and receipts at 360 and 320 CSS pixels under the pilot connection profile. Check focus after a poll, reviewer rationale, pending challenge block and desktop receipts. Automated coverage does not establish assistive technology acceptance.
+
+## Measured participant review, 12 December 2026
+
+[Baseline CI run 88](https://github.com/animitchel/project-forecast/actions/runs/49027274062) exercised synthetic Chromium journeys. Values are CSS pixels from the document top, followed in parentheses by any pixels beyond the right edge of a scrollable table. Fixture history affects page height.
+
+| Target | 320 × 780 | 360 × 780 | 1280 × 900 |
+| --- | ---: | ---: | ---: |
+| First market | 724 | 724 | 376 |
+| Limit price | 1959 | 1864 | 1204 |
+| Cancel | 1463 (+219) | 1406 (+179) | 782 |
+| Receipt timestamp | 7628 (+429) | 7552 (+389) | 3116 |
+
+Require initial discovery within the narrow viewport, direct ticket and receipt navigation with stable focus, and zero horizontal panning for cancellation and receipt details. Preserve readable headers, explicit review and accessible tables. This is automated geometry and interaction evidence. Manual visual and assistive technology evaluation remains open.

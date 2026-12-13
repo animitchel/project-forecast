@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
-import { assertAccessible, assertReflow } from './accessibility';
+import { assertAccessible, assertReflow, measureJourney } from './accessibility';
 import { writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { authCode, csrf, login, testDatabase } from './fixtures';
@@ -46,6 +46,9 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await alice!.getByRole('button', { name: 'Review order' }).click();
     await alice!.getByRole('button', { name: 'Place limit order' }).click();
     await expect(alice!.getByText(/Resting · 0 of 1 filled/)).toBeVisible();
+    await bob!.getByRole('button', { name: 'Go to order ticket' }).press('Enter');
+    await expect(bob!.getByRole('combobox', { name: 'Side', exact: true })).toBeFocused();
+    await measureJourney(bob!, 'ticket', bob!.getByLabel('Price (credits)'));
     await bob!.getByLabel('Price (credits)').fill('70');
     await bob!.getByLabel('Quantity', { exact: true }).fill('2');
     const preview = bob!.getByRole('region', { name: 'Potential settlement' });
@@ -74,7 +77,15 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     expect((await resolver!.request.post(`/api/staff/resolutions/${market}/1/publish`, {
       headers: await csrf(resolver!.request),
     })).status()).toBe(403);
+    async function notices() {
+      const response = await bob!.request.get('/api/portfolio/updates');
+      expect(response.ok()).toBe(true);
+      return (await response.json() as { marketId: string; message: string }[])
+        .filter(item => item.marketId === market).map(item => item.message);
+    }
+    expect(await notices()).not.toContain('Proposed · YES · v1');
     await reviewer!.getByRole('button', { name: 'Publish proposal' }).click();
+    await expect.poll(notices).toContain('Proposed · YES · v1');
     await expect(bob!.getByText(/Challenge deadline/)).toBeVisible();
     await assertAccessible(bob!, 'trader challenge form');
     const participant = bob!;
@@ -131,6 +142,9 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(winning.getByRole('cell')).toHaveText([question, 'YES', 'YES · v1', '1', '100', '100', 'Redeemed', /UTC/]);
     await expect(losing.getByRole('cell')).toHaveText([question, 'NO', 'YES · v1', '1', '0', '0', 'Redeemed', /UTC/]);
     const receipt = participant.getByRole('region', { name: 'Settlement history' }).getByRole('region');
+    await tabTo(participant.getByRole('button', { name: 'Receipts', exact: true }));
+    await participant.keyboard.press('Enter');
+    await expect(participant.getByRole('heading', { name: 'Settlement history' })).toBeFocused();
     await tabTo(receipt);
     for (const width of widths) {
       await participant.setViewportSize({ width, height: 780 });
@@ -138,6 +152,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       await expect(receipt).toBeFocused();
       await expect(winning.getByRole('cell').last()).toBeVisible();
     }
+    await measureJourney(participant, 'receipt', winning.getByRole('cell').last());
     await assertAccessible(participant, 'mobile settlement receipts');
     for (const [page, net] of [[participant, '+40'], [alice!, '-40']] as const) {
       const result = page.getByRole('region', { name: 'Performance by market' }).getByRole('row').filter({ hasText: question });
@@ -146,6 +161,9 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await connection.detach();
     await participant.setViewportSize({ width: 1280, height: 900 });
     await assertAccessible(bob!, 'settlement receipt history');
+    expect(await notices()).toEqual(expect.arrayContaining([
+      'Challenge rejected · v1', 'Final · YES · v1', 'Settlement · YES · 100 credits received',
+    ]));
     await expect(bob!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);
     await expect(alice!.getByRole('region', { name: 'Settlement history' }).getByRole('row')).toHaveCount(2);
     const { rows } = await db.query(`

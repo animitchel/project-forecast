@@ -89,6 +89,10 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByLabel('Price (credits)')).toBeVisible();
     await assertAccessible(trader, 'mobile pilot market and order preview');
     expect((await trader.request.get('/api/markets/fictional-award')).status()).toBe(404);
+    expect((await trader.request.post('/api/markets/fictional-award/watch', {
+      data: { saved: true }, headers: await csrf(trader.request),
+    })).status()).toBe(404);
+    expect((await operator.request.get('/api/portfolio/preferences')).status()).toBe(403);
     expect((await trader.request.get('/api/markets/fictional-award/resolution')).status()).toBe(404);
     expect((await trader.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
