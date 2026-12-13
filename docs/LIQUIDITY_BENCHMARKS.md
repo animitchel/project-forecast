@@ -17,7 +17,7 @@ Run `./local/with-db.sh verify` with the usual local prerequisites. Set `FORECAS
 | --- | ---: | ---: | ---: | --- |
 | Standard | 10 | 100 | 1 | 100 bids, 100 asks, 20 asks then 80 competing bids, or 99 asks then a 66-share sweep |
 | Standard | 10 | 100 | 1 or 10 | Balanced, with concurrent analytics only on ten markets |
-| Extended | 50 | 1,000 | 1 or 10 | Balanced, plus a repeat on one market with concurrent analytics |
+| Extended | 50 | 1,000 | 1 or 10 | Balanced, plus one-market full reads and paired ten-market full and incremental readers |
 | Extended | 100 or 250 | 5,000 or 10,000 respectively | 10 | Balanced |
 | Extended | 500 or 1,000 | 50,000 or 100,000 respectively | 25 or 50 respectively | Balanced |
 
@@ -25,7 +25,7 @@ Each synthetic user starts with 10,000 virtual credits. Sellers mint inventory t
 
 Throughput divides logical orders by summed batch wall time from worker release to last return. Latencies use a monotonic clock around synchronous calls, including connection and lock waits. Each millisecond field lists mean/p50/p95/p99 using nearest ranks for percentiles. The snapshot field repeats a single post-order measurement. Concurrent reads are separate. A missing sample is n/a. Filled orders count both sides, fills count each match once. Remaining orders are cancelled in a separate batch. Each batch retries its first command outside timing.
 
-Only compare complete successful runs. Check for all six or thirteen lines and a passing job. Each successful scenario has zero errors by construction. Engine errors fail the test. Replay compares journal order within each market because independent markets can interleave posting IDs. The shared runner, JVM warm-up, fixed scenario order and database cache affect timings. Repeat matched comparisons before drawing conclusions about contention or analytics overhead.
+Only compare complete successful runs. Check for all six or fifteen lines and a passing job. Each successful scenario has zero errors by construction. Engine errors fail the test. Replay compares journal order within each market because independent markets can interleave posting IDs. The shared runner, JVM warm-up, fixed scenario order and database cache affect timings. Repeat matched comparisons before drawing conclusions about contention or analytics overhead.
 
 ## Snapshot investigation, 13 December 2026
 
@@ -39,3 +39,11 @@ For scale validation, run the extended checks with two additional balanced workl
 
 
 In the [intermediate run](https://github.com/animitchel/project-forecast/actions/runs/49149436368), seven 10,000-order reads had a median of 1,242.501 ms before ANALYZE and 49.846 ms afterwards. The initial plan estimated 12 rows and returned 10,005 including five empty markets. Check the first-trade join for discarded rows when comparing the revised query. Require unchanged first-fill times for orders that rest, sweep or retain a cancelled remainder. These are diagnostic comparisons on shared runners.
+
+## Incremental activity experiment, 13 December 2026
+
+Compare per-market refresh with the full dashboard on the same synthetic data. Reuse only aggregate activity for unchanged published non-pilot markets. Check the committed sequence, displayed metadata and effective cutoff, read books anew, and discard absent rows. Require exact complete report equality after cold start, unchanged reads, a partial fill, retry, cancellation, cutoff and restart. Validate one-market misses against the original full result at scale. Measure full, unchanged and one-market refresh including transaction costs. Compare orders under concurrent full and incremental readers on matched workloads. Preserve the five-second statement timeout, reconciliation and replay. No application cache, trading writes, migrations, background jobs or historical storage in this experiment.
+
+Read the four DELTA rows after the statistics refresh. Each of seven rounds times a full read, an unchanged read and a forced miss for one populated market in that order. Each includes the live order book and transaction boundaries. Compare the complete reports outside timing. The forced miss removes one cached entry without introducing a trade. Real changes are exercised separately by the lifecycle test and concurrent workload. The final two BENCH rows compare identical 1,000-order workloads on ten markets with a 100 ms pause between reads. The first read starts cold. Interpret differences as exploratory because the order is fixed, the sample is small and the runners are shared.
+
+The single-reader prototype retains a map per test schema and publishes replacement state only after transaction completion. It assumes immutable history and sequence advancement on every change to orders or fills. A restore, reseed or out-of-band correction requires a fresh reader. A shared dashboard would require lifecycle invalidation, concurrent-reader validation, representative market churn and repeated trading comparisons before adoption.
