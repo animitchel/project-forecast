@@ -105,6 +105,19 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     await expect(bob.getByText(/3 of 4 could fill for 167 credits spent. 1 would wait/)).toBeVisible();
     await bob.getByRole('button', { name: 'Review order' }).click();
     await expect(bob.getByText(/Reserve up to 240 credits/)).toBeVisible();
+    // Simulate a disappearing book without mutating either trader's resting orders.
+    const displayed = await book();
+    await bob.route('**' + path, route => route.fulfill({ json: { ...displayed, levels: [] } }));
+    const warning = bob.getByText('No immediate matches remain at your limit.');
+    await expect(warning).toBeVisible({ timeout: 12_000 });
+    await expect(price).toHaveValue('60');
+    await expect(bob.getByLabel('Quantity', { exact: true })).toHaveValue('4');
+    await expect(bob.getByText(/Reserve up to 240 credits/)).toBeVisible();
+    await expect(bob.getByRole('button', { name: 'Place limit order' })).toBeEnabled();
+    await assertReflow(bob);
+    await bob.unroute('**' + path);
+    await expect(warning).toHaveCount(0, { timeout: 12_000 });
+    await expect(bob.getByText(/3 of 4 could fill for 167 credits spent/)).toBeVisible();
     await assertAccessible(bob, 'multi-level order review');
     await assertReflow(bob);
     const incoming = bob.waitForRequest(r => r.method() === 'POST' && r.url().endsWith(path + '/orders'));

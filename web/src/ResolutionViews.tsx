@@ -58,12 +58,14 @@ function useMutation() {
 export function TraderResolution({ marketId, closed }: { marketId: string; closed: boolean }) {
   const action = useMutation();
   const result = useRead<TraderView>(`/markets/${marketId}/resolution`, action.revision);
-  if (result.error) return <p className="error" role="alert">{result.error}</p>;
+  if (result.error && (!result.value || !result.transient)) return <p className="error" role="alert">{result.error}</p>;
   if (!result.value) return null;
   const { terms, ownChallenge, proposals, settlement, canChallenge } = result.value;
   const active = proposals[0];
   return <section className="card resolution">
     <h2>Resolution</h2>
+    {result.error && <p className="error" role="alert">Resolution could not refresh. Submission is paused
+      until the latest proposal is available. {result.error}</p>}
     {!terms ? <p className="muted">This legacy market has no published settlement terms and is excluded from automated settlement.</p>
       : <>
         <TermsSummary terms={terms} />
@@ -75,21 +77,40 @@ export function TraderResolution({ marketId, closed }: { marketId: string; close
         {ownChallenge && <p>Your challenge: {ownChallenge.upheld === null ? 'Awaiting decision'
           : ownChallenge.upheld ? 'Upheld' : 'Rejected'}{ownChallenge.decision ? ` · ${ownChallenge.decision}` : ''}</p>}
         {action.feedback}
-        {canChallenge && active && <form className="draft-form" aria-label="Challenge proposal"
-          onSubmit={async event => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const reason = new FormData(form).get('reason');
-            if (await action.run(`/markets/${marketId}/resolution/${active.version}/challenges`, 'Challenge submitted.', { reason })) form.reset();
-          }}>
-          <label>Challenge reason<textarea name="reason" rows={3} required maxLength={2000} /></label>
-          <button disabled={action.busy}>Submit challenge</button>
-        </form>}
+        {active && <ChallengeForm marketId={marketId} version={active.version} eligible={canChallenge}
+          disabled={action.busy || Boolean(result.error)} run={action.run} />}
         {proposals.slice(1).map(proposal => <details key={proposal.version} className="rules">
           <summary>Superseded proposal · Version {proposal.version}</summary><ProposalDetail proposal={proposal} />
         </details>)}
       </>}
   </section>;
+}
+
+// Exchange and MarketPanel are keyed by participant and market. Keep the draft in this form only.
+function ChallengeForm({ marketId, version, eligible, disabled, run }: {
+  marketId: string; version: number; eligible: boolean; disabled: boolean; run: Action;
+}) {
+  const [draft, setDraft] = useState({ version, focus: false });
+  if (draft.version !== version) return <div>
+    <p className="notice" role="alert">Proposal changed to version {version}. Review the new evidence and deadline.
+      Any previous draft was discarded.</p>
+    {eligible && <button type="button" disabled={disabled} onClick={() => setDraft({ version, focus: true })}>
+      Start challenge for version {version}
+    </button>}
+  </div>;
+  if (!eligible) return null;
+  return <form key={version} className="draft-form" aria-label="Challenge proposal"
+    onSubmit={async event => {
+      event.preventDefault();
+      if (disabled) return;
+      const form = event.currentTarget;
+      const reason = new FormData(form).get('reason');
+      if (await run(`/markets/${marketId}/resolution/${version}/challenges`, 'Challenge submitted.', { reason })) form.reset();
+    }}>
+    <label>Challenge reason<textarea name="reason" rows={3} required maxLength={2000}
+        autoComplete="off" autoFocus={draft.focus} /></label>
+    <button disabled={disabled}>Submit challenge</button>
+  </form>;
 }
 
 export function ResolutionWorkspace({ resolver }: { resolver: boolean }) {
