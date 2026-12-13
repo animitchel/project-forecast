@@ -10,6 +10,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
   test.setTimeout(150_000);
   const liquidity = '/api/staff/market-liquidity';
   const history = liquidity + '/history?market=resolution-harbour&outcome=YES';
+  const execution = liquidity + '/execution?market=resolution-harbour&outcome=YES&side=BUY&limit=50&quantity=5';
   const adminContext = await browser.newContext();
   const mobile = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
   const recoveryContext = await browser.newContext();
@@ -22,6 +23,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(401);
     expect((await trader.request.get(liquidity)).status()).toBe(401);
+    expect((await trader.request.get(execution)).status()).toBe(401);
     expect((await trader.request.get(history)).status()).toBe(401);
     await login(operator, 'pilot-operator', await authCode('pilot-operator'));
     expect((await reviewer.request.post('/api/session/login', { headers: await csrf(reviewer.request),
@@ -31,6 +33,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await reviewer.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await reviewer.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     expect((await reviewer.request.get(liquidity)).status()).toBe(403);
+    expect((await reviewer.request.get(execution)).status()).toBe(403);
     expect((await reviewer.request.get(history)).status()).toBe(403);
     expect((await reviewer.request.post('/api/staff/pilot/pause', { headers: await csrf(reviewer.request), data: { reason: 'Not allowed' } })).status()).toBe(403);
     await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
@@ -71,11 +74,30 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(harbour.locator('.sample-chart rect')).toHaveCount(1);
     await harbour.getByText('Exact observations').press('Enter');
     await expect(harbour.getByRole('region', { name: 'Historical observations' }).getByText('Missing')).toHaveCount(9);
+    expect((await operator.request.get(execution.replace('limit=50', 'limit=100'))).status()).toBe(400);
+    expect((await operator.request.get(execution.replace('resolution-harbour', 'pilot-rehearsal-award'))).status()).toBe(404);
+    await harbour.getByText('Price depth and execution').press('Enter');
+    const analyse = harbour.getByRole('button', { name: 'Analyse execution' });
+    const analysis = harbour.getByRole('region', { name: 'Execution analysis' });
+    await analyse.press('Enter');
+    await expect(analysis.getByText('No orders for this side and outcome.')).toBeVisible();
+    await harbour.getByLabel('Limit (1–99)').fill('0');
+    await expect(analyse).toBeDisabled();
+    await expect(analysis).toHaveCount(0);
+    await harbour.getByLabel('Limit (1–99)').fill('55');
+    await harbour.getByLabel('Incoming side').selectOption('SELL');
+    await analyse.click();
+    await expect(analysis.getByText('All accepted SELL YES orders')).toBeVisible();
     await harbour.getByText('Order breakdown').press('Enter');
     await expect(harbour.getByText('Mean — · Median —')).toBeVisible();
     await operator.setViewportSize({ width: 320, height: 780 });
     await assertReflow(operator);
     await assertAccessible(operator, 'synthetic market liquidity');
+    await operator.route('**/staff/market-liquidity/execution**', route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await analyse.click();
+    await expect(harbour.getByRole('alert')).toContainText('Analysis unavailable');
+    await expect(analysis).toHaveCount(0);
+    await harbour.getByText('Price depth and execution').press('Enter');
     await operator.route('**/staff/market-liquidity/history**', route => route.fulfill({ status: 503, json: {} }), { times: 1 });
     await harbour.getByRole('button', { name: 'Refresh history' }).click();
     await expect(harbour.getByRole('alert')).toContainText('History unavailable');
@@ -154,6 +176,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     expect((await trader.request.get(liquidity)).status()).toBe(403);
+    expect((await trader.request.get(execution)).status()).toBe(403);
     await connection.detach();
     await trader.setViewportSize({ width: 320, height: 780 });
     await trader.reload();

@@ -1,3 +1,4 @@
+import { ExecutionQuality } from './ExecutionQuality';
 import { LiquidityHistory } from './LiquidityHistory';
 import { useState } from 'react';
 import { categories, useRead } from './read';
@@ -53,6 +54,7 @@ function MarketCard({ activity: a, books }: Market) {
       <p>Time to first execution ({count.format(filled(a))} orders)</p>
       <p>Mean {elapsed(a.meanSeconds)} · Median {elapsed(a.medianSeconds)}</p>
     </details>
+    <ExecutionQuality id={a.id} />
     <LiquidityHistory id={a.id} />
   </article>;
 }
