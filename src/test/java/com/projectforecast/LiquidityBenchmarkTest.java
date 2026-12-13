@@ -1,5 +1,6 @@
 package com.projectforecast;
 
+import com.projectforecast.web.IncrementalLiquidityProbe;
 import com.projectforecast.web.LiquidityProbe;
 import com.projectforecast.web.LiquidityProbe.Totals;
 import org.junit.jupiter.api.Test;
@@ -23,20 +24,28 @@ class LiquidityBenchmarkTest {
     void benchmark() throws Exception {
         var workloads = new ArrayList<>(LiquidityWorkload.standard());
         if ("extended".equals(System.getenv("FORECAST_BENCHMARK"))) workloads.addAll(LiquidityWorkload.extended());
-        for (var workload : workloads) System.out.println(measure(workload));
+        for (var workload : workloads) System.out.println(measure(workload, false));
+        if ("extended".equals(System.getenv("FORECAST_BENCHMARK"))) {
+            var concurrent = LiquidityWorkload.balanced(50, 1000, 10, true);
+            System.out.println(measure(concurrent, false));
+            System.out.println(measure(concurrent, true));
+        }
     }
 
-    private String measure(LiquidityWorkload load) throws Exception {
+    private String measure(LiquidityWorkload load, boolean incremental) throws Exception {
         try (var scenario = new TradingScenario()) {
             load.seed(scenario);
             load.mint(scenario.engine);
             var probe = new LiquidityProbe(scenario.context, scenario.clock);
+            var delta = new IncrementalLiquidityProbe(scenario.context, scenario.clock);
             var reads = new Samples();
             var orders = new Samples();
             var cancels = new Samples();
+            Runnable reader = incremental ? () -> delta.observe(reads.times::add) : () -> probe.read(reads.times::add);
             for (var phase : load.phases()) {
-                orders.run(scenario.engine, phase, load.observe() ? () -> probe.read(reads.times::add) : null);
+                orders.run(scenario.engine, phase, load.observe() ? reader : null);
             }
+            if (incremental) delta.verify();
             int n = orders.times.size();
             int open = n - load.expectedFilledOrders();
             var snapshots = new Samples();
@@ -47,6 +56,12 @@ class LiquidityBenchmarkTest {
                 var owner = IsolatedSchemas.owner(scenario.context, scenario.schema);
                 owner.sql("ANALYZE market, trade_order, trade_command, trade_fill").update();
                 profile(probe, n + "-analyzed");
+                var full = new Samples();
+                var unchanged = new Samples();
+                var single = new Samples();
+                delta.compare("bench-market-0", 7, full.times::add, unchanged.times::add, single.times::add);
+                System.out.printf("DELTA orders=%d count=7 full_ms=%s unchanged_ms=%s single_ms=%s%n",
+                        n, full.summary(), unchanged.summary(), single.summary());
             }
             TradingScenario.assertInvariants(scenario.db);
             assertThat(scenario.db.sql("""
@@ -82,10 +97,43 @@ class LiquidityBenchmarkTest {
             }
             return String.format(Locale.ROOT,
                     "BENCH %s traders=%d markets=%d orders=%d orders/s=%.2f fills=%d filledOrders=%d errors=0 "
-                    + "order_ms=%s cancels=%d cancel_ms=%s snapshot_ms=%s reads=%d concurrent_ms=%s",
+                    + "order_ms=%s cancels=%d cancel_ms=%s snapshot_ms=%s reads=%d concurrent_ms=%s reader=%s",
                     load.name(), load.traders(), load.markets(), n, n * 1e9 / orders.elapsed,
                     load.expectedFills(), load.expectedFilledOrders(), orders.summary(), open, cancels.summary(),
-                    snapshots.summary(), reads.times.size(), reads.summary());
+                    snapshots.summary(), reads.times.size(), reads.summary(), incremental ? "incremental" : load.observe() ? "full" : "none");
+        }
+    }
+
+    @Test
+    void incrementalRefreshTracksFillsRetriesCancellationCutoffAndRestart() {
+        try (var scenario = new TradingScenario()) {
+            var load = LiquidityWorkload.balanced(10, 100, 2, false);
+            load.seed(scenario);
+            var delta = new IncrementalLiquidityProbe(scenario.context, scenario.clock);
+            assertThat(delta.verify()).isGreaterThanOrEqualTo(2);
+            assertThat(delta.verify()).isZero();
+            String market = "bench-market-0";
+            var engine = scenario.engine;
+            engine.execute(TradeCommand.pairs(market, "bench-user-0", TradeCommand.Operation.MINT, "mint", 3));
+            long ask = engine.execute(TradeCommand.order(market, "bench-user-0", "ask", TradeCommand.Outcome.YES,
+                    TradeCommand.Side.SELL, 50, 3));
+            assertThat(delta.verify()).isOne();
+            scenario.clock.now = scenario.clock.now.plusSeconds(15);
+            var buy = TradeCommand.order(market, "bench-user-1", "buy", TradeCommand.Outcome.YES,
+                    TradeCommand.Side.BUY, 50, 1);
+            long id = engine.execute(buy);
+            assertThat(delta.verify()).isOne();
+            assertThat(engine.execute(buy)).isEqualTo(id);
+            assertThat(delta.verify()).isZero();
+            engine.execute(TradeCommand.cancel(market, "bench-user-0", "cancel", ask));
+            assertThat(delta.verify()).isOne();
+            engine.execute(TradeCommand.order("bench-market-1", "bench-user-1", "rest", TradeCommand.Outcome.NO,
+                    TradeCommand.Side.BUY, 40, 2));
+            assertThat(delta.verify()).isOne();
+            scenario.clock.now = java.time.Instant.parse("2100-01-01T00:00:00Z");
+            assertThat(delta.verify()).isGreaterThanOrEqualTo(2);
+            assertThat(new IncrementalLiquidityProbe(scenario.context, scenario.clock).verify()).isPositive();
+            TradingScenario.assertInvariants(scenario.db);
         }
     }
 
