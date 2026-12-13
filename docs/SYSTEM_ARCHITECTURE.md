@@ -30,3 +30,5 @@ The local web profile exposes `GET /api/staff/market-liquidity` only to the MFA-
 Each fill contributes two order observations and one matched quantity. Group by market and order sequence before counting. An order that first takes liquidity and then rests may later be a maker. Use the earliest taker sequence for that order and subtract its acceptance time from the execution command time. Immediate execution is zero seconds. Wait statistics exclude unexecuted orders. Fill and partial rates use executed quantities, so a cancelled remainder can count towards both a fill and a cancellation. Details are in the [acceptance plan](INTERNAL_PRODUCT.md#market-liquidity-analytics-13-december-2026).
 
 The snapshot scans local fixture history on demand. It stores no history, issues no trade commands and makes no participation or release claims. Benchmark larger workloads before adding automatic refresh, materialised summaries or new indexes.
+
+The [synthetic benchmark suite](LIQUIDITY_BENCHMARKS.md) exercises the transactional engine and repeatable-read dashboard in disposable schemas without starting the pilot.

@@ -1,0 +1,156 @@
+package com.projectforecast;
+
+import com.projectforecast.web.LiquidityProbe;
+import com.projectforecast.web.LiquidityProbe.Totals;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class LiquidityBenchmarkTest {
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.MINUTES)
+    void benchmark() throws Exception {
+        var workloads = new ArrayList<>(LiquidityWorkload.standard());
+        if ("extended".equals(System.getenv("FORECAST_BENCHMARK"))) workloads.addAll(LiquidityWorkload.extended());
+        for (var workload : workloads) System.out.println(measure(workload));
+    }
+
+    private String measure(LiquidityWorkload load) throws Exception {
+        try (var scenario = new TradingScenario()) {
+            load.seed(scenario);
+            load.mint(scenario.engine);
+            var probe = new LiquidityProbe(scenario.context, scenario.clock);
+            var reads = new Samples();
+            var orders = new Samples();
+            var cancels = new Samples();
+            for (var phase : load.phases()) {
+                orders.run(scenario.engine, phase, load.observe() ? () -> probe.read(reads.times::add) : null);
+            }
+            int n = orders.times.size();
+            int open = n - load.expectedFilledOrders();
+            var snapshots = new Samples();
+            assertThat(probe.read(snapshots.times::add)).isEqualTo(new Totals(n, open,
+                    load.expectedFilledOrders(), load.expectedFills(), load.expectedFills()));
+            TradingScenario.assertInvariants(scenario.db);
+            assertThat(scenario.db.sql("""
+                    with legs as (
+                        select market_id, maker_sequence as seq, quantity from trade_fill
+                        union all select market_id, taker_sequence, quantity from trade_fill
+                    )
+                    select count(*) from trade_order o left join (
+                        select market_id, seq, sum(quantity) as executed from legs group by market_id, seq
+                    ) e on e.market_id = o.market_id and e.seq = o.sequence
+                    where o.quantity <> o.remaining + coalesce(e.executed, 0)
+                    """).query(Long.class).single()).isZero();
+            if (load.name().equals("sweep")) {
+                assertThat(scenario.db.sql("select distinct price from trade_order where status = 'OPEN'")
+                        .query(Integer.class).list()).containsExactly(52);
+            }
+
+            var releases = scenario.db.sql("""
+                    select market_id, trader_id, sequence from trade_order where status = 'OPEN'
+                    order by market_id, sequence
+                    """).query((row, i) -> TradeCommand.cancel(row.getString(1), row.getString(2),
+                            "release-" + i, row.getLong(3))).list();
+            assertThat(releases).hasSize(open);
+            if (open > 0) cancels.run(scenario.engine, releases, null);
+            assertThat(probe.read(ignored -> {})).isEqualTo(new Totals(n, 0,
+                    load.expectedFilledOrders(), load.expectedFills(), load.expectedFills()));
+            assertThat(scenario.db.sql("select count(*) from trade_command where operation in ('ORDER','CANCEL')")
+                    .query(Long.class).single()).isEqualTo(n + open);
+            TradingScenario.assertInvariants(scenario.db);
+            try (var replay = new TradingScenario()) {
+                load.seed(replay);
+                scenario.assertReplay(replay, load.markets() > 1);
+            }
+            return String.format(Locale.ROOT,
+                    "BENCH %s traders=%d markets=%d orders=%d orders/s=%.2f fills=%d filledOrders=%d errors=0 "
+                    + "order_ms=%s cancels=%d cancel_ms=%s snapshot_ms=%s reads=%d concurrent_ms=%s",
+                    load.name(), load.traders(), load.markets(), n, n * 1e9 / orders.elapsed,
+                    load.expectedFills(), load.expectedFilledOrders(), orders.summary(), open, cancels.summary(),
+                    snapshots.summary(), reads.times.size(), reads.summary());
+        }
+    }
+
+    private static final class Samples {
+        final List<Long> times = new ArrayList<>();
+        long elapsed;
+
+        void run(TradingEngine engine, List<TradeCommand> batch, Runnable observer) throws Exception {
+            int workers = Math.min(8, batch.size());
+            var ready = new CountDownLatch(workers);
+            var start = new CountDownLatch(1);
+            var done = new CountDownLatch(workers);
+            var next = new AtomicInteger();
+            long[] durations = new long[batch.size()];
+            long[] results = new long[batch.size()];
+            var finishes = new ArrayList<Future<Long>>();
+            try (var pool = Executors.newFixedThreadPool(workers)) {
+                try {
+                    for (int w = 0; w < workers; w++) finishes.add(pool.submit(() -> {
+                        ready.countDown();
+                        try {
+                            start.await();
+                            long end = System.nanoTime();
+                            for (int i; (i = next.getAndIncrement()) < batch.size();) {
+                                var command = batch.get(i);
+                                long before = System.nanoTime();
+                                results[i] = engine.execute(command);
+                                end = System.nanoTime();
+                                durations[i] = end - before;
+                            }
+                            return end;
+                        } finally {
+                            done.countDown();
+                        }
+                    }));
+                    assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                    long begin = System.nanoTime();
+                    start.countDown();
+                    if (observer != null) {
+                        do observer.run(); while (!done.await(100, TimeUnit.MILLISECONDS));
+                    }
+                    long last = begin;
+                    for (var finish : finishes) last = Math.max(last, finish.get());
+                    elapsed += last - begin;
+                } finally {
+                    pool.shutdownNow();
+                }
+            }
+            if (batch.getFirst().operation() == TradeCommand.Operation.CANCEL) assertThat(results).containsOnly(1L);
+            assertThat(engine.execute(batch.getFirst())).isEqualTo(results[0]);
+            Arrays.stream(durations).forEach(times::add);
+        }
+
+        String summary() {
+            if (times.isEmpty()) return "n/a";
+            times.sort(Long::compare);
+            return String.format(Locale.ROOT, "%.3f/%.3f/%.3f/%.3f",
+                    times.stream().mapToLong(Long::longValue).average().orElseThrow() / 1e6,
+                    percentile(50), percentile(95), percentile(99));
+        }
+
+        double percentile(int p) {
+            return times.get((times.size() * p + 99) / 100 - 1) / 1e6;
+        }
+    }
+
+    @Test
+    void summariesUseNearestRank() {
+        var samples = new Samples();
+        assertThat(samples.summary()).isEqualTo("n/a");
+        for (int i = 100; i > 0; i--) samples.times.add(i * 1_000_000L);
+        assertThat(samples.summary()).isEqualTo("50.500/50.000/95.000/99.000");
+    }
+}
