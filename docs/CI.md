@@ -128,3 +128,5 @@ The inventory includes downloaded support libraries without assigning them to a 
 ## Liquidity benchmark selection
 
 Backend verification runs the [standard scenarios](LIQUIDITY_BENCHMARKS.md). A manual CI dispatch or a push to `aniM/**` with `[benchmark]` in the tip commit message also runs the extended scenarios. Only the selected mode enters the test environment. Pull requests and pushes to main retain standard coverage.
+
+A push to `aniM/**` with `[execution]` in its tip message selects the [single-market execution benchmark](LIQUIDITY_BENCHMARKS.md#execution-replay-and-alert-preparation-13-december-2026) alongside standard tests. Use one marker per push. The existing extended benchmark takes precedence if both markers appear.

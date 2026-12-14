@@ -83,7 +83,7 @@ jobs:
 
       - name: Build backend and run integration and recovery tests
         env:
-          FORECAST_BENCHMARK: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/aniM/') && contains(github.event.head_commit.message, '[benchmark]'))) && 'extended' || 'standard' }}
+          FORECAST_BENCHMARK: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/aniM/') && contains(github.event.head_commit.message, '[benchmark]'))) && 'extended' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/aniM/') && contains(github.event.head_commit.message, '[execution]')) && 'execution' || 'standard' }}
           FORECAST_RESTORE_DRILL: '1'
           # Review changes against docs/CI.md before updating this digest.
           MAVEN_INVENTORY_SHA256: '071f41250508dcf20679cecd017cf687f388f16fc70addaacdda58e780c00dd2'
