@@ -25,9 +25,13 @@ The [internal acceptance plan](INTERNAL_PRODUCT.md) covers synthetic scenarios, 
 
 The [mobile portfolio](INTERNAL_PRODUCT.md#mobile-portfolio-13-december-2026) adds direct access to six sections, shows what cancellation can release and keeps settlement payouts separate from market performance. Compare the [layout evidence](ACCESSIBILITY.md) with hands-on findings before drawing conclusions.
 
+## Internal liquidity progress, 14 December 2026
+
+Review [synthetic benchmark results](LIQUIDITY_BENCHMARKS.md) before tuning the engine. The [operator history](SYSTEM_ARCHITECTURE.md#historical-liquidity) shows sampled activity and depth over 24 hours. The [sampling comparison](LIQUIDITY_BENCHMARKS.md#sampling-overhead-13-december-2026) measures accelerated contention. [Provisional indicators](SYSTEM_ARCHITECTURE.md#provisional-book-health) describe repeated observations. The [execution view](SYSTEM_ARCHITECTURE.md#price-depth-and-execution) compares fillable depth at a selected limit and identifies command-level interruptions. The [execution benchmark and alert rehearsal](LIQUIDITY_BENCHMARKS.md#execution-replay-and-alert-preparation-13-december-2026) compare longer histories and command events against five-minute samples. The [operator alert centre](SYSTEM_ARCHITECTURE.md#operator-alerts) now records evidence for internal review when explicitly enabled. [Paired calibration](LIQUIDITY_BENCHMARKS.md#alert-calibration-14-december-2026) covers split cancellations, replenishment, mixed shortages, sweeps and waiting orders.
+
 ## Next internal product task
 
-Review [synthetic benchmark results](LIQUIDITY_BENCHMARKS.md) before tuning the engine. The [operator history](SYSTEM_ARCHITECTURE.md#historical-liquidity) shows sampled activity and depth over 24 hours. The [sampling comparison](LIQUIDITY_BENCHMARKS.md#sampling-overhead-13-december-2026) measures accelerated contention. [Provisional indicators](SYSTEM_ARCHITECTURE.md#provisional-book-health) describe repeated observations. The [execution view](SYSTEM_ARCHITECTURE.md#price-depth-and-execution) compares fillable depth at a selected limit and identifies command-level interruptions. The [execution benchmark and alert rehearsal](LIQUIDITY_BENCHMARKS.md#execution-replay-and-alert-preparation-13-december-2026) compare longer histories and command events against five-minute samples. Next, measure false positives and missed incidents across varied synthetic order books before activating any alert workflow.
+Rehearse incident investigation with operators using independently labelled, unseen synthetic books. Review missed distributed costs, intentional resting orders and replacements at worse prices. Record time to investigate, duplicate episodes and evidence gaps before deciding on reporting or escalation. Keep collection off by default and retain the existing five-minute interval.
 
 ### Deferred physical-device review
 

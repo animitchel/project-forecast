@@ -87,3 +87,33 @@ Use an exclusive lower and inclusive upper bound for rolling windows. An unfille
 | 100,000 | 383.766 / 365.750 / 420.754 | 353.684 / 362.902 / 415.444 |
 
 At the final checkpoint each side had 20,000 depth interruptions and 19,999 recoveries under five minutes, each lasting four simulated seconds. The book ended empty. These are deliberately repeated cycles with two participants and no concurrent writes during measurement. Keep full replay on demand. This experiment does not establish a safe scan frequency across many markets.
+
+## Alert calibration, 14 December 2026
+
+[Rule examples](../src/test/java/com/projectforecast/web/LiquidityCalibrationTest.java) compare the previous defaults with the [contextual rules](SYSTEM_ARCHITECTURE.md#operator-alerts). Keep the original 13 labels and supply depth and cancellation totals for the withdrawal examples. The split case previously supplied only the largest leg. The parked order has no opposing quote, so intent remains ambiguous.
+
+| Original examples | Hits before → after | False alarms | Misses | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Slippage (5) | 1 → 2 | 0 → 0 | 2 → 1 | 100% → 100% | 33.3% → 66.7% |
+| Withdrawal (4) | 1 → 2 | 1 → 0 | 1 → 0 | 50% → 100% | 50% → 100% |
+| Waiting (4) | 2 → 2 | 1 → 1 | 0 → 0 | 66.7% → 66.7% | 100% → 100% |
+| Total (13) | 4 → 6 | 2 → 1 | 3 → 1 | 66.7% → 85.7% | 57.1% → 85.7% |
+
+Precision divides hits by all alerts. Recall divides hits by all labelled incidents. The missed sweep distributes 12 adverse credits over six shares. The parked order still raises a false alarm. Additional boundary examples cover three depth changes and two spreads. The new rules flag only the half-depth loss and the four-credit wait.
+
+Score shortage separately on nine complete three-sample sequences. The previous rule catches three of five incidents and misses both mixed empty and one-sided sequences. The revised rule catches all five. Both stay quiet on the four controls (two pre-activity windows, a changing missing side and a healthy book). Precision remains 100% and recall moves from 60% to 100%. Gap and recovery checks exercise lifecycle behaviour separately.
+
+[Database rehearsals](../src/test/java/com/projectforecast/web/PilotRehearsalTest.java) exercise actual commands and a controlled clock. Immediate scans detect both sweeps and a split withdrawal at zero simulated delay. The best untouched order triggers at 300 seconds and shortage at the third observation (600 seconds). A delayed scan detects an ask withdrawal after 299 seconds. Repeating a scan or restarting the application must add zero duplicate episodes. These timings reflect the test schedule. An event can escape detection when a scan fails or falls outside the rolling window.
+
+These examples informed the rules. They cannot estimate live accuracy or establish a service target. Keep operator review and independent holdout cases outstanding.
+
+### Concurrent scan check
+
+The restart test first exposed a PostgreSQL serialization failure when the alert foreign key checked a market during a sequence update. After adding bounded whole-transaction retries, the local 14 December run recorded the following means on one synthetic market. Each round submits and cancels one bid. A barrier starts the competing scan alongside the writer.
+
+| Phase | Pairs | Order and cancel | Scan |
+| --- | ---: | ---: | ---: |
+| Writer alone | 12 | 6.564 ms | — |
+| Writer with concurrent scanner | 12 | 7.515 ms | 5.409 ms |
+
+The observed difference was 0.951 ms per pair. The writer-only phase ran first, history grew between rounds and the sample is small. Repeat with alternating order and larger books before attributing a stable cost or changing cadence. Both sides retained a single episode through the concurrent phase. A stale scan preserved them until fresh evidence arrived.

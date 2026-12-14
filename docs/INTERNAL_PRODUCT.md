@@ -123,3 +123,10 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Compare candidate thresholds with independently labelled synthetic incidents and benign cases. Report false alarms and misses by rule. Include split withdrawals, replenishment, resting intent, stale evidence and thin books.
 - Keep collection off by default. Only an MFA operator may inspect, acknowledge or resolve internal episodes for published ordinary fixtures. Show scan freshness, priority, rule settings and history. No delivery, intervention or change to the trading path.
 - Deduplicate across retries and restarts. Require acknowledgement before manual resolution. Rearm only after observed recovery. Missing samples cannot demonstrate recovery. Preserve operator actions and distinguish closure from recovery.
+
+## Alert accuracy acceptance, 14 December 2026
+
+- Compare the previous and proposed rules on identical labelled examples. Report hits, misses, false alarms, precision and recall by rule. Track first detection delay and duplicate episodes separately in timed engine scenarios.
+- Detect cumulative cancellations that materially reduce depth, suppress replenished and deep-book cases, and distinguish continuous missing bids or asks from changing sides. Ignore pre-activity samples. Gaps and stale evidence cannot prove recovery.
+- Check aggregate sweep costs and distinguish competitive untouched orders from distant or partially filled orders without inferring intent. Preserve aggregate opening evidence through review, restart and closure.
+- Exercise real synthetic commands, retry and rearming, concurrent writes and scan timing. Verify MFA access and browser rendering. Keep collection opt-in, cadence unchanged and trading independent.

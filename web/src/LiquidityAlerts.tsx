@@ -5,7 +5,7 @@ import { date, useRead } from './read';
 type Entry = {
   id: number; question: string; outcome: string; side: string; kind: string; priority: string;
   openedAt: string; acknowledgedAt: string | null; resolvedAt: string | null;
-  clearedAt: string | null; reason: string | null;
+  clearedAt: string | null; reason: string | null; evidence: string | null;
 };
 type Board = {
   enabled: boolean; checkedAt: string | null; stale: boolean; entries: Entry[];
@@ -40,6 +40,7 @@ export function LiquidityAlerts() {
       <strong>{e.priority} · {e.kind} · {e.outcome} {e.side}</strong>
       <span>{e.question}</span>
       <span>Opened {date(e.openedAt)}</span>
+      {e.evidence && <span>At opening · {e.evidence}</span>}
       {e.acknowledgedAt && <span>Acknowledged {date(e.acknowledgedAt)}</span>}
       {e.resolvedAt && <span>Review completed {date(e.resolvedAt)}</span>}
       {e.clearedAt ? <span>{e.reason} · {date(e.clearedAt)}</span>
@@ -60,10 +61,14 @@ export function LiquidityAlerts() {
       <p>{value.checkedAt ? 'Last scan ' + date(value.checkedAt) : 'No completed scan.'}
         {value.stale && ' Current conditions unknown.'}</p>
       <details><summary>Provisional rules</summary>
-        <p>Shortage requires three consecutive low, same-sided or empty observations after activity.
-          Slippage requires at least {value.rules.shares} shares averaging {value.rules.credits} or more adverse credits per share.
-          Withdrawal requires one cancellation of at least {value.rules.shares} opposing shares.
-          Both use the previous five minutes. Waiting flags an entirely unfilled order after {value.rules.minutes} minutes.</p>
+        <p>Shortage requires three consecutive low readings or the same side missing across three
+          observations after activity. An empty book counts for both sides.</p>
+        <p>Over five minutes, slippage requires at least {value.rules.shares * value.rules.credits} adverse
+          credits in total and an average of at least {value.rules.credits} per share.</p>
+        <p>Withdrawal requires at least {value.rules.shares} opposing shares cancelled in five minutes.
+          Depth must fall by at least half and by at least {value.rules.shares} shares, or end empty.</p>
+        <p>Waiting flags an untouched order at the best price after {value.rules.minutes} minutes when
+          the spread is at most four credits or there is no opposing quote. Intent is unknown.</p>
       </details>
       <h3>Awaiting review ({active.length})</h3>
       {active.length > 0 && <ul className="stack">{active.map(row)}</ul>}

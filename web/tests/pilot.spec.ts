@@ -50,15 +50,19 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     const fixture = testDatabase();
     await fixture.connect();
     try {
-      const { rows } = await fixture.query(`insert into liquidity_alert(market_id, outcome, side, kind, opened_at)
-        values ('fictional-final', 'YES', 'BUY', 'WAITING', now() - interval '5 minutes') returning id`);
+      const { rows } = await fixture.query(`insert into liquidity_alert(market_id, outcome, side, kind, opened_at, evidence)
+        values ('fictional-final', 'YES', 'BUY', 'WAITING', now() - interval '5 minutes',
+          'Untouched best order waited 300 seconds. No opposing quote.') returning id`);
       const action = alerts + '/' + rows[0].id + '/acknowledge';
       expect((await operator.request.post(action)).status()).toBe(403);
       expect((await reviewer.request.post(action, { headers: await csrf(reviewer.request) })).status()).toBe(403);
       await centre.getByRole('button', { name: 'Refresh alerts' }).click();
+      const evidence = centre.getByText(/At opening · Untouched best order waited 300 seconds/);
+      await expect(evidence).toBeVisible();
       await centre.getByRole('button', { name: /Acknowledge alert/ }).click();
       await centre.getByRole('button', { name: /Resolve alert/ }).click();
       await centre.getByText(/Recent history .1 of/).click();
+      await expect(evidence).toBeVisible();
       await expect(centre.getByText('Awaiting observed recovery')).toBeVisible();
     } finally { await fixture.end(); }
     const toggle = operator.getByText('Market liquidity · synthetic fixtures');

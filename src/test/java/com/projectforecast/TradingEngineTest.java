@@ -82,6 +82,7 @@ class TradingEngineTest {
                 "delete from watched_market",
                 "delete from liquidity_alert",
                 "update liquidity_alert set kind = kind",
+                "update liquidity_alert set evidence = evidence",
                 "delete from liquidity_scan",
                 "delete from liquidity_sample",
                 "update liquidity_sample set market_id = market_id",
