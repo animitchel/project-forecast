@@ -1,3 +1,4 @@
+import { LiquidityAlerts } from './LiquidityAlerts';
 import { MarketLiquidityView } from './MarketLiquidity';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -297,6 +298,7 @@ export function PilotOperator() {
     <CreditIntegrity revision={action.revision} />
     <PilotMetricsView revision={action.revision} />
     <MarketLiquidityView />
+    <LiquidityAlerts />
     {code && <section className="card stack">
       <h2>One-time code</h2>
       <p>{code.username} · Expires {date(code.expiresAt)}</p>

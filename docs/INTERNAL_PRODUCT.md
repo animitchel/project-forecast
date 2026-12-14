@@ -117,3 +117,9 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Independently reconstruct opposing depth from committed commands and fills. Compare the pre-acceptance book walk with actual immediate fills. Separate immediate and eventual completion. Measure adverse slippage against the best opposing quote at acceptance, not an unrecorded participant preview. Never substitute current prices for historical prices.
 - Count drops below the selected reference size at that limit after sufficient depth was first present. Count recoveries under five minutes separately. Exclude initial absence, unrecovered intervals from completed durations, and post-cutoff changes.
 - Verify both sides and outcomes, partial multi-price execution, later maker fills, cancellations, duplicate requests, order-size boundaries, gaps, cutoff, authorization, mobile reflow and data removal on errors.
+
+## Liquidity alert rehearsal acceptance, 14 December 2026
+
+- Compare candidate thresholds with independently labelled synthetic incidents and benign cases. Report false alarms and misses by rule. Include split withdrawals, replenishment, resting intent, stale evidence and thin books.
+- Keep collection off by default. Only an MFA operator may inspect, acknowledge or resolve internal episodes for published ordinary fixtures. Show scan freshness, priority, rule settings and history. No delivery, intervention or change to the trading path.
+- Deduplicate across retries and restarts. Require acknowledgement before manual resolution. Rearm only after observed recovery. Missing samples cannot demonstrate recovery. Preserve operator actions and distinguish closure from recovery.

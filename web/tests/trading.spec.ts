@@ -13,6 +13,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
   try {
     await login(alice, 'alice');
     await login(bob, 'bob');
+    expect((await bob.request.get('/api/staff/liquidity-alerts')).status()).toBe(403);
     expect((await bob.request.get('/api/staff/market-liquidity')).status()).toBe(403);
     expect((await bob.request.get('/api/staff/market-liquidity/execution?market=fictional-award&outcome=YES&side=BUY&limit=50&quantity=5')).status()).toBe(403);
     expect((await bob.request.get('/api/staff/market-liquidity/history?market=fictional-award&outcome=YES')).status()).toBe(403);
