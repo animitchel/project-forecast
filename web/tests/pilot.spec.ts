@@ -8,6 +8,7 @@ const market = '/api/markets/pilot-rehearsal-award';
 
 test('rehearses mobile invitation, pilot trading pause, support and session recovery', async ({ browser }) => {
   test.setTimeout(150_000);
+  const alerts = '/api/staff/liquidity-alerts';
   const liquidity = '/api/staff/market-liquidity';
   const history = liquidity + '/history?market=resolution-harbour&outcome=YES';
   const execution = liquidity + '/execution?market=resolution-harbour&outcome=YES&side=BUY&limit=50&quantity=5';
@@ -25,6 +26,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get(liquidity)).status()).toBe(401);
     expect((await trader.request.get(execution)).status()).toBe(401);
     expect((await trader.request.get(history)).status()).toBe(401);
+    expect((await trader.request.get(alerts)).status()).toBe(401);
     await login(operator, 'pilot-operator', await authCode('pilot-operator'));
     expect((await reviewer.request.post('/api/session/login', { headers: await csrf(reviewer.request),
       form: { username: 'pilot-resume-reviewer', password: await credentials('pilot-resume-reviewer') } })).status()).toBe(401);
@@ -42,6 +44,23 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     const metric = (name: string) => metrics.getByRole('row').filter({ has: operator.getByRole('rowheader', { name, exact: true }) }).getByRole('cell');
     await expect(integrity.getByText('Start the rehearsal to view integrity checks.')).toBeVisible();
     await expect(metrics.getByText('Start the rehearsal to view performance metrics.')).toBeVisible();
+    expect((await reviewer.request.get(alerts)).status()).toBe(403);
+    const centre = operator.getByRole('region', { name: 'Liquidity alert centre' });
+    await expect(centre.getByText('Collection disabled')).toBeVisible();
+    const fixture = testDatabase();
+    await fixture.connect();
+    try {
+      const { rows } = await fixture.query(`insert into liquidity_alert(market_id, outcome, side, kind, opened_at)
+        values ('fictional-final', 'YES', 'BUY', 'WAITING', now() - interval '5 minutes') returning id`);
+      const action = alerts + '/' + rows[0].id + '/acknowledge';
+      expect((await operator.request.post(action)).status()).toBe(403);
+      expect((await reviewer.request.post(action, { headers: await csrf(reviewer.request) })).status()).toBe(403);
+      await centre.getByRole('button', { name: 'Refresh alerts' }).click();
+      await centre.getByRole('button', { name: /Acknowledge alert/ }).click();
+      await centre.getByRole('button', { name: /Resolve alert/ }).click();
+      await centre.getByText(/Recent history .1 of/).click();
+      await expect(centre.getByText('Awaiting observed recovery')).toBeVisible();
+    } finally { await fixture.end(); }
     const toggle = operator.getByText('Market liquidity · synthetic fixtures');
     const report = operator.getByRole('region', { name: 'Market liquidity', exact: true });
     await toggle.press('Enter');
