@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { errorMessage, post } from './api';
+import { Investigation, InvestigationReport } from './Investigations';
 import { date, useRead } from './read';
 
 type Entry = {
@@ -15,25 +15,11 @@ const path = '/staff/liquidity-alerts';
 
 export function LiquidityAlerts() {
   const [revision, refresh] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [selected, select] = useState<number>();
+  const [report, showReport] = useState(false);
   const { value, error } = useRead<Board>(path, revision, false);
   const active = value?.entries.filter(e => !e.clearedAt && !e.resolvedAt) ?? [];
   const history = value?.entries.filter(e => e.clearedAt || e.resolvedAt) ?? [];
-
-  async function review(entry: Entry) {
-    setBusy(true);
-    setMessage('');
-    try {
-      await post(path + '/' + entry.id + (entry.acknowledgedAt ? '/resolve' : '/acknowledge'));
-      setMessage(entry.acknowledgedAt ? 'Review completed.' : 'Alert acknowledged.');
-    } catch (e) {
-      setMessage(errorMessage(e));
-    } finally {
-      refresh(n => n + 1);
-      setBusy(false);
-    }
-  }
 
   function row(e: Entry) {
     return <li key={e.id} className="card stack">
@@ -44,18 +30,20 @@ export function LiquidityAlerts() {
       {e.acknowledgedAt && <span>Acknowledged {date(e.acknowledgedAt)}</span>}
       {e.resolvedAt && <span>Review completed {date(e.resolvedAt)}</span>}
       {e.clearedAt ? <span>{e.reason} · {date(e.clearedAt)}</span>
-        : e.resolvedAt ? <span>Awaiting observed recovery</span>
-        : <button disabled={busy} onClick={() => void review(e)}>
-          {e.acknowledgedAt ? 'Resolve alert' : 'Acknowledge alert'} #{e.id}
-        </button>}
+        : e.resolvedAt && <span>Awaiting observed recovery</span>}
+      <button onClick={() => select(e.id)}>Investigate #{e.id}</button>
     </li>;
   }
 
   return <section className="card stack" aria-labelledby="alert-centre">
     <h2 id="alert-centre">Liquidity alert centre</h2>
     <p>Synthetic rehearsal only. Reviews have no effect on trading.</p>
-    <button disabled={busy} onClick={() => refresh(n => n + 1)}>Refresh alerts</button>
-    <span role="status">{message}</span>
+    <button onClick={() => refresh(n => n + 1)}>Refresh alerts</button>
+    {selected && <Investigation key={selected} id={selected} close={() => select(undefined)}
+      changed={() => refresh(n => n + 1)} />}
+    <button aria-expanded={report} onClick={() => showReport(!report)}>
+      {report ? 'Hide investigation report' : 'Open investigation report'}</button>
+    {report && <InvestigationReport revision={revision} open={select} />}
     {error ? <p role="alert">Alerts unavailable. {error}</p> : !value ? <p>Loading alerts…</p> : <>
       {!value.enabled && <strong>Collection disabled</strong>}
       <p>{value.checkedAt ? 'Last scan ' + date(value.checkedAt) : 'No completed scan.'}

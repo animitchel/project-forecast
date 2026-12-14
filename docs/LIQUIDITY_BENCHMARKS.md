@@ -117,3 +117,31 @@ The restart test first exposed a PostgreSQL serialization failure when the alert
 | Writer with concurrent scanner | 12 | 7.515 ms | 5.409 ms |
 
 The observed difference was 0.951 ms per pair. The writer-only phase ran first, history grew between rounds and the sample is small. Repeat with alternating order and larger books before attributing a stable cost or changing cadence. Both sides retained a single episode through the concurrent phase. A stale scan preserved them until fresh evidence arrived.
+
+## Investigation challenge, 14 December 2026
+
+[Six scripted probes](../src/test/java/com/projectforecast/web/PilotRehearsalTest.java) use four ordinary markets, a controlled clock and actual virtual-credit orders. Labels are set before scanning and stay in test code. Score each market and rule at most once. Count absent alerts against the complete scenario list. Findings entered by operators have no effect on this score.
+
+| Probe | Scripted expectation | Observed |
+| --- | --- | --- |
+| Eight-share sweep with 14 adverse credits | Material | Missed |
+| Seven-share bid removed without replacement | Material | Detected |
+| Bid replaced at 5 instead of 35 | Material loss at the old price | Missed |
+| Bid replaced at 35 | Benign | Quiet |
+| Intentionally parked replacement at 5 | Benign wait | False alarm |
+| Competitive quote at 35 without a seller | Material wait | Detected |
+
+Two hits, two misses, one false alarm and one quiet case give 66.7% precision and 50% recall. Three alerts appeared 90 simulated seconds after eligibility, with zero duplicates. This deliberately difficult set has different labels and denominators from the original 13 examples. The counts cannot establish a regression or real-world accuracy. A replacement can preserve total depth while removing liquidity at a given limit. The signed-off operator assessment remains outstanding.
+
+The local concurrent restart exercise paired 12 order-and-cancel rounds with investigation detail reads followed by scans. Mean detail time was 4.563 ms and mean scan time was 6.155 ms. Command pairs averaged 8.087 ms alone and 9.920 ms during that phase. The two reads share a phase so this comparison cannot isolate the effect of either one. This is a small functional exercise with a growing book, without a latency gate.
+
+### Blind operator rehearsal
+
+1. A separate reviewer prepares new fictional books, defines eligible windows and labels material and benign conditions before running them. Include silent misses, short interruptions, mixed sides, substitutions at worse prices and delayed observations. Keep that answer key outside the operator session and out of the repository.
+2. Run on an isolated migrated database with ordinary fixtures. Enable alert sampling for this local rehearsal only. Include known quiet intervals. Give the operator the market list and time range without expected outcomes.
+3. Use the investigation report to find active and cleared cases. Record findings and evidence gaps. Record suspected silent incidents on the moderator worksheet below. Avoid live identities, credentials and trading interventions.
+4. Freeze results before revealing labels. Join each alert to its market, outcome, side, rule and eligible interval. Count extra episodes separately. Include windows without alerts in recall. Report timing, duplicate count, disagreements and missing evidence before proposing changes.
+
+| Scenario ID | Eligible interval UTC | First alert or none | Extra episodes | Acknowledgement delay | Review duration | Finding or silent observation | Evidence gap | Sealed label after review |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | | | |

@@ -29,9 +29,11 @@ The [mobile portfolio](INTERNAL_PRODUCT.md#mobile-portfolio-13-december-2026) ad
 
 Review [synthetic benchmark results](LIQUIDITY_BENCHMARKS.md) before tuning the engine. The [operator history](SYSTEM_ARCHITECTURE.md#historical-liquidity) shows sampled activity and depth over 24 hours. The [sampling comparison](LIQUIDITY_BENCHMARKS.md#sampling-overhead-13-december-2026) measures accelerated contention. [Provisional indicators](SYSTEM_ARCHITECTURE.md#provisional-book-health) describe repeated observations. The [execution view](SYSTEM_ARCHITECTURE.md#price-depth-and-execution) compares fillable depth at a selected limit and identifies command-level interruptions. The [execution benchmark and alert rehearsal](LIQUIDITY_BENCHMARKS.md#execution-replay-and-alert-preparation-13-december-2026) compare longer histories and command events against five-minute samples. The [operator alert centre](SYSTEM_ARCHITECTURE.md#operator-alerts) now records evidence for internal review when explicitly enabled. [Paired calibration](LIQUIDITY_BENCHMARKS.md#alert-calibration-14-december-2026) covers split cancellations, replenishment, mixed shortages, sweeps and waiting orders.
 
+The [investigation workspace and reports](SYSTEM_ARCHITECTURE.md#liquidity-investigations) support historical review, evidence timelines, classifications, corrections and filtered timing summaries. The [scripted challenge](LIQUIDITY_BENCHMARKS.md#investigation-challenge-14-december-2026) exposes two missed incidents and an ambiguous wait. Human validation remains open.
+
 ## Next internal product task
 
-Rehearse incident investigation with operators using independently labelled, unseen synthetic books. Review missed distributed costs, intentional resting orders and replacements at worse prices. Record time to investigate, duplicate episodes and evidence gaps before deciding on reporting or escalation. Keep collection off by default and retain the existing five-minute interval.
+Run the [blind operator rehearsal](LIQUIDITY_BENCHMARKS.md#blind-operator-rehearsal) with independently labelled new books. Measure gaps at specific price limits, distributed execution costs, parked orders, duplicate episodes and investigation times. Compare the operator findings with the sealed labels, including scenarios that generated no alerts. Use the results to decide whether to revise detection or propose a separate surveillance study. Keep collection off by default, the five-minute cadence unchanged and escalation deferred.
 
 ### Deferred physical-device review
 

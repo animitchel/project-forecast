@@ -130,3 +130,11 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Detect cumulative cancellations that materially reduce depth, suppress replenished and deep-book cases, and distinguish continuous missing bids or asks from changing sides. Ignore pre-activity samples. Gaps and stale evidence cannot prove recovery.
 - Check aggregate sweep costs and distinguish competitive untouched orders from distant or partially filled orders without inferring intent. Preserve aggregate opening evidence through review, restart and closure.
 - Exercise real synthetic commands, retry and rearming, concurrent writes and scan timing. Verify MFA access and browser rendering. Keep collection opt-in, cadence unchanged and trading independent.
+
+## Investigation acceptance, 14 December 2026
+
+- Give each visible ordinary alert one investigation, including cleared and legacy episodes. Restrict reads and writes to MFA operators and enforce CSRF on writes. Keep pilot pause, scanner recovery and manual review independent.
+- Require acknowledgement, then a classified finding with evidence source and rationale before completion. Preserve actor, time, prior findings and subsequent corrections. Reject stale conflicting writes, handle retries once and verify restart and rollback.
+- Show immutable opening evidence, bounded nearby commands, executions and sampled depth with missing intervals explicit. Exclude trader identifiers and request keys.
+- Filter and page all cases by UTC opening dates, market, category, alert kind, priority, status and finding. Summarise the full selection including review times, evidence gaps and duplicate classifications.
+- Score scripted incidents and benign cases including silent misses separately from operator judgements. Keep independent labels outside operator views. Measure concurrent read cost. Preserve default-off collection, five-minute cadence and trading controls.
