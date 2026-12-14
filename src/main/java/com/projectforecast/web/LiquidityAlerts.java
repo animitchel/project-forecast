@@ -4,13 +4,18 @@ import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,13 +38,30 @@ class LiquidityAlerts {
                 throw new IllegalArgumentException("Invalid liquidity rehearsal thresholds");
         }
     }
-    record Evidence(String marketId, String outcome, String side, String kind, BigDecimal units, BigDecimal cost) {
+    record Evidence(String marketId, String outcome, String side, String kind, BigDecimal units, BigDecimal cost,
+                    BigDecimal priorDepth, BigDecimal depth, Integer gap) {
         boolean triggers(Rules rules) {
+            var size = BigDecimal.valueOf(rules.shares());
             return switch (kind) {
-                case "WAITING" -> units.compareTo(BigDecimal.valueOf(60L * rules.minutes())) >= 0;
-                case "WITHDRAWAL" -> units.compareTo(BigDecimal.valueOf(rules.shares())) >= 0;
-                case "SLIPPAGE" -> units.compareTo(BigDecimal.valueOf(rules.shares())) >= 0
+                case "WAITING" -> units.compareTo(BigDecimal.valueOf(60L * rules.minutes())) >= 0
+                        && (gap == null || gap <= 4);
+                case "WITHDRAWAL" -> units.compareTo(size) >= 0
+                        && (depth.signum() == 0 || (priorDepth.subtract(depth).compareTo(size) >= 0
+                            && depth.add(depth).compareTo(priorDepth) <= 0));
+                case "SLIPPAGE" -> cost.compareTo(size.multiply(BigDecimal.valueOf(rules.credits()))) >= 0
                         && cost.compareTo(units.multiply(BigDecimal.valueOf(rules.credits()))) >= 0;
+                default -> throw new IllegalArgumentException("Unknown liquidity evidence");
+            };
+        }
+
+        String explanation() {
+            return switch (kind) {
+                case "WAITING" -> "Untouched best order waited " + units.longValue() + " seconds. "
+                        + (gap == null ? "No opposing quote." : "Spread of " + gap + " credits.");
+                case "WITHDRAWAL" -> units + " shares cancelled in five minutes. Opposing depth fell from "
+                        + priorDepth + " to " + depth + " shares across all prices.";
+                case "SLIPPAGE" -> units + " shares executed in five minutes with " + cost
+                        + " adverse credits against each incoming order’s best fill.";
                 default -> throw new IllegalArgumentException("Unknown liquidity evidence");
             };
         }
@@ -51,7 +73,7 @@ class LiquidityAlerts {
     record Scope(String marketId, String outcome, boolean closed, OffsetDateTime firstOrder) {}
     record Entry(long id, String question, String outcome, String side, String kind, String priority,
                  OffsetDateTime openedAt, OffsetDateTime acknowledgedAt, OffsetDateTime resolvedAt,
-                 OffsetDateTime clearedAt, String reason) {}
+                 OffsetDateTime clearedAt, String reason, String evidence) {}
     record Board(boolean enabled, Rules rules, OffsetDateTime checkedAt, boolean stale, List<Entry> entries) {}
 
     private final JdbcClient db;
@@ -59,8 +81,9 @@ class LiquidityAlerts {
     private final Clock clock;
     private final boolean enabled;
     private final Rules rules;
+    private final TransactionTemplate scanTransaction;
 
-    LiquidityAlerts(JdbcClient db, LiquidityHistory history, Clock clock,
+    LiquidityAlerts(JdbcClient db, LiquidityHistory history, Clock clock, PlatformTransactionManager manager,
                     @Value("${forecast.liquidity-alerts.enabled:false}") boolean enabled,
                     @Value("${forecast.liquidity-sampling:true}") boolean sampling,
                     @Value("${forecast.liquidity-alerts.shares:5}") int shares,
@@ -71,12 +94,28 @@ class LiquidityAlerts {
         this.clock = clock;
         this.enabled = enabled && sampling;
         this.rules = new Rules(shares, credits, minutes);
+        scanTransaction = new TransactionTemplate(manager);
+        scanTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        scanTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        scanTransaction.setTimeout(10);
     }
 
     boolean enabled() { return enabled; }
 
-    @Transactional(isolation = Isolation.REPEATABLE_READ, timeout = 10)
     public void scan() {
+        // The episode foreign key can race a market sequence update. Retry the whole
+        // snapshot, including the scan watermark, only after the failed attempt rolls back.
+        for (int attempt = 1; ; attempt++) {
+            try {
+                scanTransaction.executeWithoutResult(status -> scanOnce());
+                return;
+            } catch (ConcurrencyFailureException conflict) {
+                if (attempt == 3) throw conflict;
+            }
+        }
+    }
+
+    private void scanOnce() {
         var now = OffsetDateTime.now(clock);
         if (db.sql("update liquidity_scan set checked_at = :now where checked_at is null or checked_at < :now")
                 .param("now", now).update() == 0) return;
@@ -94,22 +133,25 @@ class LiquidityAlerts {
                 """).query(Signal.class).list());
         for (var scope : scopes) {
             var book = new Signal(scope.marketId(), scope.outcome(), "BOOK", "SHORTAGE");
-            var present = new HashSet<Signal>();
+            var present = new HashMap<Signal, String>();
             if (!scope.closed()) {
                 var view = history.history(scope.marketId(), Outcome.valueOf(scope.outcome()));
                 var rows = view.samples();
                 if (rows.isEmpty() || rows.getLast().observedAt().isBefore(now.minusMinutes(5))) continue;
-                if (shortage(view, scope.firstOrder(), active.contains(book))) present.add(book);
-                events.stream().filter(e -> matches(scope, e)).forEach(present::add);
+                String shortage = shortageReason(view, scope.firstOrder(), active.contains(book));
+                if (shortage != null) present.put(book, shortage);
+                events.stream().filter(e -> matches(scope, e.signal()))
+                        .forEach(e -> present.put(e.signal(), e.explanation()));
             }
-            for (var signal : present) {
+            for (var signal : present.keySet()) {
                 if (!active.contains(signal)) db.sql("""
-                        insert into liquidity_alert(market_id, outcome, side, kind, opened_at)
-                        values (?, ?, ?, ?, ?)
-                        """).params(signal.marketId(), signal.outcome(), signal.side(), signal.kind(), now).update();
+                        insert into liquidity_alert(market_id, outcome, side, kind, opened_at, evidence)
+                        values (?, ?, ?, ?, ?, ?)
+                        """).params(signal.marketId(), signal.outcome(), signal.side(), signal.kind(), now,
+                                present.get(signal)).update();
             }
             for (var signal : active) {
-                if (matches(scope, signal) && !present.contains(signal)) db.sql("""
+                if (matches(scope, signal) && !present.containsKey(signal)) db.sql("""
                         update liquidity_alert set cleared_at = ?, reason = ?
                         where market_id = ? and outcome = ? and side = ? and kind = ? and cleared_at is null
                         """).params(now, scope.closed() ? "CLOSED" : "RECOVERED", signal.marketId(),
@@ -118,26 +160,34 @@ class LiquidityAlerts {
         }
     }
 
-    static boolean shortage(LiquidityHistory.History view, OffsetDateTime firstOrder, boolean ongoing) {
+    static String shortageReason(LiquidityHistory.History view, OffsetDateTime firstOrder, boolean ongoing) {
         var rows = view.samples();
-        var state = view.health().state();
-        boolean empty = rows.size() >= 3;
-        for (int i = 0; empty && i < 3; i++) {
+        String unknown = ongoing ? "Awaiting consecutive observations." : null;
+        if (rows.size() < 3) return unknown;
+        boolean missingBids = true, missingAsks = true;
+        for (int i = 0; i < 3; i++) {
             var row = rows.get(rows.size() - 1 - i);
-            empty = !row.closed() && row.bid() == null && row.ask() == null
-                    && !row.observedAt().isBefore(firstOrder)
-                    && row.observedAt().toEpochSecond() / 300 == rows.getLast().observedAt().toEpochSecond() / 300 - i;
+            if (row.closed() || row.observedAt().isBefore(firstOrder)
+                    || row.observedAt().toEpochSecond() / 300 != rows.getLast().observedAt().toEpochSecond() / 300 - i)
+                return unknown;
+            missingBids &= row.bid() == null;
+            missingAsks &= row.ask() == null;
         }
-        return empty || state == LiquidityHealth.State.LOW || state == LiquidityHealth.State.ONE_SIDED
-                || (ongoing && (state == LiquidityHealth.State.INSUFFICIENT
-                || state == LiquidityHealth.State.EMPTY));
+        if (missingBids && missingAsks) return "Three consecutive empty observations.";
+        if (missingBids) return "No bids in three consecutive observations.";
+        if (missingAsks) return "No asks in three consecutive observations.";
+        return switch (view.health().state()) {
+            case LOW -> view.health().reason();
+            case INSUFFICIENT, EMPTY -> unknown;
+            default -> null;
+        };
     }
 
     private static boolean matches(Scope scope, Signal signal) {
         return signal.marketId().equals(scope.marketId()) && signal.outcome().equals(scope.outcome());
     }
 
-    private List<Signal> events(OffsetDateTime now) {
+    private List<Evidence> events(OffsetDateTime now) {
         return db.sql("""
                 with recent as (
                     select c.* from trade_command c join market m on m.id = c.market_id
@@ -148,24 +198,48 @@ class LiquidityAlerts {
                         case when c.side = 'BUY' then min(f.price) over w else max(f.price) over w end as best
                     from recent c join trade_fill f on f.market_id = c.market_id and f.taker_sequence = c.sequence
                     window w as (partition by c.market_id, c.sequence)
+                ), pulls as (
+                    select o.market_id, o.outcome, o.side, o.sequence as placed, c.sequence, c.result
+                    from recent c join trade_order o on o.market_id = c.market_id and o.sequence = c.order_sequence
+                    where c.operation = 'CANCEL' and c.result > 0
+                ), withdrawals as (
+                    select market_id, outcome, side, min(sequence) as first_pull, sum(result) as cancelled
+                    from pulls group by market_id, outcome, side
+                ), resting as (
+                    select o.*, c.accepted_at,
+                        max(o.price) filter (where o.side = 'BUY') over book as bid,
+                        min(o.price) filter (where o.side = 'SELL') over book as ask
+                    from trade_order o join trade_command c using (market_id, sequence)
+                    join market m on m.id = o.market_id
+                    where m.publication_state = 'OPEN' and not m.pilot_only and o.status = 'OPEN'
+                    window book as (partition by o.market_id, o.outcome)
                 )
                 select market_id, outcome, side, 'SLIPPAGE' as kind, sum(quantity) as units,
-                       sum(quantity * abs(price - best)) as cost from fills
+                       sum(quantity * abs(price - best)) as cost, null::numeric as prior_depth,
+                       null::numeric as depth, null::integer as gap from fills
                 group by market_id, outcome, side
                 union all
-                select o.market_id, o.outcome, case when o.side = 'BUY' then 'SELL' else 'BUY' end,
-                       'WITHDRAWAL', max(c.result), 0
-                from recent c join trade_order o on o.market_id = c.market_id and o.sequence = c.order_sequence
-                where c.operation = 'CANCEL' group by o.market_id, o.outcome, o.side
+                -- Restore only shares resting before the first cancellation. Later placements
+                -- contribute to current depth but cannot inflate the original book.
+                select w.market_id, w.outcome, case when w.side = 'BUY' then 'SELL' else 'BUY' end,
+                       'WITHDRAWAL', w.cancelled, 0,
+                       coalesce(sum(r.remaining) filter (where r.sequence < w.first_pull), 0)
+                       + (select sum(p.result) from pulls p where p.market_id = w.market_id
+                          and p.outcome = w.outcome and p.side = w.side and p.placed < w.first_pull)
+                       + coalesce((select sum(f.quantity) from recent c
+                          join trade_fill f on f.market_id = c.market_id and f.taker_sequence = c.sequence
+                          where c.market_id = w.market_id and c.outcome = w.outcome and c.side <> w.side
+                            and c.sequence > w.first_pull and f.maker_sequence < w.first_pull), 0),
+                       coalesce(sum(r.remaining), 0), null
+                from withdrawals w left join resting r using (market_id, outcome, side)
+                group by w.market_id, w.outcome, w.side, w.cancelled, w.first_pull
                 union all
-                select o.market_id, o.outcome, o.side, 'WAITING',
-                       extract(epoch from (cast(:now as timestamptz) - min(c.accepted_at))), 0
-                from trade_order o join trade_command c on c.market_id = o.market_id and c.sequence = o.sequence
-                join market m on m.id = o.market_id
-                where m.publication_state = 'OPEN' and not m.pilot_only
-                  and o.status = 'OPEN' and o.quantity = o.remaining group by o.market_id, o.outcome, o.side
+                select market_id, outcome, side, 'WAITING',
+                       extract(epoch from (cast(:now as timestamptz) - min(accepted_at))), 0, null, null, ask - bid
+                from resting where quantity = remaining and price = case when side = 'BUY' then bid else ask end
+                group by market_id, outcome, side, ask, bid
                 """).param("start", now.minusMinutes(5)).param("now", now)
-                .query(Evidence.class).list().stream().filter(e -> e.triggers(rules)).map(Evidence::signal).toList();
+                .query(Evidence.class).list().stream().filter(e -> e.triggers(rules)).toList();
     }
 
     @GetMapping
@@ -178,7 +252,7 @@ class LiquidityAlerts {
                     select a.id, m.question, a.outcome, a.side, a.kind,
                            case when kind in ('SHORTAGE','SLIPPAGE') then 'High'
                                 when kind = 'WITHDRAWAL' then 'Medium' else 'Low' end as priority,
-                           opened_at, acknowledged_at, resolved_at, cleared_at, reason,
+                           opened_at, acknowledged_at, resolved_at, cleared_at, reason, evidence,
                            coalesce(resolved_at, cleared_at) as finished
                     from liquidity_alert a join market m on m.id = a.market_id
                     where m.publication_state = 'OPEN' and not m.pilot_only

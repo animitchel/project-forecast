@@ -683,9 +683,111 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void preserveWithdrawalEvidenceThroughRestartAndConcurrentOrders() throws Exception {
+        String id = "fictional-index";
+        String schema = "pilot_test_" + UUID.randomUUID().toString().replace("-", "");
+        var initial = new Fixture(temp, false, schema);
+        LiquidityAlerts.Entry opened;
+        try {
+            var alerts = initial.ctx.getBean(LiquidityAlerts.class);
+            var trading = initial.trading;
+            trading.execute(TradeCommand.pairs(id, "alice", MINT, "pairs", 8));
+            long ask = trading.execute(TradeCommand.order(id, "alice", "ask", YES, SELL, 42, 5));
+            trading.execute(TradeCommand.order(id, "alice", "other", YES, SELL, 43, 3));
+            trading.execute(TradeCommand.cancel(id, "alice", "pull", ask));
+            trading.execute(TradeCommand.order(id, "bob", "take", YES, BUY, 43, 1));
+            var start = initial.clock.now;
+            initial.clock.now = start.plusSeconds(299);
+            initial.ctx.getBean(LiquidityHistory.class).capture();
+            alerts.scan();
+            assertThat(alerts.board().entries()).hasSize(1);
+            opened = alerts.board().entries().getFirst();
+            assertThat(opened.side()).isEqualTo("BUY");
+            assertThat(opened.evidence()).contains("5 shares cancelled", "from 8 to 2");
+            assertThat(Duration.between(start, opened.openedAt())).isEqualTo(Duration.ofSeconds(299));
+            alerts.review(opened.id(), "acknowledge", () -> OPERATOR);
+        } finally {
+            initial.ctx.close();
+        }
+        try (var f = new Fixture(temp, false, schema); var pool = Executors.newSingleThreadExecutor()) {
+            var alerts = f.ctx.getBean(LiquidityAlerts.class);
+            f.clock.now = f.clock.now.plusMillis(299100);
+            alerts.scan();
+            var entries = alerts.board().entries();
+            assertThat(entries).hasSize(1);
+            assertThat(entries.getFirst().id()).isEqualTo(opened.id());
+            assertThat(entries.getFirst().acknowledgedAt()).isNotNull();
+            assertThat(entries.getFirst().evidence()).isEqualTo(opened.evidence());
+
+            // A one-share concurrent bid cannot restore a six-share loss on an eight-share book.
+            f.trading.execute(TradeCommand.order(id, "bob", "anchor", YES, BUY, 20, 2));
+            long bid = f.trading.execute(TradeCommand.order(id, "bob", "bid", YES, BUY, 20, 6));
+            f.trading.execute(TradeCommand.cancel(id, "bob", "pull-bid", bid));
+            // Compare identical command pairs with and without a competing repeatable-read scan.
+            for (boolean concurrent : List.of(false, true)) {
+                long elapsed = 0, scans = 0;
+                for (int i = 0; i < 12; i++) {
+                    String key = "round-" + concurrent + "-" + i;
+                    f.clock.now = f.clock.now.plusMillis(10);
+                    var barrier = new CyclicBarrier(2);
+                    var writer = pool.submit(() -> {
+                        barrier.await(5, TimeUnit.SECONDS);
+                        long start = System.nanoTime();
+                        long order = f.trading.execute(TradeCommand.order(id, "bob", key, YES, BUY, 20, 1));
+                        f.trading.execute(TradeCommand.cancel(id, "bob", key, order));
+                        return System.nanoTime() - start;
+                    });
+                    barrier.await(5, TimeUnit.SECONDS);
+                    long start = System.nanoTime();
+                    if (concurrent) {
+                        alerts.scan();
+                        scans += System.nanoTime() - start;
+                    }
+                    elapsed += writer.get(10, TimeUnit.SECONDS);
+                }
+                System.out.printf(Locale.ROOT, "ALERT concurrent=%s pairs=12 mean_pair_ms=%.3f mean_scan_ms=%.3f%n",
+                        concurrent, elapsed / 12e6, scans / 12e6);
+            }
+            assertThat(alerts.board().entries()).extracting(LiquidityAlerts.Entry::side)
+                    .containsExactlyInAnyOrder("BUY", "SELL");
+            f.clock.now = f.clock.now.plusSeconds(301);
+            alerts.scan();
+            assertThat(alerts.board().entries()).allMatch(e -> e.clearedAt() == null);
+            f.ctx.getBean(LiquidityHistory.class).capture();
+            f.clock.now = f.clock.now.plusSeconds(1);
+            alerts.scan();
+            assertThat(alerts.board().entries()).allMatch(e -> "RECOVERED".equals(e.reason()));
+        }
+    }
+
+    @Test
+    void distantAndPartiallyExecutedOrdersDoNotRaiseWaitingAlerts() {
+        try (var f = new Fixture(temp, false)) {
+            String id = "fictional-final";
+            f.trading.execute(TradeCommand.pairs(id, "alice", MINT, "mint", 3));
+            f.trading.execute(TradeCommand.order(id, "alice", "ask", YES, SELL, 42, 3));
+            f.trading.execute(TradeCommand.order(id, "bob", "take", YES, BUY, 42, 1));
+            f.trading.execute(TradeCommand.order(id, "bob", "far", YES, BUY, 20, 1));
+            var alerts = f.ctx.getBean(LiquidityAlerts.class);
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            f.clock.now = f.clock.now.plusSeconds(300);
+            history.capture();
+            alerts.scan();
+            assertThat(alerts.board().entries()).isEmpty();
+            f.trading.execute(TradeCommand.order(id, "bob", "near", YES, BUY, 39, 1));
+            f.clock.now = f.clock.now.plusSeconds(300);
+            history.capture();
+            alerts.scan();
+            assertThat(alerts.board().entries()).singleElement().satisfies(e -> {
+                assertThat(e.side()).isEqualTo("BUY");
+                assertThat(e.evidence()).contains("300 seconds", "3 credits");
+            });
+        }
+    }
+
+    @Test
     void calibrateSyntheticEpisodesAgainstScriptedIntent() {
-        // Each row labels a different market in a fresh schema. A sweep costing >= 12
-        // excess credits is material in this script, even for fewer than five shares.
+        // The four-share sweep and split pull are material. The repriced bid is replenished.
         try (var f = new Fixture(temp, false)) {
             var history = f.ctx.getBean(LiquidityHistory.class);
             var alerts = f.ctx.getBean(LiquidityAlerts.class);
@@ -703,18 +805,21 @@ class PilotRehearsalTest {
             long bid = f.trading.execute(TradeCommand.order(replaced, "bob", "quote", YES, BUY, 20, 5));
             f.trading.execute(TradeCommand.cancel(replaced, "bob", "reprice", bid));
             f.trading.execute(TradeCommand.order(replaced, "bob", "park", YES, BUY, 21, 5));
-            for (int size : new int[]{2, 3}) {
-                long order = f.trading.execute(TradeCommand.order(split, "bob", "bid" + size, YES, BUY, 20, size));
-                f.trading.execute(TradeCommand.cancel(split, "bob", "cancel" + size, order));
-            }
+            long two = f.trading.execute(TradeCommand.order(split, "bob", "bid2", YES, BUY, 20, 2));
+            long three = f.trading.execute(TradeCommand.order(split, "bob", "bid3", YES, BUY, 20, 3));
+            f.trading.execute(TradeCommand.cancel(split, "bob", "cancel2", two));
+            f.trading.execute(TradeCommand.cancel(split, "bob", "cancel3", three));
             f.trading.execute(TradeCommand.order(large, "bob", "urgent", YES, BUY, 40, 1));
             history.capture();
             alerts.scan();
             alerts.scan();
             var first = alerts.board().entries();
-            assertThat(first).extracting(LiquidityAlerts.Entry::kind).containsExactly("SLIPPAGE", "WITHDRAWAL");
-            assertThat(first.getFirst().question()).contains("Foxes");
-            assertThat(first.getLast().question()).contains("basket");
+            assertThat(first).extracting(LiquidityAlerts.Entry::kind).containsExactly("SLIPPAGE", "SLIPPAGE", "WITHDRAWAL");
+            assertThat(first).allMatch(e -> e.openedAt().toInstant().equals(start));
+            assertThat(first.subList(0, 2)).extracting(LiquidityAlerts.Entry::evidence)
+                    .allMatch(e -> e.contains("15 adverse credits"));
+            assertThat(first.getLast().question()).contains("island election");
+            assertThat(first.getLast().evidence()).contains("5 shares cancelled", "from 5 to 0");
             assertThat(first.getLast().side()).isEqualTo("SELL");
             long id = first.getFirst().id();
             assertThatThrownBy(() -> alerts.review(id, "resolve", () -> OPERATOR))
@@ -725,7 +830,7 @@ class PilotRehearsalTest {
             alerts.review(id, "resolve", () -> OPERATOR);
             alerts.review(id, "resolve", () -> OPERATOR);
             alerts.scan();
-            assertThat(alerts.board().entries()).hasSize(2);
+            assertThat(alerts.board().entries()).hasSize(3);
             assertThat(alerts.board().entries().getLast().acknowledgedAt().toInstant()).isEqualTo(start);
 
             f.clock.now = start.plusSeconds(300);
@@ -734,21 +839,26 @@ class PilotRehearsalTest {
             assertThat(alerts.board().entries().stream().filter(e -> e.clearedAt() == null))
                     .extracting(LiquidityAlerts.Entry::kind).containsExactly("WAITING", "WAITING");
             assertThat(alerts.board().entries().stream().filter(e -> e.clearedAt() != null))
-                    .extracting(LiquidityAlerts.Entry::reason).containsExactly("RECOVERED", "RECOVERED");
+                    .extracting(LiquidityAlerts.Entry::reason).containsExactly("RECOVERED", "RECOVERED", "RECOVERED");
             f.clock.now = start.plusSeconds(600);
             history.capture();
             alerts.scan();
             var shortages = alerts.board().entries().stream().filter(e -> e.kind().equals("SHORTAGE")).toList();
-            assertThat(shortages).hasSize(4).allMatch(e -> e.outcome().equals("YES"));
+            assertThat(shortages).hasSize(4).allMatch(e -> e.outcome().equals("YES")
+                    && e.openedAt().toInstant().equals(start.plusSeconds(600)));
             f.clock.now = start.plusSeconds(1000);
+            // A no-op cancellation must not establish the depth baseline for a later withdrawal.
+            assertThat(f.trading.execute(TradeCommand.cancel(split, "bob", "already-gone", two))).isZero();
             long next = f.trading.execute(TradeCommand.order(split, "bob", "again", YES, BUY, 19, 5));
             f.trading.execute(TradeCommand.cancel(split, "bob", "again-cancel", next));
             alerts.scan();
-            assertThat(alerts.board().entries()).hasSize(8);
+            assertThat(alerts.board().entries()).hasSize(9);
             history.capture();
             f.clock.now = start.plusSeconds(1001);
             alerts.scan();
-            assertThat(alerts.board().entries()).hasSize(9);
+            assertThat(alerts.board().entries()).hasSize(10);
+            assertThat(alerts.board().entries().stream().filter(e -> e.kind().equals("WITHDRAWAL")))
+                    .allMatch(e -> e.evidence().contains("from 5 to 0"));
             f.clock.now = start.plusSeconds(1301);
             history.capture();
             alerts.scan();
@@ -756,7 +866,7 @@ class PilotRehearsalTest {
             f.trading.execute(TradeCommand.cancel(split, "bob", "repeat-cancel", repeat));
             f.clock.now = start.plusSeconds(1302);
             alerts.scan();
-            assertThat(alerts.board().entries()).hasSize(10);
+            assertThat(alerts.board().entries()).hasSize(11);
             assertThat(alerts.board().entries().stream().filter(e -> e.kind().equals("WITHDRAWAL")))
                     .extracting(LiquidityAlerts.Entry::reason).containsExactlyInAnyOrder(null, "RECOVERED", "RECOVERED");
             f.clock.now = Instant.parse("2100-01-01T00:00:01Z");
@@ -1411,7 +1521,7 @@ class PilotRehearsalTest {
     }
 
     private static final class Fixture implements AutoCloseable {
-        final String schema = "pilot_test_" + UUID.randomUUID().toString().replace("-", "");
+        final String schema;
         final MutableClock clock = new MutableClock();
         final ConfigurableApplicationContext ctx;
         final JdbcClient db;
@@ -1422,6 +1532,11 @@ class PilotRehearsalTest {
         final Settlement settlement;
 
         Fixture(Path path, boolean enabled) {
+            this(path, enabled, "pilot_test_" + UUID.randomUUID().toString().replace("-", ""));
+        }
+
+        Fixture(Path path, boolean enabled, String schema) {
+            this.schema = schema;
             ctx = new SpringApplicationBuilder(ForecastApplication.class).profiles("local-web")
                     .initializers(app -> ((GenericApplicationContext) app).registerBean(
                             "pilotTestClock", Clock.class, () -> clock, definition -> definition.setPrimary(true)))
