@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import com.projectforecast.ForecastApplication;
+import com.projectforecast.web.LiquidityInvestigations.Change;
 import com.projectforecast.IsolatedSchemas;
 import com.projectforecast.PilotPolicy;
 import com.projectforecast.Settlement;
@@ -683,6 +684,174 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void migrateLegacyReviewAndExcludePilotAlerts() {
+        String schema = "pilot_test_" + UUID.randomUUID().toString().replace("-", "");
+        var previous = new Fixture(temp, false, schema, "16");
+        long id;
+        try {
+            var now = previous.clock.now.atOffset(ZoneOffset.UTC);
+            id = IsolatedSchemas.owner(previous.ctx, schema).sql("""
+                    insert into liquidity_alert(market_id, outcome, side, kind, opened_at, acknowledged_at,
+                                                acknowledged_by, resolved_at, resolved_by)
+                    values ('fictional-final', 'YES', 'BUY', 'WAITING', ?, ?, ?, ?, ?) returning id
+                    """).params(now.minusMinutes(8), now.minusMinutes(5), OPERATOR, now, OPERATOR).query(Long.class).single();
+        } finally {
+            previous.ctx.close();
+        }
+        try (var f = new Fixture(temp, true, schema)) {
+            f.pilot.start(OPERATOR);
+            var cases = f.ctx.getBean(LiquidityInvestigations.class);
+            var detail = cases.detail(id);
+            assertThat(detail.reviews()).extracting(LiquidityInvestigations.Review::action)
+                    .containsExactly("ACKNOWLEDGE", "COMPLETE");
+            assertThat(detail.incident().status()).isEqualTo("COMPLETED");
+            assertThat(detail.incident().classification()).isNull();
+            assertThat(detail.incident().evidence()).isNull();
+            long excluded = f.db.sql("""
+                    insert into liquidity_alert(market_id, outcome, side, kind, opened_at)
+                    values (?, 'YES', 'BUY', 'WAITING', ?) returning id
+                    """).params(MARKET, f.clock.now.atOffset(ZoneOffset.UTC)).query(Long.class).single();
+            assertThatThrownBy(() -> cases.detail(excluded)).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(() -> cases.record(excluded, action(0, "ACKNOWLEDGE"), () -> OPERATOR))
+                    .isInstanceOf(ResponseStatusException.class);
+            var report = f.ctx.getBean(InvestigationReports.class).report(
+                    new InvestigationReports.Filter(null, null, null, null, null, null, null, null, null));
+            assertThat(report.summary().total()).isOne();
+            assertThat(report.summary().missingEvidence()).isOne();
+        }
+    }
+
+    @Test
+    void scoreUnseenSyntheticBooksIncludingSilentMisses() {
+        // Test-only challenge labels, fixed before scanning. Never send these to the operator API.
+        record Probe(String market, String kind, boolean material) {}
+        String sweep = "fictional-final", pull = "fictional-election", worse = "fictional-index", same = "fictional-award";
+        var probes = List.of(new Probe(sweep, "SLIPPAGE", true), new Probe(pull, "WITHDRAWAL", true),
+                new Probe(worse, "WITHDRAWAL", true), new Probe(same, "WITHDRAWAL", false),
+                new Probe(worse, "WAITING", false), new Probe(same, "WAITING", true));
+        try (var f = new Fixture(temp, false)) {
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            var alerts = f.ctx.getBean(LiquidityAlerts.class);
+            var cases = f.ctx.getBean(LiquidityInvestigations.class);
+            var start = f.clock.now;
+            f.trading.execute(TradeCommand.pairs(sweep, "alice", MINT, "pairs", 8));
+            f.trading.execute(TradeCommand.order(sweep, "alice", "first", YES, SELL, 30, 1));
+            f.trading.execute(TradeCommand.order(sweep, "alice", "rest", YES, SELL, 32, 7));
+            f.trading.execute(TradeCommand.order(sweep, "bob", "sweep", YES, BUY, 32, 8));
+            for (String market : List.of(pull, worse, same)) {
+                long bid = f.trading.execute(TradeCommand.order(market, "bob", "bid", YES, BUY, 35, 7));
+                f.trading.execute(TradeCommand.cancel(market, "bob", "pull", bid));
+                if (!market.equals(pull)) {
+                    // One intentionally parked replacement and one competitive quote awaiting a seller.
+                    f.trading.execute(TradeCommand.order(market, "bob", "replace", YES, BUY, market.equals(worse) ? 5 : 35, 7));
+                }
+            }
+            f.clock.now = start.plusSeconds(90);
+            history.capture();
+            alerts.scan();
+            alerts.scan();
+            f.clock.now = start.plusSeconds(390);
+            history.capture();
+            alerts.scan();
+            var observed = alerts.board().entries().stream().map(e -> cases.detail(e.id()).incident()).toList();
+            int hits = 0, misses = 0, falseAlarms = 0, quiet = 0;
+            for (var probe : probes) {
+                var matches = observed.stream().filter(e -> e.marketId().equals(probe.market())
+                        && e.kind().equals(probe.kind())).toList();
+                assertThat(matches).as(probe.toString()).hasSizeLessThanOrEqualTo(1);
+                if (matches.isEmpty()) {
+                    if (probe.material()) misses++;
+                    else quiet++;
+                } else {
+                    var eligible = probe.kind().equals("WAITING") ? start.plusSeconds(300) : start;
+                    assertThat(Duration.between(eligible, matches.getFirst().openedAt()).toSeconds()).isEqualTo(90);
+                    if (probe.material()) hits++;
+                    else falseAlarms++;
+                }
+            }
+            assertThat(observed).hasSize(hits + falseAlarms);
+            assertThat(List.of(hits, misses, falseAlarms, quiet)).containsExactly(2, 2, 1, 1);
+        }
+    }
+
+    private static Change action(int revision, String action) {
+        return new Change(revision, action, null, null, null, null);
+    }
+
+    private static Change finding(int revision, String label) {
+        return new Change(revision, "FINDING", label, "OPENING", "Compared the opening depth.", null);
+    }
+
+    @Test
+    void historicalInvestigationSerializesFindingsAndReportsLatestCorrection() throws Exception {
+        try (var f = new Fixture(temp, false); var pool = Executors.newFixedThreadPool(2)) {
+            var cases = f.ctx.getBean(LiquidityInvestigations.class);
+            var reports = f.ctx.getBean(InvestigationReports.class);
+            var owner = IsolatedSchemas.owner(f.ctx, f.schema);
+            var now = f.clock.now.atOffset(ZoneOffset.UTC);
+            owner.sql("""
+                    insert into liquidity_alert(market_id, outcome, side, kind, opened_at, cleared_at, reason, evidence)
+                    select 'fictional-final', 'YES', 'BUY', 'WAITING', cast(? as timestamptz) - interval '5 minutes',
+                           ?, 'RECOVERED', 'Original wait' from generate_series(1, 23)
+                    """).params(now, now).update();
+            var filter = new InvestigationReports.Filter(now.toLocalDate(), now.toLocalDate(), "foxes", "SPORTS",
+                    "WAITING", "Low", "NEW", null, null);
+            var page = reports.report(filter);
+            assertThat(page.summary().total()).isEqualTo(23);
+            assertThat(page.summary().medianAckSeconds()).isNull();
+            assertThat(page.entries()).hasSize(20);
+            var next = reports.report(new InvestigationReports.Filter(null, null, null, null, null, null,
+                    null, null, page.nextBefore()));
+            assertThat(next.summary().total()).isEqualTo(23);
+            assertThat(next.entries()).hasSize(3).doesNotContainAnyElementsOf(page.entries());
+            long id = page.entries().getFirst().id();
+            assertThat(cases.detail(id).window().samples()).allMatch(e -> e.description().contains("unavailable"));
+            assertThatThrownBy(() -> cases.record(id, action(0, "ACKNOWLEDGE"), () -> "alice"))
+                    .isInstanceOf(ResponseStatusException.class);
+            f.clock.now = f.clock.now.plusSeconds(10);
+            cases.record(id, action(0, "ACKNOWLEDGE"), () -> OPERATOR);
+            for (String source : List.of("SAMPLES", "EXECUTIONS")) {
+                assertThatThrownBy(() -> cases.record(id, new Change(1, "FINDING", "EXPECTED", source,
+                        "Unavailable source", null), () -> OPERATOR)).isInstanceOf(ResponseStatusException.class);
+            }
+            var tx = new TransactionTemplate(f.ctx.getBean(PlatformTransactionManager.class));
+            tx.executeWithoutResult(status -> {
+                cases.record(id, finding(1, "INSUFFICIENT"), () -> OPERATOR);
+                status.setRollbackOnly();
+            });
+            assertThat(cases.detail(id).reviews()).hasSize(1);
+            var barrier = new CyclicBarrier(2);
+            var attempts = List.of("EXPECTED", "FALSE_POSITIVE").stream().map(label -> pool.submit(() -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                try {
+                    cases.record(id, finding(1, label), () -> OPERATOR);
+                    return 204;
+                } catch (ResponseStatusException stale) {
+                    return stale.getStatusCode().value();
+                }
+            })).toList();
+            assertThat(List.of(attempts.getFirst().get(), attempts.getLast().get())).containsExactlyInAnyOrder(204, 409);
+            f.clock.now = f.clock.now.plusSeconds(40);
+            cases.record(id, action(2, "COMPLETE"), () -> OPERATOR);
+            assertThatThrownBy(() -> cases.record(id, new Change(3, "CORRECTION", "DUPLICATE", "GAP",
+                    "Same alert", id), () -> OPERATOR)).isInstanceOf(ResponseStatusException.class);
+            var correction = new Change(3, "CORRECTION", "DUPLICATE", "OPENING", "Same underlying wait.", id - 1);
+            cases.record(id, correction, () -> OPERATOR);
+            cases.record(id, correction, () -> OPERATOR);
+            var detail = cases.detail(id);
+            assertThat(detail.reviews()).hasSize(4).allMatch(r -> r.operatorName().equals(OPERATOR));
+            assertThat(detail.incident().clearedAt().toInstant()).isEqualTo(now.toInstant());
+            var summary = reports.report(new InvestigationReports.Filter(null, null, "fictional-final", null,
+                    null, null, "COMPLETED", "DUPLICATE", null)).summary();
+            assertThat(summary.duplicates()).isOne();
+            assertThat(summary.medianAckSeconds()).isEqualTo(310);
+            assertThat(summary.medianReviewSeconds()).isEqualTo(40);
+            assertThat(reports.report(filter).summary().total()).isEqualTo(22);
+            assertThatThrownBy(() -> owner.sql("delete from liquidity_review").update()).isInstanceOf(DataAccessException.class);
+        }
+    }
+
+    @Test
     void preserveWithdrawalEvidenceThroughRestartAndConcurrentOrders() throws Exception {
         String id = "fictional-index";
         String schema = "pilot_test_" + UUID.randomUUID().toString().replace("-", "");
@@ -705,7 +874,9 @@ class PilotRehearsalTest {
             assertThat(opened.side()).isEqualTo("BUY");
             assertThat(opened.evidence()).contains("5 shares cancelled", "from 8 to 2");
             assertThat(Duration.between(start, opened.openedAt())).isEqualTo(Duration.ofSeconds(299));
-            alerts.review(opened.id(), "acknowledge", () -> OPERATOR);
+            var cases = initial.ctx.getBean(LiquidityInvestigations.class);
+            cases.record(opened.id(), action(0, "ACKNOWLEDGE"), () -> OPERATOR);
+            cases.record(opened.id(), finding(1, "CONFIRMED"), () -> OPERATOR);
         } finally {
             initial.ctx.close();
         }
@@ -719,13 +890,17 @@ class PilotRehearsalTest {
             assertThat(entries.getFirst().acknowledgedAt()).isNotNull();
             assertThat(entries.getFirst().evidence()).isEqualTo(opened.evidence());
 
+            var cases = f.ctx.getBean(LiquidityInvestigations.class);
+            assertThat(cases.detail(opened.id()).reviews()).hasSize(2);
+            assertThat(cases.detail(opened.id()).window().commands()).extracting(InvestigationEvidence.Event::description)
+                    .anyMatch(e -> e.contains("CANCEL SELL")).anyMatch(e -> e.contains("1 filled"));
             // A one-share concurrent bid cannot restore a six-share loss on an eight-share book.
             f.trading.execute(TradeCommand.order(id, "bob", "anchor", YES, BUY, 20, 2));
             long bid = f.trading.execute(TradeCommand.order(id, "bob", "bid", YES, BUY, 20, 6));
             f.trading.execute(TradeCommand.cancel(id, "bob", "pull-bid", bid));
             // Compare identical command pairs with and without a competing repeatable-read scan.
             for (boolean concurrent : List.of(false, true)) {
-                long elapsed = 0, scans = 0;
+                long elapsed = 0, scans = 0, investigations = 0;
                 for (int i = 0; i < 12; i++) {
                     String key = "round-" + concurrent + "-" + i;
                     f.clock.now = f.clock.now.plusMillis(10);
@@ -740,13 +915,16 @@ class PilotRehearsalTest {
                     barrier.await(5, TimeUnit.SECONDS);
                     long start = System.nanoTime();
                     if (concurrent) {
+                        cases.detail(opened.id());
+                        investigations += System.nanoTime() - start;
+                        start = System.nanoTime();
                         alerts.scan();
                         scans += System.nanoTime() - start;
                     }
                     elapsed += writer.get(10, TimeUnit.SECONDS);
                 }
-                System.out.printf(Locale.ROOT, "ALERT concurrent=%s pairs=12 mean_pair_ms=%.3f mean_scan_ms=%.3f%n",
-                        concurrent, elapsed / 12e6, scans / 12e6);
+                System.out.printf(Locale.ROOT, "ALERT concurrent=%s pairs=12 mean_pair_ms=%.3f mean_scan_ms=%.3f detail_ms=%.3f%n",
+                        concurrent, elapsed / 12e6, scans / 12e6, investigations / 12e6);
             }
             assertThat(alerts.board().entries()).extracting(LiquidityAlerts.Entry::side)
                     .containsExactlyInAnyOrder("BUY", "SELL");
@@ -822,13 +1000,18 @@ class PilotRehearsalTest {
             assertThat(first.getLast().evidence()).contains("5 shares cancelled", "from 5 to 0");
             assertThat(first.getLast().side()).isEqualTo("SELL");
             long id = first.getFirst().id();
-            assertThatThrownBy(() -> alerts.review(id, "resolve", () -> OPERATOR))
+            var cases = f.ctx.getBean(LiquidityInvestigations.class);
+            assertThatThrownBy(() -> cases.record(id, action(0, "COMPLETE"), () -> OPERATOR))
                     .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-            alerts.review(id, "acknowledge", () -> OPERATOR);
+            cases.record(id, action(0, "ACKNOWLEDGE"), () -> OPERATOR);
             f.clock.now = start.plusSeconds(1);
-            alerts.review(id, "acknowledge", () -> OPERATOR);
-            alerts.review(id, "resolve", () -> OPERATOR);
-            alerts.review(id, "resolve", () -> OPERATOR);
+            cases.record(id, action(0, "ACKNOWLEDGE"), () -> OPERATOR);
+            assertThatThrownBy(() -> cases.record(id, action(1, "COMPLETE"), () -> OPERATOR))
+                    .isInstanceOf(ResponseStatusException.class);
+            cases.record(id, finding(1, "CONFIRMED"), () -> OPERATOR);
+            cases.record(id, action(2, "COMPLETE"), () -> OPERATOR);
+            cases.record(id, action(2, "COMPLETE"), () -> OPERATOR);
+            assertThat(cases.detail(id).incident().clearedAt()).isNull();
             alerts.scan();
             assertThat(alerts.board().entries()).hasSize(3);
             assertThat(alerts.board().entries().getLast().acknowledgedAt().toInstant()).isEqualTo(start);
@@ -1536,11 +1719,16 @@ class PilotRehearsalTest {
         }
 
         Fixture(Path path, boolean enabled, String schema) {
+            this(path, enabled, schema, "latest");
+        }
+
+        Fixture(Path path, boolean enabled, String schema, String migrationTarget) {
             this.schema = schema;
             ctx = new SpringApplicationBuilder(ForecastApplication.class).profiles("local-web")
                     .initializers(app -> ((GenericApplicationContext) app).registerBean(
                             "pilotTestClock", Clock.class, () -> clock, definition -> definition.setPrimary(true)))
                     .run("--spring.flyway.schemas=" + schema, "--spring.datasource.hikari.schema=" + schema,
+                            "--spring.flyway.target=" + migrationTarget,
                             "--forecast.accounts-file=" + path.resolve("accounts.properties"),
                             "--server.port=0", "--forecast.liquidity-sampling=false", "--forecast.cutoff-delay=PT1H", "--forecast.settlement-delay=PT1H",
                             "--spring.main.banner-mode=off", "--logging.level.root=ERROR",

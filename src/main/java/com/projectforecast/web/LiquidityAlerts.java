@@ -1,7 +1,6 @@
 package com.projectforecast.web;
 
 import java.math.BigDecimal;
-import java.security.Principal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
@@ -11,7 +10,6 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.ConcurrencyFailureException;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -19,12 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.projectforecast.TradeCommand.Outcome;
 
@@ -249,33 +243,14 @@ class LiquidityAlerts {
                 .query(OffsetDateTime.class).optional().orElse(null);
         var entries = db.sql("""
                 with visible as (
-                    select a.id, m.question, a.outcome, a.side, a.kind,
-                           case when kind in ('SHORTAGE','SLIPPAGE') then 'High'
-                                when kind = 'WITHDRAWAL' then 'Medium' else 'Low' end as priority,
-                           opened_at, acknowledged_at, resolved_at, cleared_at, reason, evidence,
-                           coalesce(resolved_at, cleared_at) as finished
-                    from liquidity_alert a join market m on m.id = a.market_id
-                    where m.publication_state = 'OPEN' and not m.pilot_only
+                    select id, question, outcome, side, kind, priority, opened_at, acknowledged_at,
+                           resolved_at, cleared_at, reason, evidence, coalesce(resolved_at, cleared_at) as finished
+                    from liquidity_investigation
                 )
                 select * from visible where finished is null or id in
                     (select id from visible where finished is not null order by finished desc, id desc limit 50)
                 order by finished desc nulls first, case priority when 'High' then 1 when 'Medium' then 2 else 3 end, id
                 """).query(Entry.class).list();
         return new Board(enabled, rules, checked, checked == null || checked.isBefore(OffsetDateTime.now(clock).minusMinutes(6)), entries);
-    }
-
-    @PostMapping("/{id}/{action:acknowledge|resolve}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void review(@PathVariable long id, @PathVariable String action, Principal actor) {
-        boolean resolve = action.equals("resolve");
-        String change = resolve
-                ? "resolved_at = coalesce(resolved_at, :now), resolved_by = coalesce(resolved_by, :actor)"
-                : "acknowledged_at = coalesce(acknowledged_at, :now), acknowledged_by = coalesce(acknowledged_by, :actor)";
-        int updated = db.sql("update liquidity_alert a set " + change + """
-                 from market m where a.id = :id and a.market_id = m.id and m.publication_state = 'OPEN'
-                 and not m.pilot_only and a.cleared_at is null and (not :resolve or a.acknowledged_at is not null)
-                """).param("id", id).param("now", OffsetDateTime.now(clock)).param("actor", actor.getName())
-                .param("resolve", resolve).update();
-        if (updated == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Refresh the alert list before reviewing.");
     }
 }

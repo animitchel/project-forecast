@@ -79,3 +79,21 @@ The local sampler calls [LiquidityAlerts](../src/main/java/com/projectforecast/w
 - **Waiting.** Use the oldest entirely unfilled order at the current best price on its side. Require five minutes since placement and either no opposing quote or a spread of at most four credits. Time at the best price and intent are unknown.
 
 The `forecast.liquidity-alerts` properties `shares`, `credits` and `minutes` default to 5, 3 and 5. The minutes setting applies only to waiting. V16 stores aggregate opening text with insert-only runtime access. Earlier rows have no explanation. Missing or stale latest observations skip evaluation. A gap within the shortage streak preserves an existing episode. A fresh clear scan rearms the rule, including when a rolling event expires. Closure ends the episode separately. Manual resolution requires acknowledgement and never rearms a rule by itself.
+
+### Liquidity investigations
+
+[Migration V17](../src/main/resources/db/migration/V17__liquidity_investigations.sql) exposes one case per published ordinary alert through a security-invoker view. A case exists at opening even when nobody acknowledges it. Historical cases remain accessible after recovery or market closure. The migration copies existing operator decisions into the journal, leaves absent classifications unknown and revokes runtime writes to the old review columns. The scanner retains its own clearance fields.
+
+The local MFA operator uses three routes under `/api/staff/liquidity-investigations`.
+
+| Request | Behaviour |
+| --- | --- |
+| GET collection | [Report](../src/main/java/com/projectforecast/web/InvestigationReports.java) across all matches and up to 20 cases ordered by descending alert ID. Use the returned exclusive `before` cursor for older cases. |
+| GET /{id} | Opening evidence, complete review history and [nearby evidence](../src/main/java/com/projectforecast/web/InvestigationEvidence.java) in one repeatable-read snapshot. |
+| POST /{id}/actions | [Review action](../src/main/java/com/projectforecast/web/LiquidityInvestigations.java) with CSRF protection, current revision and authenticated staff identity. Replaces the original alert acknowledgement and resolve routes. |
+
+Acknowledgement starts review. A finding records a source, a classification and up to 500 characters of rationale. Completion accepts the latest finding. A correction appends another finding after completion without changing completion time. A duplicate must reference an earlier case on the same market. The service locks one alert, reads its latest revision and appends atomically. Repeating identical content by the same actor at the same revision succeeds once. A competing change returns HTTP 409. A database trigger prevents rewriting review history. No action changes trading, pauses a pilot, clears an alert or sends a notification.
+
+The timeline shows up to 100 orders and cancellations closest to opening within 15 minutes either side, with immediate fill quantity, price range and total credits. It includes the intersecting five-minute sample buckets through the current time. Gaps may reflect expired samples, missing observations or an unfinished bucket. The opening text and operator journal persist. The surrounding samples are read on demand and can expire. No trader identifiers, command keys or raw execution rows are returned. The operator records which evidence informed a decision. The application does not track page views.
+
+Reports filter by inclusive UTC opening dates, market ID or question substring, category, alert type, priority, review status and latest classification. Each page and its totals use one snapshot. Refreshing or paging takes a new snapshot. Medians use the lower middle observation in whole seconds, exclude missing timestamps and show a dash for empty groups. The missing-evidence count covers missing opening text only. Review duration measures elapsed time from acknowledgement through completion, including idle time. One case can be completed while its market condition persists.

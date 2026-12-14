@@ -82,6 +82,10 @@ GitHub Actions runs the backend, recovery, frontend build and Chromium checks on
 
 The browser suite includes automated accessibility scans and keyboard/narrow-viewport checks of synthetic journeys. See the [accessibility scope and limitations](docs/ACCESSIBILITY.md); passing automated scans is not full accessibility or release sign-off.
 
+## Investigate synthetic liquidity
+
+After migration, sign in as the MFA pilot operator. Open the liquidity alert centre, choose **Investigate** on an active or historical alert, then acknowledge it, record a finding and complete the review. Use **Open investigation report** to search older cases. Only enter fictional facts. Collection defaults off. For a local simulation, start the ordinary server with `JAVA_TOOL_OPTIONS=-Dforecast.liquidity-alerts.enabled=true ./local/with-db.sh web`. Keep sampling enabled. See [investigation behaviour](docs/SYSTEM_ARCHITECTURE.md#liquidity-investigations) and the [blind rehearsal](docs/LIQUIDITY_BENCHMARKS.md#blind-operator-rehearsal).
+
 ## Reading order
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)
