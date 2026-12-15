@@ -9,8 +9,12 @@ final class InvestigationEvidence {
     record Window(List<Event> commands, List<Event> samples, boolean truncated) {}
 
     static Window read(JdbcClient db, LiquidityInvestigations.Case item, OffsetDateTime now) {
-        var from = item.openedAt().minusMinutes(15);
-        var until = item.openedAt().plusMinutes(15);
+        return read(db, item.marketId(), item.outcome(), item.openedAt(), now);
+    }
+
+    static Window read(JdbcClient db, String market, String outcome, OffsetDateTime opening, OffsetDateTime now) {
+        var from = opening.minusMinutes(15);
+        var until = opening.plusMinutes(15);
         if (until.isAfter(now)) until = now;
         // Limit the commands before aggregating fills. Keep trader identities and command keys out of the response.
         var events = db.sql("""
@@ -32,8 +36,8 @@ final class InvestigationEvidence {
                 from nearby n left join trade_fill f on f.market_id = n.market_id and f.taker_sequence = n.sequence
                 group by n.sequence, n.accepted_at, n.operation, n.side, n.shares, n.price
                 order by abs(extract(epoch from (n.accepted_at - cast(:opening as timestamptz)))), n.sequence
-                """).param("market", item.marketId()).param("outcome", item.outcome()).param("start", from)
-                .param("end", until).param("opening", item.openedAt()).query(Event.class).list();
+                """).param("market", market).param("outcome", outcome).param("start", from)
+                .param("end", until).param("opening", opening).query(Event.class).list();
         var samples = db.sql("""
                 select coalesce(s.observed_at, bucket) as occurred_at, s.observed_at is not null as observed,
                        case when s.observed_at is null then 'Sample unavailable for this bucket'
@@ -46,7 +50,7 @@ final class InvestigationEvidence {
                     and s.observed_at >= bucket and s.observed_at < bucket + interval '5 minutes'
                     and s.observed_at <= :end
                 order by bucket
-                """).param("market", item.marketId()).param("outcome", item.outcome()).param("start", from)
+                """).param("market", market).param("outcome", outcome).param("start", from)
                 .param("end", until).query(Event.class).list();
         return new Window(events.stream().limit(100).sorted(java.util.Comparator.comparing(Event::occurredAt)).toList(),
                 samples, events.size() > 100);

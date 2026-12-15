@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-final class TradingScenario implements AutoCloseable {
+public final class TradingScenario implements AutoCloseable {
     private static final Instant BEFORE = Instant.parse("2026-12-02T12:00:00Z");
 
     // Independent markets can interleave posting IDs. Preserve posting order within each command.
@@ -72,7 +72,7 @@ final class TradingScenario implements AutoCloseable {
         IsolatedSchemas.close(context, schema);
     }
 
-    static void assertInvariants(JdbcClient db) {
+    public static void assertInvariants(JdbcClient db) {
         assertThat(db.sql("select sum(balance)::bigint from credit_account").query(Long.class).single()).isZero();
         assertThat(db.sql("""
                 with postings as (

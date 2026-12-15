@@ -138,3 +138,11 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Show immutable opening evidence, bounded nearby commands, executions and sampled depth with missing intervals explicit. Exclude trader identifiers and request keys.
 - Filter and page all cases by UTC opening dates, market, category, alert kind, priority, status and finding. Summarise the full selection including review times, evidence gaps and duplicate classifications.
 - Score scripted incidents and benign cases including silent misses separately from operator judgements. Keep independent labels outside operator views. Measure concurrent read cost. Preserve default-off collection, five-minute cadence and trading controls.
+
+## Blind rehearsal acceptance, 14 December 2026
+
+- Run 40 reproducible synthetic books through the real local engine, five-minute observations and alert rules. Include both outcomes, benign intervals, simultaneous events, price deterioration, missed observations, restart and closure. Check collateral, journal and reserves.
+- Use an isolated test schema, loopback, disposable accounts and existing MFA and CSRF checks. Keep the runner and rehearsal endpoints off the application classpath. Never expose scenario intent or labels in the operator session.
+- Bind a session to a plan, externally held salted answer key and revision before execution. Freeze observations and decisions before revealing labels. Reject changed inputs, duplicate or overlapping labels, incomplete sessions and reuse. Record failed runs separately.
+- Allow independent manual observations for silent incidents without manufacturing alerts. Score by market, outcome, incoming side, rule and inclusive eligible interval. Count extra episodes, unexpected alerts, missed windows, review coverage, disagreements, uncertainty and timing separately.
+- Report automated results as a baseline. Human review and approval of targets remain pending. No detector tuning, intervention, pilot activation, trading changes or real funds.

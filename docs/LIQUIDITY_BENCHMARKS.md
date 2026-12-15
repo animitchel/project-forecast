@@ -145,3 +145,7 @@ The local concurrent restart exercise paired 12 order-and-cancel rounds with inv
 | Scenario ID | Eligible interval UTC | First alert or none | Extra episodes | Acknowledgement delay | Review duration | Finding or silent observation | Evidence gap | Sealed label after review |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | | | |
+
+### Automated rehearsal infrastructure, 15 December 2026
+
+The [40-book replay](BLIND_REHEARSAL.md#automated-baseline) exercises the scanner, including deliberate gaps and overlaps, with 44 labelled windows. Use the [moderator guide](BLIND_REHEARSAL.md) for separately prepared books. The earlier six-probe challenge and this larger baseline have different denominators and cannot establish a change in accuracy. Retain the worksheet for independent qualitative observations.
