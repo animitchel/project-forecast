@@ -1,3 +1,4 @@
+import { BlindObservations } from './BlindObservations';
 import { useState } from 'react';
 import { Investigation, InvestigationReport } from './Investigations';
 import { date, useRead } from './read';
@@ -37,6 +38,7 @@ export function LiquidityAlerts() {
 
   return <section className="card stack" aria-labelledby="alert-centre">
     <h2 id="alert-centre">Liquidity alert centre</h2>
+    {new URLSearchParams(location.search).get('rehearsal') === '1' && <BlindObservations />}
     <p>Synthetic rehearsal only. Reviews have no effect on trading.</p>
     <button onClick={() => refresh(n => n + 1)}>Refresh alerts</button>
     {selected && <Investigation key={selected} id={selected} close={() => select(undefined)}

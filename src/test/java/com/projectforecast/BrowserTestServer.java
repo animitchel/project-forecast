@@ -20,10 +20,10 @@ public final class BrowserTestServer {
             throw new IllegalStateException("The browser test server requires an isolated schema and clock");
         }
         var clock = new AdjustableClock(Path.of(clockFile), ZoneOffset.UTC);
-        new SpringApplicationBuilder(ForecastApplication.class)
+        new SpringApplicationBuilder(ForecastApplication.class).profiles("blind-run")
                 .initializers(app -> ((GenericApplicationContext) app).registerBean(
                         "browserClock", Clock.class, () -> clock, definition -> definition.setPrimary(true)))
-                .run(args);
+                .run(args).getBean(com.projectforecast.web.BlindSession.class).openBrowserFixture();
     }
 
     private static final class AdjustableClock extends Clock {

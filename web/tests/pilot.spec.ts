@@ -100,6 +100,23 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
       await expect(evidence).toBeVisible();
       await expect(centre.getByText('Awaiting observed recovery')).toBeVisible();
     } finally { await fixture.end(); }
+    const blind = '/api/staff/liquidity-investigations/blind';
+    expect((await reviewer.request.get(blind)).status()).toBe(403);
+    expect((await operator.request.post(blind + '/actions')).status()).toBe(403);
+    await operator.goto('/?rehearsal=1');
+    const exercise = operator.getByRole('region', { name: 'Blind rehearsal' });
+    await exercise.getByText(/Replay evidence/).click();
+    await exercise.getByLabel('Suspected condition').selectOption('WITHDRAWAL');
+    await exercise.getByLabel('Affected incoming side').selectOption('SELL');
+    await exercise.getByLabel('Seconds from replay start').fill('710');
+    await exercise.getByLabel('Confidence').selectOption('MEDIUM');
+    await exercise.getByLabel(/Observed evidence/).fill('Bid depth fell during a quiet interval.');
+    await exercise.getByRole('button', { name: 'Record unalerted observation' }).click();
+    await exercise.getByText('Observations (1)').click();
+    await expect(exercise.getByText(/Bid depth fell/)).toBeVisible();
+    await assertAccessible(operator, 'Blind operator observation');
+    await operator.goto('/');
+    await expect(exercise).toHaveCount(0);
     const toggle = operator.getByText('Market liquidity · synthetic fixtures');
     const report = operator.getByRole('region', { name: 'Market liquidity', exact: true });
     await toggle.press('Enter');

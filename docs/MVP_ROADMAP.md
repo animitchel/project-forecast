@@ -31,9 +31,11 @@ Review [synthetic benchmark results](LIQUIDITY_BENCHMARKS.md) before tuning the 
 
 The [investigation workspace and reports](SYSTEM_ARCHITECTURE.md#liquidity-investigations) support historical review, evidence timelines, classifications, corrections and filtered timing summaries. The [scripted challenge](LIQUIDITY_BENCHMARKS.md#investigation-challenge-14-december-2026) exposes two missed incidents and an ambiguous wait. Human validation remains open.
 
+The [blind rehearsal tools](BLIND_REHEARSAL.md) now support a reproducible 40-book simulation, separate operator observations and offline scoring. The automated run missed eight of 36 material windows. Four involved deliberately missing samples, two involved price deterioration and two involved distributed execution costs.
+
 ## Next internal product task
 
-Run the [blind operator rehearsal](LIQUIDITY_BENCHMARKS.md#blind-operator-rehearsal) with independently labelled new books. Measure gaps at specific price limits, distributed execution costs, parked orders, duplicate episodes and investigation times. Compare the operator findings with the sealed labels, including scenarios that generated no alerts. Use the results to decide whether to revise detection or propose a separate surveillance study. Keep collection off by default, the five-minute cadence unchanged and escalation deferred.
+Run the [blind operator rehearsal](BLIND_REHEARSAL.md#reviewer-preparation) with a separate reviewer, an MFA operator and independently labelled new books. Measure gaps at specific price limits, distributed execution costs, parked orders, duplicate episodes and investigation times. Compare the operator findings with the sealed labels, including scenarios that generated no alerts. Use the results to decide whether to revise detection or propose a separate surveillance study. Keep collection off by default, the five-minute cadence unchanged and escalation deferred.
 
 ### Deferred physical-device review
 

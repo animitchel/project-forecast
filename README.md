@@ -86,6 +86,8 @@ The browser suite includes automated accessibility scans and keyboard/narrow-vie
 
 After migration, sign in as the MFA pilot operator. Open the liquidity alert centre, choose **Investigate** on an active or historical alert, then acknowledge it, record a finding and complete the review. Use **Open investigation report** to search older cases. Only enter fictional facts. Collection defaults off. For a local simulation, start the ordinary server with `JAVA_TOOL_OPTIONS=-Dforecast.liquidity-alerts.enabled=true ./local/with-db.sh web`. Keep sampling enabled. See [investigation behaviour](docs/SYSTEM_ARCHITECTURE.md#liquidity-investigations) and the [blind rehearsal](docs/LIQUIDITY_BENCHMARKS.md#blind-operator-rehearsal).
 
+The [blind rehearsal guide](docs/BLIND_REHEARSAL.md) covers the 40-book automated regression exercise and a separate, moderator-led operator session. Run the latter only with a private external answer key and an isolated local database.
+
 ## Reading order
 - [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
 - [Business model](docs/BUSINESS_MODEL.md) and [market research](docs/MARKET_RESEARCH.md)
