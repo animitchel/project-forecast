@@ -1329,6 +1329,89 @@ class PilotRehearsalTest {
     }
 
     @Test
+    void expiredRetryRollsBackAcrossCancellationAndCutoff() {
+        try (var f = new Fixture(temp, false)) {
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            String id = "fictional-award";
+            var cutoff = Instant.parse("2100-01-01T00:00:00Z");
+            f.clock.now = cutoff.minusSeconds(60);
+            long order = f.trading.execute(TradeCommand.order(id, "bob", "bid", YES, BUY, 40, 5));
+            var reads = new java.util.concurrent.atomic.AtomicInteger();
+            var result = SamplingCapture.run(f.clock, f.clock.now, true, () -> {
+                if (reads.incrementAndGet() == 2) {
+                    f.trading.execute(TradeCommand.cancel(id, "bob", "cancel", order));
+                    f.clock.now = cutoff.minusSeconds(1);
+                }
+                return history.snapshot();
+            }, (snapshot, guard) -> history.persist(snapshot, () -> {
+                if (reads.get() == 1) throw new RuntimeException(new java.sql.SQLException("injected", "40001"));
+                assertThat(snapshot.observedAt().toInstant()).isEqualTo(cutoff.minusSeconds(1));
+                f.clock.now = cutoff;
+                guard.run();
+            }));
+            assertThat(result.retries()).isOne();
+            assertThat(result.committed()).isFalse();
+            assertThat(f.db.sql("select count(*) from liquidity_sample").query(Long.class).single()).isZero();
+            f.trading.execute(TradeCommand.close(id, "close"));
+            history.capture();
+            assertThat(history.history(id, YES).samples()).singleElement().satisfies(sample -> {
+                assertThat(sample.closed()).isTrue();
+                assertThat(sample.cancelled()).isOne();
+                assertThat(sample.bidShares()).isZero();
+            });
+            com.projectforecast.TradingScenario.assertInvariants(f.db);
+        }
+    }
+
+    @Test
+    void prolongedSamplingContentionAndFailedScanPreserveEpisodes() {
+        try (var f = new Fixture(temp, false); var worker = Executors.newSingleThreadExecutor()) {
+            var history = f.ctx.getBean(LiquidityHistory.class);
+            var alerts = new LiquidityAlerts(f.db, history, f.clock, f.ctx.getBean(PlatformTransactionManager.class),
+                    true, true, 5, 3, 5);
+            var health = new LiquiditySamplingHealth(f.clock, true, true);
+            var sampler = new LiquiditySampler(history, alerts, health, f.clock);
+            String id = "fictional-award";
+            long bid = f.trading.execute(TradeCommand.order(id, "bob", "bid", YES, BUY, 40, 5));
+            f.trading.execute(TradeCommand.cancel(id, "bob", "cancel", bid));
+            sampler.sample(f.clock.now);
+            assertThat(alerts.board().entries()).hasSize(1);
+            var watermark = alerts.board().checkedAt();
+            f.clock.now = f.clock.now.plusSeconds(300);
+            inTransaction(f, () -> {
+                f.db.sql("select id from market where id=? for update").param(id).query(String.class).single();
+                try {
+                    worker.submit(() -> sampler.sample(f.clock.now)).get(10, TimeUnit.SECONDS);
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            assertThat(health.report().state()).isEqualTo(LiquiditySamplingHealth.State.GAP);
+            assertThat(health.report().latest().failure()).isEqualTo(SamplingCapture.Failure.LOCK_TIMEOUT);
+            assertThat(health.report().latest().written()).isZero();
+            assertThat(alerts.board().checkedAt()).isEqualTo(watermark);
+            assertThat(history.history(id, YES).samples()).hasSize(1);
+
+            var owner = IsolatedSchemas.owner(f.ctx, f.schema);
+            owner.sql("alter table liquidity_scan add constraint reject_scan check (checked_at is null) not valid").update();
+            f.clock.now = f.clock.now.plusSeconds(300);
+            sampler.sample(f.clock.now);
+            assertThat(health.report().state()).isEqualTo(LiquiditySamplingHealth.State.RECOVERING);
+            assertThat(alerts.board().checkedAt()).isEqualTo(watermark);
+            assertThat(alerts.board().entries()).allMatch(a -> a.clearedAt() == null);
+            owner.sql("alter table liquidity_scan drop constraint reject_scan").update();
+            var last = health.report().lastSuccess();
+            f.clock.now = f.clock.now.plusSeconds(1);
+            sampler.sample(f.clock.now);
+            assertThat(health.report().latest().written()).isZero();
+            assertThat(health.report().lastSuccess()).isEqualTo(last);
+            assertThat(history.history(id, YES).samples()).hasSize(2);
+            assertThat(alerts.board().entries()).allMatch(a -> a.clearedAt() != null);
+            com.projectforecast.TradingScenario.assertInvariants(f.db);
+        }
+    }
+
+    @Test
     void failedLiquidityCaptureRollsBackBothSidesAndCanRetry() {
         try (var f = new Fixture(temp, false)) {
             var owner = IsolatedSchemas.owner(f.ctx, f.schema);

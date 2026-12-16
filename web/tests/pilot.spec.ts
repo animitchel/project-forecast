@@ -10,6 +10,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
   test.setTimeout(150_000);
   const alerts = '/api/staff/liquidity-alerts';
   const liquidity = '/api/staff/market-liquidity';
+  const sampling = liquidity + '/sampling';
   const history = liquidity + '/history?market=resolution-harbour&outcome=YES';
   const execution = liquidity + '/execution?market=resolution-harbour&outcome=YES&side=BUY&limit=50&quantity=5';
   const adminContext = await browser.newContext();
@@ -24,6 +25,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(401);
     expect((await trader.request.get(liquidity)).status()).toBe(401);
+    expect((await trader.request.get(sampling)).status()).toBe(401);
     expect((await trader.request.get(execution)).status()).toBe(401);
     expect((await trader.request.get(history)).status()).toBe(401);
     expect((await trader.request.get(alerts)).status()).toBe(401);
@@ -35,6 +37,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await reviewer.request.get('/api/staff/pilot')).status()).toBe(403);
     expect((await reviewer.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     expect((await reviewer.request.get(liquidity)).status()).toBe(403);
+    expect((await reviewer.request.get(sampling)).status()).toBe(403);
     expect((await reviewer.request.get(execution)).status()).toBe(403);
     expect((await reviewer.request.get(history)).status()).toBe(403);
     expect((await reviewer.request.post('/api/staff/pilot/pause', { headers: await csrf(reviewer.request), data: { reason: 'Not allowed' } })).status()).toBe(403);
@@ -122,6 +125,10 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await toggle.press('Enter');
     await expect(report.getByRole('article', { name: /River Foxes/ })).toBeVisible();
     await expect(report.getByText(/Pilot orders are excluded/)).toBeVisible();
+    const sampler = report.getByRole('region', { name: 'Sampling health' });
+    await expect(sampler.getByText('HEALTHY')).toBeVisible();
+    await sampler.getByText('Latest capture details').click();
+    await expect(sampler.getByText(/Rows written/)).toBeVisible();
     await report.getByLabel('Market category').selectOption('ECONOMICS');
     await expect(report.getByRole('article', { name: /River Foxes/ })).toHaveCount(0);
     await report.getByLabel('Sort markets').selectOption('name');
@@ -178,8 +185,25 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(harbour.getByRole('alert')).toContainText('History unavailable');
     await expect(harbour.locator('.sample-chart')).toHaveCount(0);
     await expect(harbour.locator('.sample-health')).toHaveCount(0);
+    const sampleTime = '2026-12-16T12:00:00Z';
+    const failure = { startedAt: sampleTime, scheduledAt: sampleTime, observedAt: sampleTime,
+      failure: 'LOCK_TIMEOUT', retries: 2, written: 0, expected: 30, durationMs: 1700, committed: false };
+    await operator.route('**' + sampling, route => route.fulfill({ json: {
+      state: 'GAP', intervalSeconds: 300, retriesEnabled: true, latest: failure, latestFailure: failure,
+      asOf: sampleTime, lastSuccess: null, cycles: 1, successful: 0, consecutiveFailures: 1, recovered: 0,
+    } }), { times: 1 });
+    await report.getByRole('button', { name: 'Refresh snapshot' }).click();
+    await expect(sampler.getByText('GAP', { exact: true })).toBeVisible();
+    await expect(sampler.getByText(/lock timeout/)).toBeVisible();
+    await expect(sampler.getByText(/Rows written 0/)).toBeVisible();
+    await assertReflow(operator);
+    await operator.route('**' + sampling, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await report.getByRole('button', { name: 'Refresh snapshot' }).click();
+    await expect(sampler.getByRole('alert')).toContainText('Sampling status unavailable');
+    await expect(sampler.getByText('GAP', { exact: true })).toHaveCount(0);
     await operator.route('**' + liquidity, route => route.fulfill({ status: 503, json: {} }), { times: 1 });
     await report.getByRole('button', { name: 'Refresh snapshot' }).click();
+    await expect(sampler.getByText('HEALTHY')).toBeVisible();
     await expect(report.getByRole('alert')).toContainText('Snapshot unavailable');
     await expect(report.getByRole('article')).toHaveCount(0);
     await report.getByRole('button', { name: 'Refresh snapshot' }).click();
@@ -251,6 +275,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(403);
     expect((await trader.request.get(liquidity)).status()).toBe(403);
+    expect((await trader.request.get(sampling)).status()).toBe(403);
     expect((await trader.request.get(execution)).status()).toBe(403);
     await connection.detach();
     await trader.setViewportSize({ width: 320, height: 780 });

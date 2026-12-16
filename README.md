@@ -102,3 +102,5 @@ The [blind rehearsal guide](docs/BLIND_REHEARSAL.md) covers the 40-book automate
 **Confirmed scope** means requested in this task or supported by the retrieved planning conversation, not externally validated. **Observed** means inspected locally. **Proposed** is an engineering or business recommendation awaiting review. **Hypothesis** requires research. **Verified external fact** requires a primary source, access date, jurisdiction and applicability notes. No current legal or market-size claims are presented as verified external facts in this pack.
 
 See the roadmap for the next milestone and the decisions log for open appointments and launch questions.
+
+Open **Market liquidity → Sampling health** as the MFA pilot operator to check the last observation, capture failures and confirmed rows written. **Refresh snapshot** updates the report. [Sampling diagnostics and local recovery trials](docs/LIQUIDITY_SAMPLING_RELIABILITY.md) use a single attempt by default.

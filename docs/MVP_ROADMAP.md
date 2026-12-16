@@ -37,6 +37,8 @@ The [600-market automated stress test](LIQUIDITY_STRESS.md) recorded 95.5% preci
 
 The [1,200-market offline evaluation](LIQUIDITY_SHADOW_EVALUATION.md) compared eight alternatives against the scanner. On the fresh holdout the combined approach found 135 additional material windows. Filtering waiting bids also lost 47 labelled hits. Neither combined method met both exploratory targets. No operating rule changed.
 
+The [sampling reliability study](LIQUIDITY_SAMPLING_RELIABILITY.md) reproduced the lock timeout and verified atomic recovery. MFA operators can inspect capture health and gaps. Keep bounded retries opt-in while paired trading latency varies. Recheck the upper tail under sustained contention before changing defaults.
+
 ## Next internal product task
 
 Run the [blind operator rehearsal](BLIND_REHEARSAL.md#reviewer-preparation) with a separate reviewer, an MFA operator and independently labelled new books. Measure gaps at specific price limits, distributed execution costs, parked orders, duplicate episodes and investigation times. Compare the operator findings with the sealed labels, including scenarios that generated no alerts. Use the results to decide whether to revise detection or propose a separate surveillance study. Keep collection off by default, the five-minute cadence unchanged and escalation deferred.

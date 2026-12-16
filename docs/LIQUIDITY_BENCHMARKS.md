@@ -157,3 +157,7 @@ The [ten-session stress test](LIQUIDITY_STRESS.md) covered 600 markets and 640 l
 ### Offline shadow evaluation, 16 December 2026
 
 The [paired comparison](LIQUIDITY_SHADOW_EVALUATION.md) replays the original 600 markets and 600 fresh holdout markets. On the holdout the existing scanner recorded 79.4% precision and 66.2% recall. Combining price-sensitive depth, stale-sample reconstruction and cumulative cost reached 85.1% precision and 97.9% recall. Filtering ambiguous waits changed those rates to 100% and 86.9%. No candidate was adopted.
+
+### Sampling contention and recovery, 16 December 2026
+
+The [paired sampling study](LIQUIDITY_SAMPLING_RELIABILITY.md) reproduced a market-row lock timeout and confirmed complete rollback. Fresh retries recovered five of five short lock trials. Order latency varied under concurrent load, so keep retries opt-in and the immediate lock probe test-only.

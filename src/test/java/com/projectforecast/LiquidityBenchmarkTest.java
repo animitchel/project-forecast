@@ -201,7 +201,7 @@ class LiquidityBenchmarkTest {
         return samples.summary();
     }
 
-    private static final class Samples {
+    static final class Samples {
         final List<Long> times = new ArrayList<>();
         long elapsed;
 
