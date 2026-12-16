@@ -149,3 +149,7 @@ The local concurrent restart exercise paired 12 order-and-cancel rounds with inv
 ### Automated rehearsal infrastructure, 15 December 2026
 
 The [40-book replay](BLIND_REHEARSAL.md#automated-baseline) exercises the scanner, including deliberate gaps and overlaps, with 44 labelled windows. Use the [moderator guide](BLIND_REHEARSAL.md) for separately prepared books. The earlier six-probe challenge and this larger baseline have different denominators and cannot establish a change in accuracy. Retain the worksheet for independent qualitative observations.
+
+### Expanded automated validation, 16 December 2026
+
+The [ten-session stress test](LIQUIDITY_STRESS.md) covered 600 markets and 640 labelled windows. It found 405 of 539 scripted material incidents with 19 false alarms and no duplicate or unmatched episodes. Review the paired controls and limitations before interpreting the pooled rates. Independent human validation remains pending.

@@ -33,6 +33,8 @@ The [investigation workspace and reports](SYSTEM_ARCHITECTURE.md#liquidity-inves
 
 The [blind rehearsal tools](BLIND_REHEARSAL.md) now support a reproducible 40-book simulation, separate operator observations and offline scoring. The automated run missed eight of 36 material windows. Four involved deliberately missing samples, two involved price deterioration and two involved distributed execution costs.
 
+The [600-market automated stress test](LIQUIDITY_STRESS.md) recorded 95.5% precision and 75.1% recall across 640 scripted windows. Distributed costs accounted for 54 misses, missing samples for 40 and worse-price replacements for 40. All 19 false alarms depended on scripted assumptions about waiting bids. Independent human validation remains pending.
+
 ## Next internal product task
 
 Run the [blind operator rehearsal](BLIND_REHEARSAL.md#reviewer-preparation) with a separate reviewer, an MFA operator and independently labelled new books. Measure gaps at specific price limits, distributed execution costs, parked orders, duplicate episodes and investigation times. Compare the operator findings with the sealed labels, including scenarios that generated no alerts. Use the results to decide whether to revise detection or propose a separate surveillance study. Keep collection off by default, the five-minute cadence unchanged and escalation deferred.
