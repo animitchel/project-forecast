@@ -94,7 +94,7 @@ class BlindRehearsalTest {
         return result.toString();
     }
 
-    private static String run(Path dir, String seal, boolean interactive) throws Exception {
+    static String run(Path dir, String seal, boolean interactive) throws Exception {
         var books = RehearsalBook.parse(verify(dir, seal));
         var schema = "pilot_test_" + UUID.randomUUID().toString().replace("-", "");
         var accounts = dir.resolve("accounts.properties");
@@ -119,9 +119,11 @@ class BlindRehearsalTest {
                                 .params(b.market(), origin.plusSeconds(600).atOffset(ZoneOffset.UTC)).update();
                     app.getBean(LiquidityAlerts.class).scan();
                     if (tick == 900) {
+                        String before = snapshot(owner, origin, origin, List.of());
                         app.close();
                         app = start(schema, clock, accounts, interactive ? 8080 : 0);
                         app.getBean(LiquidityAlerts.class).scan();
+                        assertThat(snapshot(owner, origin, origin, List.of())).isEqualTo(before);
                     }
                 }
                 var rules = app.getBean(LiquidityAlerts.class).board().rules();
@@ -140,10 +142,11 @@ class BlindRehearsalTest {
                     }
                 } else {
                     var board = session.read(null);
-                    assertThat(board.books()).hasSize(40);
+                    assertThat(board.books()).hasSize(books.size());
                     assertThat(board.observations()).isEmpty();
                     assertThat(board.window().truncated()).isFalse();
-                    assertThat(owner.sql("select count(*) from liquidity_alert where reason = 'CLOSED'").query(Long.class).single()).isEqualTo(2);
+                    assertThat(owner.sql("select count(*) from liquidity_alert where reason = 'CLOSED'").query(Long.class).single())
+                            .isEqualTo(books.stream().filter(b -> b.pattern() == RehearsalBook.Pattern.CLOSE).count());
                 }
                 var notes = session.freeze();
                 app.close();
@@ -194,7 +197,7 @@ class BlindRehearsalTest {
         assertThatThrownBy(() -> score(dir, key, seal, frozen)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    private static String scriptedLabels(String plan) {
+    static String scriptedLabels(String plan) {
         var key = new StringBuilder("a".repeat(64) + "\n");
         for (var b : RehearsalBook.parse(plan)) {
             String prefix = b.market() + "," + b.outcome() + ",";

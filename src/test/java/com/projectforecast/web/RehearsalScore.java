@@ -99,6 +99,16 @@ public final class RehearsalScore {
     }
 
     static String score(Path dir, String key, String seal, String frozen) throws IOException {
+        return readScore(dir, key, seal, frozen).report();
+    }
+
+    record ScoredSession(String header, List<Label> labels, List<Alert> alerts, List<Observation> notes) {
+        String report() {
+            return header + "\n" + evaluate(labels, alerts, notes);
+        }
+    }
+
+    static ScoredSession readScore(Path dir, String key, String seal, String frozen) throws IOException {
         var plan = verify(dir, seal);
         require(!Files.exists(dir.resolve("failed")));
         String snapshot = Files.readString(dir.resolve("frozen.csv"));
@@ -117,7 +127,7 @@ public final class RehearsalScore {
                 notes.add(new Observation(signal(f, 1), Integer.parseInt(f[5])));
             }
         }
-        return snapshot.lines().findFirst().orElseThrow() + "\n" + evaluate(labels(plan, key), alerts, notes);
+        return new ScoredSession(snapshot.lines().findFirst().orElseThrow(), labels(plan, key), alerts, notes);
     }
 
     private static String rate(int n, int d) {
