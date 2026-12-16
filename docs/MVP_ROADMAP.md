@@ -35,6 +35,8 @@ The [blind rehearsal tools](BLIND_REHEARSAL.md) now support a reproducible 40-bo
 
 The [600-market automated stress test](LIQUIDITY_STRESS.md) recorded 95.5% precision and 75.1% recall across 640 scripted windows. Distributed costs accounted for 54 misses, missing samples for 40 and worse-price replacements for 40. All 19 false alarms depended on scripted assumptions about waiting bids. Independent human validation remains pending.
 
+The [1,200-market offline evaluation](LIQUIDITY_SHADOW_EVALUATION.md) compared eight alternatives against the scanner. On the fresh holdout the combined approach found 135 additional material windows. Filtering waiting bids also lost 47 labelled hits. Neither combined method met both exploratory targets. No operating rule changed.
+
 ## Next internal product task
 
 Run the [blind operator rehearsal](BLIND_REHEARSAL.md#reviewer-preparation) with a separate reviewer, an MFA operator and independently labelled new books. Measure gaps at specific price limits, distributed execution costs, parked orders, duplicate episodes and investigation times. Compare the operator findings with the sealed labels, including scenarios that generated no alerts. Use the results to decide whether to revise detection or propose a separate surveillance study. Keep collection off by default, the five-minute cadence unchanged and escalation deferred.

@@ -204,8 +204,11 @@ public final class RehearsalScore {
     public static void main(String[] args) throws IOException {
         require(args.length == 5);
         switch (args[0]) {
-            case "seal" -> System.out.println(seal(Path.of(args[3]), Files.readString(Path.of(args[1])),
-                    Files.readString(Path.of(args[2])), args[4]));
+            case "seal" -> {
+                String plan = Files.readString(Path.of(args[1]));
+                RehearsalBook.operatorPlan(plan);
+                System.out.println(seal(Path.of(args[3]), plan, Files.readString(Path.of(args[2])), args[4]));
+            }
             case "score" -> System.out.print(score(Path.of(args[1]), Files.readString(Path.of(args[2])), args[3], args[4]));
             default -> throw new IllegalArgumentException("Expected seal or score");
         }

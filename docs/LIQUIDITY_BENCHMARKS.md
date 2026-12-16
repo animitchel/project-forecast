@@ -153,3 +153,7 @@ The [40-book replay](BLIND_REHEARSAL.md#automated-baseline) exercises the scanne
 ### Expanded automated validation, 16 December 2026
 
 The [ten-session stress test](LIQUIDITY_STRESS.md) covered 600 markets and 640 labelled windows. It found 405 of 539 scripted material incidents with 19 false alarms and no duplicate or unmatched episodes. Review the paired controls and limitations before interpreting the pooled rates. Independent human validation remains pending.
+
+### Offline shadow evaluation, 16 December 2026
+
+The [paired comparison](LIQUIDITY_SHADOW_EVALUATION.md) replays the original 600 markets and 600 fresh holdout markets. On the holdout the existing scanner recorded 79.4% precision and 66.2% recall. Combining price-sensitive depth, stale-sample reconstruction and cumulative cost reached 85.1% precision and 97.9% recall. Filtering ambiguous waits changed those rates to 100% and 86.9%. No candidate was adopted.

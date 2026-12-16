@@ -13,7 +13,18 @@ import static com.projectforecast.TradeCommand.Side.*;
 import static com.projectforecast.web.RehearsalScore.require;
 
 record RehearsalBook(String market, Outcome outcome, Pattern pattern, int price, int size, int step) {
-    enum Pattern { TIGHT, EMPTY, MIXED, PULL, SPLIT, REPLACE, WORSE, SWEEP, WAIT, BOTH, GAP, RECOVER, CLOSE }
+    enum Pattern { TIGHT, EMPTY, MIXED, PULL, SPLIT, REPLACE, WORSE, SWEEP, WAIT, BOTH, GAP, RECOVER, CLOSE,
+        PARTIAL, MULTI_WORSE, MULTI_SAME, LADDER, ONE_GAP, BEFORE, AFTER, PARKED, ACTIVE, WIDE }
+
+    static final List<Pattern> ORIGINAL = List.of(Pattern.TIGHT, Pattern.EMPTY, Pattern.MIXED, Pattern.PULL,
+            Pattern.SPLIT, Pattern.REPLACE, Pattern.WORSE, Pattern.SWEEP, Pattern.WAIT, Pattern.BOTH,
+            Pattern.GAP, Pattern.RECOVER, Pattern.CLOSE);
+
+    static List<RehearsalBook> operatorPlan(String plan) {
+        var books = parse(plan);
+        require(books.stream().allMatch(b -> ORIGINAL.contains(b.pattern())));
+        return books;
+    }
 
     static List<RehearsalBook> parse(String plan) {
         var rows = plan.lines().map(line -> {
@@ -71,20 +82,56 @@ record RehearsalBook(String market, Outcome outcome, Pattern pattern, int price,
             move.accept(780);
             engine.execute(TradeCommand.cancel(market, buyer(), "gone", bid(engine, "first", price, 1)));
         }
-        if (tick == 900 && pattern == Pattern.WAIT) {
-            move.accept(810);
-            bid(engine, "wait", price, size);
-        }
-        if (tick == 900 && (pattern == Pattern.RECOVER || pattern == Pattern.CLOSE || pattern == Pattern.GAP)) {
-            move.accept(810);
-            engine.execute(TradeCommand.cancel(market, buyer(), "pull", bid(engine, "quote", price, size)));
+        if (tick == 900) {
+            switch (pattern) {
+                case WAIT, PARKED, ACTIVE, WIDE -> {
+                    move.accept(810);
+                    bid(engine, "wait", price, size);
+                }
+                case RECOVER, CLOSE, GAP, ONE_GAP, BEFORE, AFTER -> {
+                    move.accept(810);
+                    engine.execute(TradeCommand.cancel(market, buyer(), "pull", bid(engine, "quote", price, size)));
+                    if (pattern == Pattern.BEFORE) {
+                        move.accept(899);
+                        bid(engine, "restore", price, size);
+                    }
+                }
+                default -> { }
+            }
         }
         if (tick != 1200) return;
+        if (pattern == Pattern.AFTER) {
+            move.accept(901);
+            bid(engine, "restore", price, size);
+            return;
+        }
         move.accept(1110);
         switch (pattern) {
             case MIXED, RECOVER -> bid(engine, "return", price, size);
             case CLOSE -> engine.execute(TradeCommand.close(market, "cutoff"));
             case SWEEP -> sweep(engine);
+            case PARTIAL, MULTI_WORSE, MULTI_SAME -> {
+                long id = bid(engine, "quote", price, size);
+                engine.execute(TradeCommand.cancel(market, buyer(), "remove", id));
+                move.accept(1120);
+                int first = size / 2;
+                bid(engine, "one", pattern == Pattern.MULTI_WORSE ? price - 1 : price, first);
+                bid(engine, "two", pattern == Pattern.MULTI_SAME ? price : price - step, size - first);
+            }
+            case LADDER -> {
+                engine.execute(TradeCommand.pairs(market, maker(), TradeCommand.Operation.MINT, "mint", size));
+                for (int i = 0; i < 3; i++) {
+                    engine.execute(TradeCommand.order(market, maker(), "ask-" + i, outcome, SELL,
+                            price + i * step, i == 2 ? size - 2 : 1));
+                }
+                bid(engine, "take", price + 2 * step, size);
+            }
+            case ACTIVE, WIDE -> {
+                engine.execute(TradeCommand.pairs(market, maker(), TradeCommand.Operation.MINT, "mint", 1));
+                int ask = price + (pattern == Pattern.WIDE ? 7 : 2);
+                engine.execute(TradeCommand.order(market, maker(), "ask", outcome, SELL, ask, 1));
+                if (pattern == Pattern.ACTIVE) bid(engine, "take", ask, 1);
+            }
             case TIGHT -> {
                 engine.execute(TradeCommand.pairs(market, maker(), TradeCommand.Operation.MINT, "mint", size));
                 engine.execute(TradeCommand.order(market, maker(), "ask", outcome, SELL, price + 1, size));

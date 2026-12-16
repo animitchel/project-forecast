@@ -19,7 +19,7 @@ class LiquidityStressTest {
     @TempDir Path temp;
 
     // Within each block the withdrawal variants have identical pre-cancellation books.
-    private static String plan(int session) {
+    static String plan(int session) {
         var random = new Random(5900 + session);
         var rows = new ArrayList<String>();
         for (int block = 0; block < 4; block++) {
@@ -27,7 +27,7 @@ class LiquidityStressTest {
             int price = random.nextInt(20, 66);
             int size = random.nextInt(5, 21);
             int step = random.nextInt(1, 16);
-            for (var pattern : RehearsalBook.Pattern.values()) {
+            for (var pattern : RehearsalBook.ORIGINAL) {
                 rows.add(outcome + "," + pattern + "," + price + "," + size + "," + step);
             }
             // Straddle the average-cost boundary at identical size and starting price.
@@ -48,6 +48,7 @@ class LiquidityStressTest {
 
     @Test
     void tenSeededReplays() throws Exception {
+        var report = new LiquidityShadowReport();
         var books = new TreeMap<String, RehearsalBook>();
         var labels = new ArrayList<Label>();
         var alerts = new ArrayList<Alert>();
@@ -62,10 +63,12 @@ class LiquidityStressTest {
             String key = BlindRehearsalTest.scriptedLabels(plan);
             Path dir = temp.resolve("seed-" + seed);
             String seal = seal(dir, plan, key, "0".repeat(40));
+            var observer = new LiquidityShadowEvaluator();
             long start = System.nanoTime();
-            String frozen = BlindRehearsalTest.run(dir, seal, false);
+            String frozen = BlindRehearsalTest.run(dir, seal, false, observer);
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             var result = readScore(dir, key, seal, frozen);
+            report.record(seed, plan, observer, result);
             assertThat(result.notes()).isEmpty();
             assertThat(result.labels()).hasSize(64);
             String summary = detector(result.labels(), result.alerts());
@@ -87,6 +90,7 @@ class LiquidityStressTest {
                 trace.append(label.id()).append(times).append('\n');
             }
         }
+        report.finish("baseline", "393b8a09437a279e742f1e3899312bbf9747a5c5fea0ae61a3bceee2b572fa99");
         assertThat(books).hasSize(600);
         String total = detector(labels, alerts);
         System.out.println("STRESS pooled " + total + " sha256=" + digest(trace.toString()));

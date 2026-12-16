@@ -95,7 +95,16 @@ class BlindRehearsalTest {
     }
 
     static String run(Path dir, String seal, boolean interactive) throws Exception {
-        var books = RehearsalBook.parse(verify(dir, seal));
+        return run(dir, seal, interactive, (db, start, tick) -> {});
+    }
+
+    interface Observer {
+        void capture(JdbcClient db, Instant start, int tick);
+    }
+
+    static String run(Path dir, String seal, boolean interactive, Observer observer) throws Exception {
+        String plan = verify(dir, seal);
+        var books = interactive ? RehearsalBook.operatorPlan(plan) : RehearsalBook.parse(plan);
         var schema = "pilot_test_" + UUID.randomUUID().toString().replace("-", "");
         var accounts = dir.resolve("accounts.properties");
         var clock = new ReplayClock();
@@ -113,10 +122,17 @@ class BlindRehearsalTest {
                     for (var book : books) book.run(tick, engine, offset -> clock.now = origin.plusSeconds(offset));
                     clock.now = origin.plusSeconds(tick);
                     app.getBean(LiquidityHistory.class).capture();
-                    // Fault injection only in this disposable schema. Omit observations for inactive gap books.
-                    if (tick == 900) for (var b : books) if (b.pattern() == RehearsalBook.Pattern.GAP)
-                        owner.sql("delete from liquidity_sample where market_id = ? and observed_at >= ?")
-                                .params(b.market(), origin.plusSeconds(600).atOffset(ZoneOffset.UTC)).update();
+                    // Fault injection only in this disposable schema. Omit one or two observations.
+                    if (tick == 900) for (var b : books) {
+                        int from = switch (b.pattern()) {
+                            case GAP -> 600;
+                            case ONE_GAP -> 900;
+                            default -> 0;
+                        };
+                        if (from != 0) owner.sql("delete from liquidity_sample where market_id = ? and observed_at >= ?")
+                                .params(b.market(), origin.plusSeconds(from).atOffset(ZoneOffset.UTC)).update();
+                    }
+                    observer.capture(app.getBean(JdbcClient.class), origin, tick);
                     app.getBean(LiquidityAlerts.class).scan();
                     if (tick == 900) {
                         String before = snapshot(owner, origin, origin, List.of());
@@ -205,15 +221,26 @@ class BlindRehearsalTest {
                 case EMPTY, MIXED -> "BOOK,SHORTAGE,1190,1200,MATERIAL,Y";
                 case TIGHT -> "BOOK,SHORTAGE,1110,1200,BENIGN,Y";
                 case WAIT -> "BUY,WAITING,1110,1200," + (b.price() < 43 ? "BENIGN" : "MATERIAL") + ",N";
-                case RECOVER, CLOSE, GAP -> "SELL,WITHDRAWAL,810,900,MATERIAL,Y";
-                case REPLACE -> "SELL,WITHDRAWAL,1110,1200,BENIGN,Y";
-                case PULL, SPLIT, WORSE, BOTH -> "SELL,WITHDRAWAL,1110,1200,MATERIAL,Y";
-                case SWEEP -> null;
+                case ACTIVE -> "BUY,WAITING,1110,1200,MATERIAL,N";
+                case PARKED, WIDE -> "BUY,WAITING,1110,1200,BENIGN,N";
+                case BEFORE -> "SELL,WITHDRAWAL,810,900,BENIGN,Y";
+                case RECOVER, CLOSE, GAP, AFTER, ONE_GAP -> "SELL,WITHDRAWAL,810,900,MATERIAL,Y";
+                case REPLACE, MULTI_SAME -> "SELL,WITHDRAWAL,1110,1200,BENIGN,Y";
+                case PARTIAL -> "SELL,WITHDRAWAL,1110,1200," + (b.size() - b.size() / 2 >= 5 ? "MATERIAL" : "BENIGN") + ",Y";
+                case PULL, SPLIT, WORSE, BOTH, MULTI_WORSE -> "SELL,WITHDRAWAL,1110,1200,MATERIAL,Y";
+                case SWEEP, LADDER -> null;
             };
             if (row != null) key.append(b.market()).append(',').append(prefix).append(row).append('\n');
-            if (b.pattern() == RehearsalBook.Pattern.BOTH || b.pattern() == RehearsalBook.Pattern.SWEEP)
+            // A replacement at 899 is itself eligible to wait at 1199. Use the existing wait proxy.
+            if (b.pattern() == RehearsalBook.Pattern.BEFORE) {
+                key.append(b.market()).append("-wait,").append(prefix).append("BUY,WAITING,1199,1200,")
+                        .append(b.price() < 43 ? "BENIGN" : "MATERIAL").append(",N\n");
+            }
+            if (row == null || b.pattern() == RehearsalBook.Pattern.BOTH) {
+                int levels = b.pattern() == RehearsalBook.Pattern.LADDER ? 2 * b.size() - 3 : b.size() - 1;
                 key.append(b.market()).append("-cost,").append(prefix).append("BUY,SLIPPAGE,1110,1200,")
-                        .append((b.size() - 1) * b.step() >= 12 ? "MATERIAL" : "BENIGN").append(",Y\n");
+                        .append(levels * b.step() >= 12 ? "MATERIAL" : "BENIGN").append(",Y\n");
+            }
         }
         return key.toString();
     }
