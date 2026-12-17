@@ -206,7 +206,10 @@ class LiquidityBenchmarkTest {
         long elapsed;
 
         void run(TradingEngine engine, List<TradeCommand> batch, Runnable observer) throws Exception {
-            int workers = Math.min(8, batch.size());
+            run(engine, batch, observer, Math.min(8, batch.size()));
+        }
+
+        void run(TradingEngine engine, List<TradeCommand> batch, Runnable observer, int workers) throws Exception {
             var ready = new CountDownLatch(workers);
             var start = new CountDownLatch(1);
             var done = new CountDownLatch(workers);
