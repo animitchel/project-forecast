@@ -58,6 +58,10 @@ The retry mode completed 18/18 cycles versus 17/19 for one attempt. Median run p
 
 A repeat during full verification completed 18/18 cycles with retries and 18/21 with one attempt in the injected trading workload. Two of four retry pairs exceeded the 5% p95 overhead objective on that repeat. This variability reinforces the decision to keep retries opt-in.
 
+## Sustained follow-up, 17 December 2026
+
+The [ten-session comparison](LIQUIDITY_SUSTAINED_VALIDATION.md) found that repeated fixture locks delayed orders even with a single attempt. Both modes missed exploratory trading objectives under accelerated sampling. Retain the current recovery contract and measure lock ownership and connection waits separately before proposing changes.
+
 ## Recovery contract
 
 The [capture coordinator](../src/main/java/com/projectforecast/web/SamplingCapture.java) allows at most two retries for lock timeout (55P03) and serialization failure (40001). Backoff is 50 then 100 ms. A fresh snapshot and a new write transaction follow each rollback. Retry admission, the end of the read and the point immediately before returning from the write transaction check the two-second monotonic budget, the original UTC bucket and the next scheduled interval. The guard can roll back an expired retry. It cannot interrupt an in-flight driver call or guarantee the wall-clock completion time of a database commit.

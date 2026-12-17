@@ -37,7 +37,9 @@ The [600-market automated stress test](LIQUIDITY_STRESS.md) recorded 95.5% preci
 
 The [1,200-market offline evaluation](LIQUIDITY_SHADOW_EVALUATION.md) compared eight alternatives against the scanner. On the fresh holdout the combined approach found 135 additional material windows. Filtering waiting bids also lost 47 labelled hits. Neither combined method met both exploratory targets. No operating rule changed.
 
-The [sampling reliability study](LIQUIDITY_SAMPLING_RELIABILITY.md) reproduced the lock timeout and verified atomic recovery. MFA operators can inspect capture health and gaps. Keep bounded retries opt-in while paired trading latency varies. Recheck the upper tail under sustained contention before changing defaults.
+The [sampling reliability study](LIQUIDITY_SAMPLING_RELIABILITY.md) reproduced the lock timeout and verified atomic recovery. MFA operators can inspect capture health and gaps. Keep bounded retries opt-in while paired trading latency varies. The follow-up measured the upper tail under sustained contention.
+
+The [ten-session sustained study](LIQUIDITY_SUSTAINED_VALIDATION.md) ran 90,000 synthetic orders. Both sampling modes exceeded latency objectives under accelerated load. Repeated fixture locks produced downstream order waits even on the first attempt. Keep retries opt-in. For engineering follow-up, separate pool waits from market-lock waits and benchmark shorter write-lock duration while preserving atomic observations.
 
 ## Next internal product task
 
