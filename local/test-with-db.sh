@@ -63,3 +63,4 @@ rm "$file"
 ln -s "$tmp/good" "$file"
 reject migrate
 echo 'Database launcher scope checks passed'
+python3 -B "$root/local/test_db_lifecycle.py"

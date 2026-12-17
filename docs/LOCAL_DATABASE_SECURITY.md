@@ -65,3 +65,9 @@ Only remove volumes associated with an expressly disposable test project. Existi
 V13 adds synthetic trader preferences and watchlist membership. The runtime may read and insert these records and update only the preference flags and saved state. Removing a watch marks it inactive. There is no grant to change ownership, delete history or access any additional financial tables.
 
 V14 adds bounded synthetic liquidity samples. The runtime can select and insert samples and replace the observation fields when a slot rolls over. It cannot update slot identities, market IDs or outcomes, or delete samples. These rows are derived telemetry. The trading ledger remains authoritative.
+
+## Disposable database tests
+
+Require a fresh random Compose project and loopback port per local verification. Accept a run only when all requested steps pass and its container, data volume, network and credentials are gone. Cleanup must reject unmarked, active, linked or foreign targets and never follow caller-supplied project names or credential paths into development data. Exercise failure, expiry, teardown errors and development protection in the launcher tests.
+
+Use `python3 local/test_db.py run` for Maven verification or [full CI reproduction](CI.md#local-reproduction). Keep the checkout until cleanup completes. On failure, inspect the stopped container with `docker logs PROJECT-db-1` privately. The port and credentials stay under `.forecast-local/tests/PROJECT/`. Use `python3 local/test_db.py clean PROJECT` with the exact printed identifier after debugging. `python3 local/test_db.py prune` collects failed runs at least 24 hours old in this checkout, as does the next run. No background timer runs. Use the original Docker daemon. Investigate unexpected resources or missing ownership records manually. Development uses `./local/with-db.sh stop` and keeps its data.

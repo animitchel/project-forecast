@@ -27,27 +27,21 @@ Update the workflow’s literal `node-version`, `.nvmrc`, the frontend engine co
 
 ## Local reproduction
 
-Follow the [runtime setup](../README.md#select-the-project-runtimes). From the root of a fresh local test checkout, choose an unused port and unique Compose project name (do not reuse a project that holds data you want to preserve):
+Follow the [runtime setup](../README.md#select-the-project-runtimes). From the root of a fresh local test checkout run the following commands.
 
 ```sh
 ./local/check-runtimes.sh
 ./local/test-with-db.sh
-export COMPOSE_PROJECT_NAME=forecast-ci-local
-export FORECAST_DB_PORT=55433
-./local/with-db.sh up
-FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify
-./local/with-db.sh migrate
-./local/with-db.sh migrate
-./local/with-db.sh demo
 cd web
 npm ci
 node --test scripts/browser.test.mjs
 npm run browser:install
 npm run build
-../local/with-db.sh browser
 cd ..
-./local/with-db.sh stop
+FORECAST_RESTORE_DRILL=1 python3 local/test_db.py run --full
 ```
+
+The [disposable runner](LOCAL_DATABASE_SECURITY.md#disposable-database-tests) selects a project, credentials and port, verifies the backend, migrates twice, runs the demo and tests Chromium. Success removes the environment. Failures are stopped for debugging and collected on the next invocation of run or prune after 24 hours.
 
 Plain build logs show the upstream PostgreSQL index digest. CI also records the running container's derived image identity and platform. Never print the full container configuration. See [database image maintenance](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image).
 

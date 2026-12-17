@@ -6,6 +6,8 @@ Project Forecast is the internal MVP name. The team will choose the public brand
 
 The agreed direction is a centralized naira-first peer-to-peer prediction market: Nigeria first, Ghana second, with politics, sports, entertainment and economic events supported by one binary trading model. Initial development uses virtual credits only. Real-money operation requires all applicable licences and approvals before activation.
 
+For automated database tests run `python3 local/test_db.py run` from the root. See [full verification](docs/CI.md#local-reproduction) and [disposable database cleanup](docs/LOCAL_DATABASE_SECURITY.md#disposable-database-tests). The development commands below preserve data.
+
 ## Select the project runtimes
 
 Use JDK **25.0.5.1** (CI uses Temurin 25.0.5.1+2), Maven 3.6.3 or newer and Docker Compose. The frontend uses Node.js **24.24.0**. Set `JAVA_HOME` to the selected JDK and put `$JAVA_HOME/bin` first on `PATH` in each terminal. Version managers can read [.java-version](.java-version) and [.nvmrc](.nvmrc). With nvm, run `nvm install` from the repository root.

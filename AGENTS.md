@@ -19,3 +19,6 @@ Never commit credentials or sensitive personal data. Use least privilege, redact
 
 ## Operations
 Use simulations and local environments by default. Do not deploy, move real funds or activate production payment credentials as part of ordinary implementation. A real-money release requires the evidence and sign-offs in docs/REGULATORY_COMPLIANCE.md. User authorization cannot substitute for licensing. Record unresolved questions rather than silently deciding legal or custody matters.
+
+## Disposable database tests
+Use `python3 local/test_db.py run` for local database verification and add `--full` for [CI reproduction](docs/CI.md#local-reproduction). Successful runs must remove their database, container, volume, network and private credentials. Stop failures for debugging and collect them on the next run after 24 hours or explicitly after debugging. Preserve the main development database, its credentials and all unmarked projects. Never use global pruning or volume teardown on a development project. Report cleanup errors and the retained project without printing secrets.
