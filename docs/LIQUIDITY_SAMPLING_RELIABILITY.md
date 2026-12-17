@@ -77,10 +77,10 @@ Cycle totals cover up to 288 completed cycles in the current process. The last f
 
 ## Reproduction
 
-Use the [local verification setup](CI.md#local-reproduction) with a dedicated Compose project. Ordinary verification reproduces the timeout, runs a short strategy comparison and tests rollback and recovery. To include the two longer paired trading tests and five lock trials per method, run the following command with the database up.
+Use the [local verification setup](CI.md#local-reproduction) with a dedicated Compose project. Ordinary verification reproduces the timeout, runs a short strategy comparison and tests rollback and recovery. To include the two longer paired trading tests and five lock trials per method, run the following command.
 
 ```sh
-FORECAST_BENCHMARK=sampling MAVEN_ARGS=-Dtest=LiquiditySamplingBenchmarkTest ./local/with-db.sh verify
+FORECAST_BENCHMARK=sampling MAVEN_ARGS=-Dtest=LiquiditySamplingBenchmarkTest python3 local/test_db.py run
 ```
 
 Inspect `LOCK`, `PAIRED` and `CONTENDED` lines. Order timing columns are mean, p50, p95 and p99 in milliseconds. Compare repeated runs before changing defaults. The immediate probe takes ordered `FOR KEY SHARE NOWAIT` locks in the same write transaction before the normal inserts. It retains the foreign keys and fails fast if an eligible row is busy.

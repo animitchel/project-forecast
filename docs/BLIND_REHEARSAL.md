@@ -6,7 +6,7 @@ The exercise replays 20 simulated minutes, then gives an MFA operator up to one 
 
 ## Automated baseline
 
-Use the [local verification setup](../README.md#select-the-project-runtimes) and run `./local/with-db.sh verify`. Search for `BLIND Detector`. [BlindRehearsalTest](../src/test/java/com/projectforecast/web/BlindRehearsalTest.java) uses seed 58, two fully funded synthetic actors per book, the actual trading engine, a fresh schema and a controlled test clock. Five observations cover seconds 0 through 1200. It restarts the application after second 900, repeats the scan and checks journal, collateral and reserves before and after review. The gap simulation removes two buckets in the disposable schema. The automatic manifest uses a zero revision sentinel. Use the surrounding build revision for provenance.
+Use the [local verification setup](../README.md#select-the-project-runtimes) and run `python3 local/test_db.py run`. Search for `BLIND Detector`. [BlindRehearsalTest](../src/test/java/com/projectforecast/web/BlindRehearsalTest.java) uses seed 58, two fully funded synthetic actors per book, the actual trading engine, a fresh schema and a controlled test clock. Five observations cover seconds 0 through 1200. It restarts the application after second 900, repeats the scan and checks journal, collateral and reserves before and after review. The gap simulation removes two buckets in the disposable schema. The automatic manifest uses a zero revision sentinel. Use the surrounding build revision for provenance.
 
 | Book family | Books | Scripted exercise |
 | --- | ---: | --- |
@@ -70,16 +70,12 @@ Record the printed SHA-256 seal independently. Transfer only the newly created s
 
 ## Moderator run
 
-Set `session` to the absolute session directory and `seal` to the independently recorded value. Use a unique Compose project, credential file and unused loopback port. Keep this terminal open. Maven clean verification rebuilds the local test classes. Do not run another build in that checkout during the exercise.
+Set `session` to the absolute session directory and `seal` to the independently recorded value. The disposable runner selects its own project, credentials and loopback port. Keep this terminal open. Maven clean verification rebuilds the local test classes. Do not run another build in that checkout during the exercise.
 
 ```sh
 umask 077
-export COMPOSE_PROJECT_NAME=forecast-rehearsal-$(date +%s)
-export FORECAST_DB_ENV_FILE="$session/database.env"
-export FORECAST_DB_PORT=55559
-./local/with-db.sh up
 FORECAST_BLIND_DIR="$session" FORECAST_BLIND_SEAL="$seal" \
-  MAVEN_ARGS=-Dtest=BlindRehearsalTest ./local/with-db.sh verify
+  MAVEN_ARGS=-Dtest=BlindRehearsalTest python3 local/test_db.py run
 ```
 
 Wait for the ready message. In another terminal run `cd web && npm ci && npm run dev`. The test API uses loopback port 8080. Provision only the pilot-operator password and authenticator from the private `accounts.properties` file. Never share the file. Keep the answer key on the reviewer side.
@@ -90,7 +86,7 @@ Open [the local rehearsal](http://127.0.0.1:5173/?rehearsal=1). Sign in as the M
 
 ### Freeze and score
 
-Stop editing. From another terminal with the same session path, run `touch "$session/freeze"`. The runner stops accepting observations, closes the application, checks balances, writes the snapshot and drops the isolated schema. Record the printed freeze digest before revealing the answer key. Stop the frontend and run `./local/with-db.sh stop` with the same Compose variables. Keep the database volume paired with its private credentials. If interrupted or timed out, discard the incomplete exercise and start a new independently sealed run. Observations are held in memory until freeze. Never edit or reuse a started session.
+Stop editing. From another terminal with the same session path, run `touch "$session/freeze"`. The runner stops accepting observations, closes the application, checks balances, writes the snapshot and drops the isolated schema. Record the printed freeze digest before revealing the answer key. Stop the frontend. The [disposable runner](LOCAL_DATABASE_SECURITY.md#disposable-database-tests) removes the database after success and preserves the separate session evidence. If interrupted or timed out, discard the incomplete exercise and start a new independently sealed run. Observations are held in memory until freeze. Never edit or reuse a started session.
 
 Return only `plan.csv`, `manifest` and `frozen.csv` to the reviewer after successful verification. Exclude credential files. The snapshot contains synthetic observation text encoded in Base64, which is readable, and classification and timing summaries. It excludes account identities, raw review rationale and trader information. Use the original seal and separately recorded freeze digest on the reviewer side.
 

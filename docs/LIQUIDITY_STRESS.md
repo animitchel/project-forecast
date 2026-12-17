@@ -50,10 +50,10 @@ The [scanner](../src/main/java/com/projectforecast/web/LiquidityAlerts.java) and
 
 ## Reproduction and limits
 
-Use the [local CI setup](CI.md#local-reproduction) with a fresh database and no moderator session variables. Normal verification includes [LiquidityStressTest](../src/test/java/com/projectforecast/web/LiquidityStressTest.java). To run just this benchmark with the database up, use the following command.
+Use the [local CI setup](CI.md#local-reproduction) with a fresh database and no moderator session variables. Normal verification includes [LiquidityStressTest](../src/test/java/com/projectforecast/web/LiquidityStressTest.java). To run just this benchmark, use the following command.
 
 ```sh
-MAVEN_ARGS=-Dtest=LiquidityStressTest ./local/with-db.sh verify
+MAVEN_ARGS=-Dtest=LiquidityStressTest python3 local/test_db.py run
 ```
 
 Inspect the `STRESS` lines for each seed, the pooled totals and the pattern breakdown. Seeds 5900–5909 each generate four blocks of 15 markets and shuffle the combined rows. Each outcome has two blocks. Within each block the 13 existing patterns share price, size and step. Two extra sweeps hold size and price fixed. Each overlap contributes two labels. Parameter draws span 20–65 credits, 5–20 shares and steps of 1–15 credits. Related cases within a block are paired controls, so 600 markets do not represent 600 independent draws.

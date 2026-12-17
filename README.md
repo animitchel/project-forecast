@@ -78,7 +78,7 @@ The verified browser suite supports Linux x64 and macOS ARM64. It requires curl 
 
 The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
 
-Run `FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
+Run `FORECAST_RESTORE_DRILL=1 python3 local/test_db.py run` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
 
 GitHub Actions runs the backend, recovery, frontend build and Chromium checks on review branch pushes, pull requests to `main` and `main` updates. See the [CI requirements and local reproduction](docs/CI.md). CI also [checks PostgreSQL image provenance and advisory changes](docs/CI.md#postgresql-image-verification-requirements) on AMD64 and ARM64. CI verifies the synthetic demo only; it does not deploy or grant release approval.
 

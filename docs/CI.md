@@ -98,7 +98,7 @@ The [verification job](../.github/workflows/ci.yml) starts with an empty Maven r
 
 The check requires the expected versions of Clean, Resources, Compiler, Surefire, JAR and Spring Boot plugins, plus representative compile, runtime and test libraries. An extra version of a required plugin also fails. Other libraries and plugin descriptors contribute to the digest. CI compares the digest of the entire inventory with `MAVEN_INVENTORY_SHA256` in the workflow. The reference covers the hosted Linux clean verification profile. Any difference fails the build after Maven runs. Only counts and the observed digest appear in the inventory summary. See [baseline evidence](A03_ASSURANCE_REVIEW.md#maven-inventory-follow-up).
 
-For a private comparison, start the local test database as described in the [README](../README.md), select the project runtimes and run from the root with Maven repository access.
+For a private comparison, select the [project runtimes](../README.md#select-the-project-runtimes) and run from the root with Maven repository access.
 
 ```sh
 python3 -B -m unittest discover -s local/maven-review
@@ -107,7 +107,7 @@ python3 -B -m unittest discover -s local/maven-review
   umask 077
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
-  MAVEN_OPTS="-Dmaven.repo.local=$work/repository" ./local/with-db.sh verify
+  MAVEN_OPTS="-Dmaven.repo.local=$work/repository" python3 local/test_db.py run
   python3 -B local/maven-review/inventory.py "$work/repository" "$work/inventory.json" --inventory-only
   # Review or retain inventory.json in restricted storage before leaving this subshell.
 )

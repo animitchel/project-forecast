@@ -26,8 +26,8 @@ Acceptance checks cover YES, NO and VOID, losing positions with zero credits, pe
 
 ## Testing and recovery
 
-- Run `./local/with-db.sh verify` with the Compose database available. Run `npm run build` and `../local/with-db.sh browser` in `web` for the browser walkthrough and regressions.
-- Run `FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify` for the optional local recovery drill. The test uses the Compose PostgreSQL tools to dump the isolated test schema after one of two VOID redemptions. It restores that snapshot into a fresh disposable database and checks that the first posting and the remaining collateral agree. The test also restarts the application against the original interrupted fixture and confirms that the remaining redemption finishes exactly once. No backup archive is retained.
+- Run `python3 local/test_db.py run`. Follow [full CI reproduction](CI.md#local-reproduction) for the browser walkthrough and regressions.
+- Run `FORECAST_RESTORE_DRILL=1 python3 local/test_db.py run` for the optional local recovery drill. The test uses the Compose PostgreSQL tools to dump the isolated test schema after one of two VOID redemptions. It restores that snapshot into a fresh disposable database and checks that the first posting and the remaining collateral agree. The test also restarts the application against the original interrupted fixture and confirms that the remaining redemption finishes exactly once. No backup archive is retained.
 - A reconciliation failure appears as a blocked batch in the resolution workspace. The worker does not advance a blocked batch. Preserve the evidence and ledger, investigate with read-only queries and rehearse recovery on a copy. Do not edit historical journals or retry a final decision as a new payout.
 
 References checked 2 December 2026. [PostgreSQL backup tool](https://www.postgresql.org/docs/18/app-pgdump.html) and [PostgreSQL restore tool](https://www.postgresql.org/docs/18/app-pgrestore.html).
