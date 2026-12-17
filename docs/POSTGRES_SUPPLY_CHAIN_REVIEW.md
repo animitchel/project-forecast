@@ -57,3 +57,20 @@ The following groups cover all 91 Critical and High pairs once per platform. The
 | Independent reviewer, pending appointment | Before A03 closure | Validate dispositions, build provenance and environment evidence. Escalate unresolved material exposure before any pilot decision. |
 
 This review grants no risk acceptance, external enrolment or real-money authority. The [pilot release checklist](PILOT_RELEASE_CHECKLIST.md) remains in force.
+
+## Follow-up on 16 December 2026
+
+The [sampling branch check](https://github.com/animitchel/project-forecast/actions/runs/49785087327) triggered the early review. Require the same pinned PostgreSQL index and base configs, signed Debian metadata, matching archive hashes, native hosted checks, fresh local comparison on both platforms, zero introduced pairs and zero fixable priority matches. Review every residual priority ID against the Debian tracker before updating the inventory reference. Preserve the pilot hold, authentication, volume and all regression checks.
+
+Both initial hosted scans rejected the old inventory. A private recheck of the old recipe against the 16 December database found 384 residual pairs, including 106 High or Critical pairs. Two had fixes reported in [Debian's security tracker](https://security-tracker.debian.org/tracker/source-package/shadow). Refresh the [signed security archive](https://snapshot.debian.org/archive/debian-security/20261215T211352Z/) to 15 December at 21:13:52 UTC. Keep the PostgreSQL index, package allowlist and APT signature checks. The two existing binary packages from that source now install version `1:4.17.5-0+deb13u1`.
+
+Verified the raw index hash, both platform manifest digests and their config pins. Both uncached builds passed the signed metadata and InRelease hash check. The private Grype 0.122.1 comparison used the advisory archive built 16 December at 06:19:50 UTC, SHA-256 `b652f900ed9d0be778d34dd788c8fbb4f0f4930feb44163492fee811181e3170`. The local ARM64 build was native and AMD64 was cross-built. Verified the derived config hashes against the build records, original layers and patch history. Hosted CI must also verify each native build.
+
+| Platform | Base pairs | Removed | Added | Remaining | Priority pairs | Priority IDs | Priority pairs with a reported fix |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| AMD64 | 459 | 77 | 0 | 382 | 104 | 31 | 0 |
+| ARM64 | 459 | 77 | 0 | 382 | 104 | 31 | 0 |
+
+Both residual sets agreed on binary, installed version, source, advisory, severity and fix state. Cross-checked all 382 pairs (146 IDs) against the [Debian Trixie tracker data](https://security-tracker.debian.org/tracker/data/json) on 16 December, snapshot SHA-256 `9ab9e1f1a480f2a4f7a87232ca462aa7891422d4301c8cb1cd90c24fd62cdee6`. All remained open. The revised priority fingerprint covers one Critical and 103 High pairs. Using the earlier review groups, XML accounts for 7, system and compiler libraries 14, authentication libraries 18, embedded databases and scripting 16, and system utilities 49. Keep every group under the follow-up register above. Recheck authentication dependencies and maintenance tooling in particular. Runtime exposure and independent review remain unresolved.
+
+The reference in [the verifier](../local/image-review/review.py) records that inventory only. Continue to reject priority changes in either direction, fixable priority findings, introduced pairs and incomplete evidence. No exclusion, risk acceptance or pilot approval follows from the refresh.
