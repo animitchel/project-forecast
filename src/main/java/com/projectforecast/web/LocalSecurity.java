@@ -90,7 +90,7 @@ class LocalSecurity {
                         .requestMatchers(HttpMethod.POST, "/api/staff/liquidity-investigations/*/actions")
                         .hasRole("PILOT_OPERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/staff/market-liquidity", "/api/staff/market-liquidity/history",
-                                "/api/staff/market-liquidity/execution").hasRole("PILOT_OPERATOR")
+                                "/api/staff/market-liquidity/execution", "/api/staff/market-liquidity/sampling").hasRole("PILOT_OPERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/staff/markets").hasAnyRole("MARKET_AUTHOR", "MARKET_REVIEWER")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets").hasRole("MARKET_AUTHOR")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets/*/review", "/api/staff/markets/*/open")

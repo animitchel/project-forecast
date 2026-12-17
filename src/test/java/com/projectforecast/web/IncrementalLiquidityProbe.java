@@ -13,14 +13,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Measure the operator reader against the original full query in a disposable schema. */
 public final class IncrementalLiquidityProbe {
+    private final Clock clock;
+    private final JdbcClient db;
+    private final TransactionTemplate preflight;
     private final LiquidityDashboard dashboard;
     private final MarketLiquidity report;
     private final LiquidityHistory history;
     private final TransactionTemplate transaction;
 
     public IncrementalLiquidityProbe(ApplicationContext context, Clock clock) {
-        var db = context.getBean(JdbcClient.class);
+        this.clock = clock;
+        db = context.getBean(JdbcClient.class);
         var manager = context.getBean(PlatformTransactionManager.class);
+        preflight = new TransactionTemplate(manager);
         report = new MarketLiquidity(db, clock);
         dashboard = new LiquidityDashboard(db, clock, report, manager);
         history = new LiquidityHistory(clock, db, dashboard, manager);
@@ -40,6 +45,25 @@ public final class IncrementalLiquidityProbe {
         long start = System.nanoTime();
         history.capture();
         duration.accept(System.nanoTime() - start);
+    }
+
+    public enum Strategy { ONCE, RETRY, NOWAIT }
+    public record Trial(boolean committed, int retries, String failure, int rows, long millis) {}
+
+    public Trial sample(Strategy strategy) {
+        var result = SamplingCapture.run(clock, clock.instant(), strategy != Strategy.ONCE, history::snapshot,
+                (snapshot, guard) -> {
+                    if (strategy != Strategy.NOWAIT) return history.persist(snapshot, guard);
+                    return preflight.execute(status -> {
+                        db.sql("""
+                                select id from market where publication_state='OPEN' and not pilot_only
+                                order by id for key share nowait
+                                """).query(String.class).list();
+                        return history.persist(snapshot, guard);
+                    });
+                });
+        return new Trial(result.committed(), result.retries(), String.valueOf(result.failure()),
+                result.written(), result.durationMs());
     }
 
     public void observe(LongConsumer duration) {

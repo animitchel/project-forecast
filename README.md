@@ -6,6 +6,8 @@ Project Forecast is the internal MVP name. The team will choose the public brand
 
 The agreed direction is a centralized naira-first peer-to-peer prediction market: Nigeria first, Ghana second, with politics, sports, entertainment and economic events supported by one binary trading model. Initial development uses virtual credits only. Real-money operation requires all applicable licences and approvals before activation.
 
+For automated database tests run `python3 local/test_db.py run` from the root. See [full verification](docs/CI.md#local-reproduction) and [disposable database cleanup](docs/LOCAL_DATABASE_SECURITY.md#disposable-database-tests). The development commands below preserve data.
+
 ## Select the project runtimes
 
 Use JDK **25.0.5.1** (CI uses Temurin 25.0.5.1+2), Maven 3.6.3 or newer and Docker Compose. The frontend uses Node.js **24.24.0**. Set `JAVA_HOME` to the selected JDK and put `$JAVA_HOME/bin` first on `PATH` in each terminal. Version managers can read [.java-version](.java-version) and [.nvmrc](.nvmrc). With nvm, run `nvm install` from the repository root.
@@ -76,7 +78,7 @@ The verified browser suite supports Linux x64 and macOS ARM64. It requires curl 
 
 The browser suite starts its own servers on ports 8087 and 5187 and creates an isolated PostgreSQL schema. See the [Stage 2 acceptance criteria](docs/STAGE_2_VIRTUAL_EXPERIENCE.md).
 
-Run `FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
+Run `FORECAST_RESTORE_DRILL=1 python3 local/test_db.py run` from the repository root to include a backup/restore check of an interrupted VOID payout and a synthetic pilot grant. This optional drill uses the local Compose database tools and restores into a disposable database. See [Stage 3 testing and recovery](docs/STAGE_3_RESOLUTION.md).
 
 GitHub Actions runs the backend, recovery, frontend build and Chromium checks on review branch pushes, pull requests to `main` and `main` updates. See the [CI requirements and local reproduction](docs/CI.md). CI also [checks PostgreSQL image provenance and advisory changes](docs/CI.md#postgresql-image-verification-requirements) on AMD64 and ARM64. CI verifies the synthetic demo only; it does not deploy or grant release approval.
 
@@ -102,3 +104,5 @@ The [blind rehearsal guide](docs/BLIND_REHEARSAL.md) covers the 40-book automate
 **Confirmed scope** means requested in this task or supported by the retrieved planning conversation, not externally validated. **Observed** means inspected locally. **Proposed** is an engineering or business recommendation awaiting review. **Hypothesis** requires research. **Verified external fact** requires a primary source, access date, jurisdiction and applicability notes. No current legal or market-size claims are presented as verified external facts in this pack.
 
 See the roadmap for the next milestone and the decisions log for open appointments and launch questions.
+
+Open **Market liquidity → Sampling health** as the MFA pilot operator to check the last observation, capture failures and confirmed rows written. **Refresh snapshot** updates the report. [Sampling diagnostics and local recovery trials](docs/LIQUIDITY_SAMPLING_RELIABILITY.md) use a single attempt by default.

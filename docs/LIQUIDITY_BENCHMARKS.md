@@ -11,7 +11,7 @@
 
 ## Running and reading the suite
 
-Run `./local/with-db.sh verify` with the usual local prerequisites. Set `FORECAST_BENCHMARK=extended` before the command to include the longer comparisons. On GitHub, open the backend integration step in CI and search for `BENCH `. Extended runs include the six standard scenarios.
+Run `python3 local/test_db.py run` with the usual local prerequisites. Set `FORECAST_BENCHMARK=extended` before the command to include the longer comparisons. On GitHub, open the backend integration step in CI and search for `BENCH `. Extended runs include the six standard scenarios.
 
 | Mode | Traders | Orders per scenario | Markets | Workload |
 | --- | ---: | ---: | ---: | --- |
@@ -58,7 +58,7 @@ The five-share fixture tests the difference between five available shares and a 
 
 ## Execution replay and alert preparation, 13 December 2026
 
-- Build one deterministic history in an isolated synthetic market through the real trading engine. Standard CI checks 100 orders. Use `FORECAST_BENCHMARK=execution ./local/with-db.sh verify` for cumulative checkpoints of 10,000, 50,000 and 100,000 orders in that same market. Preserve the existing extended suite as a separate mode.
+- Build one deterministic history in an isolated synthetic market through the real trading engine. Standard CI checks 100 orders. Use `FORECAST_BENCHMARK=execution python3 local/test_db.py run` for cumulative checkpoints of 10,000, 50,000 and 100,000 orders in that same market. Preserve the existing extended suite as a separate mode.
 - Each five-order cycle transfers five YES shares at 42, then returns them through two asks of two at 39 and three at 44. Advance the business clock one second per order. Both directions exchange 210 credits. Require zero residual depth, weighted prices of 42, buy slippage of three, sell slippage of zero and exact completion and gap counts.
 - Measure first and repeated read-only repeatable-read execution reports on each side. Alternate sides across seven measured repetitions after the first pass. Include connection, SQL, reconciliation and transaction completion. Exclude HTTP, setup and assertions. Report median and maximum in milliseconds. Preserve timeouts, verify balances and replay the complete history in a second schema before publishing timings. No production capacity inference.
 - Prepare test-only operator rules for persistent shortages, slippage, abrupt depth withdrawal and prolonged waits. Verify clear, repeated, interrupted, stale and closed cases, including differences between command-level interruptions and five-minute samples. No live alerts, automatic execution scans, polling changes or external delivery.
@@ -157,3 +157,7 @@ The [ten-session stress test](LIQUIDITY_STRESS.md) covered 600 markets and 640 l
 ### Offline shadow evaluation, 16 December 2026
 
 The [paired comparison](LIQUIDITY_SHADOW_EVALUATION.md) replays the original 600 markets and 600 fresh holdout markets. On the holdout the existing scanner recorded 79.4% precision and 66.2% recall. Combining price-sensitive depth, stale-sample reconstruction and cumulative cost reached 85.1% precision and 97.9% recall. Filtering ambiguous waits changed those rates to 100% and 86.9%. No candidate was adopted.
+
+### Sampling contention and recovery, 16 December 2026
+
+The [paired sampling study](LIQUIDITY_SAMPLING_RELIABILITY.md) reproduced a market-row lock timeout and confirmed complete rollback. Fresh retries recovered five of five short lock trials. Order latency varied under concurrent load, so keep retries opt-in and the immediate lock probe test-only.

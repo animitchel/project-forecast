@@ -1,3 +1,4 @@
+import { SamplingHealth } from './SamplingHealth';
 import { ExecutionQuality } from './ExecutionQuality';
 import { LiquidityHistory } from './LiquidityHistory';
 import { useState } from 'react';
@@ -87,6 +88,7 @@ export function MarketLiquidityView() {
         </select></label>
         <button onClick={() => setRevision(n => n + 1)}>Refresh snapshot</button>
       </div>
+      <SamplingHealth revision={revision} />
       {error ? <p role="alert">Snapshot unavailable. {error}</p> : !value || !markets ? <p>Loading market activity…</p> : <>
         <p className="muted" aria-live="polite">{markets.length} {markets.length === 1 ? 'market' : 'markets'} · Observed {new Date(value.observedAt).toUTCString()}</p>
         <p className="muted">Bid and ask show best prices in credits. Shares (sh) total all prices on that side.

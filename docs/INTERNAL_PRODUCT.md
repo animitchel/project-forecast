@@ -146,3 +146,9 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Bind a session to a plan, externally held salted answer key and revision before execution. Freeze observations and decisions before revealing labels. Reject changed inputs, duplicate or overlapping labels, incomplete sessions and reuse. Record failed runs separately.
 - Allow independent manual observations for silent incidents without manufacturing alerts. Score by market, outcome, incoming side, rule and inclusive eligible interval. Count extra episodes, unexpected alerts, missed windows, review coverage, disagreements, uncertainty and timing separately.
 - Report automated results as a baseline. Human review and approval of targets remain pending. No detector tuning, intervention, pilot activation, trading changes or real funds.
+
+## Sampling reliability acceptance, 16 December 2026
+
+- Give only the MFA pilot operator a read-only [sampling health report](LIQUIDITY_SAMPLING_RELIABILITY.md#operator-diagnostics). Show freshness, expected and committed counts, failure categories and recovery. Identify the process lifetime and hide stale status on a failed read.
+- Preserve the first successful sample per bucket, the five-minute schedule, atomic rollback and the 500 ms lock timeout. Keep retry evaluation opt-in. Never scan after a failed capture or clear episodes based on a missing observation.
+- Reproduce lock contention with the real exchange database. Compare controls against bounded retries and immediate probes, including paired trading latency and replay. Verify delayed capture, cutoff, missing buckets, alert scan failure, keyboard access, mobile reflow and role restrictions.

@@ -60,17 +60,25 @@ class LiquidityHistory {
     }
 
     void capture() {
-        var snapshot = dashboard.snapshot();
+        persist(snapshot(), () -> {});
+    }
+
+    MarketLiquidity.Snapshot snapshot() {
+        return dashboard.snapshot();
+    }
+
+    int persist(MarketLiquidity.Snapshot snapshot, Runnable beforeCommit) {
         long bucket = Math.floorDiv(snapshot.observedAt().toEpochSecond(), SECONDS);
         var start = java.time.Instant.ofEpochSecond(bucket * SECONDS).atOffset(java.time.ZoneOffset.UTC);
-        write.executeWithoutResult(status -> {
+        return write.execute(status -> {
+            int written = 0;
             db.sql("set local lock_timeout = '500ms'").update();
             for (var market : snapshot.markets()) {
                 var a = market.activity();
                 for (var outcome : Outcome.values()) {
                     var book = market.books().getOrDefault(outcome.name(),
                             new MarketLiquidity.Book(a.id(), outcome.name(), null, null, 0, 0));
-                    db.sql("""
+                    written += db.sql("""
                             insert into liquidity_sample (market_id, outcome, slot, observed_at, closed,
                                 matched_shares, filled_orders, cancelled, bid, ask, bid_shares, ask_shares)
                             values (:id, :outcome, :slot, :at, :closed, :volume, :filled, :cancelled,
@@ -89,6 +97,8 @@ class LiquidityHistory {
                             .param("buys", book.bidShares()).param("sells", book.askShares()).update();
                 }
             }
+            beforeCommit.run();
+            return written;
         });
     }
 }

@@ -27,27 +27,21 @@ Update the workflow’s literal `node-version`, `.nvmrc`, the frontend engine co
 
 ## Local reproduction
 
-Follow the [runtime setup](../README.md#select-the-project-runtimes). From the root of a fresh local test checkout, choose an unused port and unique Compose project name (do not reuse a project that holds data you want to preserve):
+Follow the [runtime setup](../README.md#select-the-project-runtimes). From the root of a fresh local test checkout run the following commands.
 
 ```sh
 ./local/check-runtimes.sh
 ./local/test-with-db.sh
-export COMPOSE_PROJECT_NAME=forecast-ci-local
-export FORECAST_DB_PORT=55433
-./local/with-db.sh up
-FORECAST_RESTORE_DRILL=1 ./local/with-db.sh verify
-./local/with-db.sh migrate
-./local/with-db.sh migrate
-./local/with-db.sh demo
 cd web
 npm ci
 node --test scripts/browser.test.mjs
 npm run browser:install
 npm run build
-../local/with-db.sh browser
 cd ..
-./local/with-db.sh stop
+FORECAST_RESTORE_DRILL=1 python3 local/test_db.py run --full
 ```
+
+The [disposable runner](LOCAL_DATABASE_SECURITY.md#disposable-database-tests) selects a project, credentials and port, verifies the backend, migrates twice, runs the demo and tests Chromium. Success removes the environment. Failures are stopped for debugging and collected on the next invocation of run or prune after 24 hours.
 
 Plain build logs show the upstream PostgreSQL index digest. CI also records the running container's derived image identity and platform. Never print the full container configuration. See [database image maintenance](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image).
 
@@ -104,7 +98,7 @@ The [verification job](../.github/workflows/ci.yml) starts with an empty Maven r
 
 The check requires the expected versions of Clean, Resources, Compiler, Surefire, JAR and Spring Boot plugins, plus representative compile, runtime and test libraries. An extra version of a required plugin also fails. Other libraries and plugin descriptors contribute to the digest. CI compares the digest of the entire inventory with `MAVEN_INVENTORY_SHA256` in the workflow. The reference covers the hosted Linux clean verification profile. Any difference fails the build after Maven runs. Only counts and the observed digest appear in the inventory summary. See [baseline evidence](A03_ASSURANCE_REVIEW.md#maven-inventory-follow-up).
 
-For a private comparison, start the local test database as described in the [README](../README.md), select the project runtimes and run from the root with Maven repository access.
+For a private comparison, select the [project runtimes](../README.md#select-the-project-runtimes) and run from the root with Maven repository access.
 
 ```sh
 python3 -B -m unittest discover -s local/maven-review
@@ -113,7 +107,7 @@ python3 -B -m unittest discover -s local/maven-review
   umask 077
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
-  MAVEN_OPTS="-Dmaven.repo.local=$work/repository" ./local/with-db.sh verify
+  MAVEN_OPTS="-Dmaven.repo.local=$work/repository" python3 local/test_db.py run
   python3 -B local/maven-review/inventory.py "$work/repository" "$work/inventory.json" --inventory-only
   # Review or retain inventory.json in restricted storage before leaving this subshell.
 )

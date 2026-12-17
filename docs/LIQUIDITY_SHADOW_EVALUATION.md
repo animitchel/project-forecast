@@ -73,10 +73,10 @@ Keep all eight alternatives offline. Prioritize a blind comparison of original-l
 
 ## How to reproduce
 
-Follow the [local CI setup](CI.md#local-reproduction). With the isolated database up, use normal verification or the focused command below.
+Follow the [local CI setup](CI.md#local-reproduction). Use normal verification or the focused command below.
 
 ```sh
-MAVEN_ARGS=-Dtest=LiquidityStressTest,LiquidityShadowBenchmarkTest,LiquidityShadowEvaluatorTest ./local/with-db.sh verify
+MAVEN_ARGS=-Dtest=LiquidityStressTest,LiquidityShadowBenchmarkTest,LiquidityShadowEvaluatorTest python3 local/test_db.py run
 ```
 
 Inspect the `SHADOW` lines for coverage, per-method results, changes grouped by fixture and digests. The [baseline test](../src/test/java/com/projectforecast/web/LiquidityStressTest.java) retains the [PR #59 digest](LIQUIDITY_STRESS.md#reproduction-and-limits). The [holdout generator](../src/test/java/com/projectforecast/web/LiquidityShadowBenchmarkTest.java) uses four blocks of 15 markets per session, two blocks per outcome, with prices 24–60, quantities 5–20 and steps 1–6. Each suite uses its own market ID namespace. Both run sequentially in groups of 60, with one restart and repeated scan per session.
