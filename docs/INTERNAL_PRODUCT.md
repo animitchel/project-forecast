@@ -175,3 +175,10 @@ On long portfolios, bound the height of secondary tables and keep them keyboard 
 - Focus Side on ordinary entry and Price when a quote was chosen. Support Escape, explicit close and return focus. Allow scrolling to all estimates, rules and review information without background navigation covering the submit button.
 - Closing or crossing the layout breakpoint preserves input for the mounted market and clears confirmation. Edits always require another review. Never submit on dismissal. Pause, cutoff, stale data, self-trade warning and uncertain results retain the existing controls.
 - Exercise keyboard and touch, both themes, seven viewport widths, a changing book, partial fill, cancellation and replay with disposable verification. Confirm no write before confirmation and no duplicate order on resize.
+
+## Portfolio overview
+
+- Show available, reserved and total virtual credits together when balances are visible. Total includes only available and reserved credits. Exclude positions, pair backing and any estimate of future payouts. Preserve the balance preference.
+- Keep cancellation on the first phone screen for the existing partial-fill journey. Show exact fill progress and the potential release. Keep receipt navigation and history accessible.
+- Filter positions by outcome and sort by market, available shares or reserved shares. Filter results by completion and compare signed net credit flows on a common zero-centred scale. Identify incomplete markets as open exposure. Preserve text values, empty states and keyboard access.
+- Keep controls local to the current portfolio. Validate against synthetic states in both themes, mobile reflow, cancellation, settlement and the disposable browser suite.

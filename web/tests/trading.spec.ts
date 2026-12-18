@@ -92,6 +92,8 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(open.getByRole('row').filter({ hasText: '1 of 2 filled' })).toContainText('1 remaining');
     await expect(open.getByRole('cell').filter({ hasText: '70 credits' })).toBeVisible();
     await expect(cancel).toHaveAccessibleName(/release up to 70 credits$/);
+    const total = bob.getByText('Total credits', { exact: true }).locator('..').locator('dd');
+    await expect(total).toHaveText('940');
     await measureJourney(bob, 'cancel', cancel);
     await bob.setViewportSize({ width: 320, height: 780 });
     await assertAccessible(bob, 'mobile partial fill and reserve release');
@@ -102,6 +104,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByRole('status')).toHaveText('1 unfilled share cancelled.');
     await expect(bob.getByTestId('reserved')).toHaveText('0');
     await expect(bob.getByTestId('available')).toHaveText('940');
+    await expect(total).toHaveText('940');
     await expect(bob.getByText('No open orders.')).toBeVisible();
     const notices = await (await bob.request.get('/api/portfolio/updates')).json();
     expect(notices).toEqual(expect.arrayContaining([
@@ -120,6 +123,17 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await bob.setViewportSize({ width: 320, height: 780 });
     await expect(bob.getByRole('region', { name: positions }).getByText('60.00')).toBeVisible();
     await expect(bob.getByRole('region', { name: 'Performance by market' })).toContainText('-60');
+    const status = bob.getByRole('combobox', { name: 'Result type' });
+    await status.selectOption('realised');
+    await expect(bob.getByText('No markets match this result type.')).toBeVisible();
+    await status.selectOption('open');
+    await expect(bob.getByText('Open exposure · credit flow only')).toBeVisible();
+    const outcome = bob.getByRole('combobox', { name: 'Outcome', exact: true });
+    await outcome.selectOption('NO');
+    await expect(bob.getByText('No positions match this outcome.')).toBeVisible();
+    await outcome.selectOption('YES');
+    await bob.getByLabel('Sort positions').selectOption('shares');
+    await expect(bob.getByRole('region', { name: positions }).getByText('60.00')).toBeVisible();
     for (const [shortcut, heading] of [
       ['Results', 'Performance by market'], ['Positions', 'Positions'], ['Credit history', 'Credit history'],
     ] as const) {
@@ -376,6 +390,9 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await expect(bob.getByRole('button', { name: 'Add to watchlist' })).toBeVisible();
     await bob.getByRole('button', { name: 'Updates' }).click();
     await expect(bob.getByText('No updates to show.')).toBeVisible();
+    await bob.getByRole('button', { name: 'Portfolio' }).click();
+    await expect(bob.getByRole('heading', { name: 'Open orders' })).toBeVisible();
+    await expect(bob.getByText('Total credits', { exact: true })).toHaveCount(0);
   } finally {
     await bob.request.post(preferences, { headers: await csrf(bob.request),
       data: { showBalances: true, showGuide: true, tradeUpdates: true, resolutionUpdates: true } });

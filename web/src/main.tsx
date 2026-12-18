@@ -15,6 +15,7 @@ import { ThemeSwitch } from './Theme';
 import './styles.css';
 import './edition.css';
 import './ticket.css';
+import './portfolio.css';
 
 const number = new Intl.NumberFormat('en');
 const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero' });
@@ -228,7 +229,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       <div className={view === 'portfolio' ? 'page-heading wallet' : requested ? 'page-heading compact-title' : 'page-heading'}>
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
           <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support'}</h1></div>
-        {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
+        {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} overview={view === 'portfolio'} />}
       </div>
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
         {accepted && view !== 'portfolio' ? <OrderStatus {...accepted} portfolio={portfolio.error ? undefined : portfolio.value} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
@@ -283,10 +284,11 @@ function OrderStatus({ marketId, sequence, portfolio }: { marketId: string; sequ
     : 'Check your order history for execution details.'} <a href="#portfolio">View orders</a></>;
 }
 
-function BalanceSummary({ portfolio }: { portfolio: Portfolio }) {
+function BalanceSummary({ portfolio, overview }: { portfolio: Portfolio; overview: boolean }) {
   return <dl className="balance" aria-label="Credit balances">
-    <div><dt>Available credits</dt><dd data-testid="available">{number.format(portfolio.available)}</dd></div>
-    <div><dt>Reserved credits</dt><dd data-testid="reserved">{number.format(portfolio.reserved)}</dd></div>
+    <div><dt>{overview ? 'Available' : 'Available credits'}</dt><dd data-testid="available">{number.format(portfolio.available)}</dd></div>
+    <div><dt>{overview ? 'Reserved' : 'Reserved credits'}</dt><dd data-testid="reserved">{number.format(portfolio.reserved)}</dd></div>
+    {overview && <div><dt>Total credits</dt><dd>{number.format(BigInt(portfolio.available) + BigInt(portfolio.reserved))}</dd></div>}
   </dl>;
 }
 
@@ -508,6 +510,70 @@ function focusSection(id: string) {
   target?.scrollIntoView({ block: 'start' });
 }
 
+function MarketResults({ results }: { results: Portfolio['performance'] }) {
+  const [scope, setScope] = useState('all');
+  const peak = results.reduce((max, item) => Math.max(max, Math.abs(item.net)), 1);
+  const visible = results.filter(item => scope === 'all' || item.complete === (scope === 'realised'));
+  return <section className="card" aria-labelledby="net-title">
+    <div className="portfolio-tools">
+      <h2 id="net-title" tabIndex={-1}>Performance by market</h2>
+      {results.length > 0 && <label>Result type
+        <select value={scope} onChange={e => setScope(e.target.value)}>
+          <option value="all">All markets</option>
+          <option value="open">Open exposure</option>
+          <option value="realised">Realised results</option>
+        </select>
+      </label>}
+    </div>
+    <p className="muted">Net credits include purchases, sales, pair backing and settlement.
+      Reserve transfers cancel out. Starting grants are excluded.</p>
+    {visible.length ? <Table headings={['Market', 'Net credits', 'Interpretation']}
+      rows={visible.map(item => [marketLink(item),
+        <div className={item.complete ? 'flow realised' : 'flow'} data-sign={Math.sign(item.net)}>
+          {signed.format(item.net)}
+          <span aria-hidden="true"><i style={{ width: Math.abs(item.net) / peak * 50 + '%' }} /></span>
+        </div>,
+        item.complete ? 'Realised result' : 'Open exposure · credit flow only'])} />
+      : <p>{results.length ? 'No markets match this result type.' : 'No market activity yet.'}</p>}
+  </section>;
+}
+
+function Positions({ positions }: { positions: Portfolio['positions'] }) {
+  const [outcome, setOutcome] = useState('all');
+  const [sort, setSort] = useState('market');
+  const visible = positions.filter(item => outcome === 'all' || item.outcome === outcome);
+  if (sort === 'shares') visible.sort((a, b) => b.available - a.available);
+  if (sort === 'reserved') visible.sort((a, b) => b.reserved - a.reserved);
+  if (sort === 'market') visible.sort((a, b) => a.question.localeCompare(b.question, 'en'));
+  return <section className="card" aria-labelledby="positions">
+    <div className="portfolio-tools">
+      <h2 id="positions" tabIndex={-1}>Positions</h2>
+      {positions.length > 0 && <>
+        <label>Outcome
+          <select value={outcome} onChange={e => setOutcome(e.target.value)}>
+            <option value="all">All outcomes</option><option>YES</option><option>NO</option>
+          </select>
+        </label>
+        <label>Sort positions
+          <select value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="market">Market A–Z</option>
+            <option value="shares">Most available shares</option>
+            <option value="reserved">Most reserved shares</option>
+          </select>
+        </label>
+      </>}
+    </div>
+    {visible.length ? <>
+      <Table headings={['Market', 'Outcome', 'Available shares', 'Reserved shares', 'Average buy', 'Bid estimate']}
+        rows={visible.map(item => [marketLink(item), item.outcome, number.format(item.available), number.format(item.reserved),
+          averageBuy(item.cost, item.acquired), item.bidValue === null ? '—' : number.format(item.bidValue)])} />
+      <p className="muted">Average buy price covers all purchases of that outcome, excluding minted pairs.
+        A bid estimate requires enough depth at the best bid, no own order there and no reserved shares.
+        A dash means unavailable. Execution is never guaranteed.</p>
+    </> : <p className="muted">{positions.length ? 'No positions match this outcome.' : 'No positions yet.'}</p>}
+  </section>;
+}
+
 function PortfolioView({ portfolio, submit, disabled, revision }: {
   portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
 }) {
@@ -535,6 +601,9 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
             marketLink(item), item.side + ' ' + item.outcome, number.format(item.price),
             <>{item.remaining === item.quantity ? 'Resting' : 'Partially filled'}
               <small className="muted">{number.format(item.quantity - item.remaining)} of {number.format(item.quantity)} filled</small>
+              <span className="fill-track" aria-hidden="true">
+                <span style={{ width: (item.quantity - item.remaining) / item.quantity * 100 + '%' }} />
+              </span>
               <small>{number.format(item.remaining)} remaining</small></>,
             cancellationRelease(item),
             <button disabled={disabled}
@@ -549,24 +618,8 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
         : <p className="muted">No open orders.</p>}
     </section>
     <PersonalSettlementHistory revision={revision} />
-    <section className="card" aria-labelledby="net-title">
-      <h2 id="net-title" tabIndex={-1}>Performance by market</h2>
-      <p>Net credits include purchases, sales, pair backing and settlement. Reserve transfers cancel out.
-        Starting grants are excluded.</p>
-      {portfolio.performance.length ? <Table headings={['Market', 'Net credits', 'Interpretation']}
-        rows={portfolio.performance.map(item => [marketLink(item), signed.format(item.net),
-          item.complete ? 'Realised result' : 'Open exposure · credit flow only'])} /> : <p>No market activity yet.</p>}
-    </section>
-    <section className="card">
-      <h2 id="positions" tabIndex={-1}>Positions</h2>
-      <p className="muted">Average buy price covers all purchases of that outcome, excluding minted pairs.
-        A bid estimate requires enough depth at the best bid, no own order there and no reserved shares.
-        A dash means unavailable. Execution is never guaranteed.</p>
-      {portfolio.positions.length ? <Table headings={['Market', 'Outcome', 'Available shares', 'Reserved shares', 'Average buy', 'Bid estimate']}
-        rows={portfolio.positions.map(item => [marketLink(item), item.outcome, number.format(item.available), number.format(item.reserved),
-          averageBuy(item.cost, item.acquired), item.bidValue ?? '—'])} />
-        : <p className="muted">No positions yet.</p>}
-    </section>
+    <MarketResults results={portfolio.performance} />
+    <Positions positions={portfolio.positions} />
     <section className="card" aria-labelledby="closed-orders">
       <h2 id="closed-orders">Recent closed orders</h2>
       {portfolio.closedOrders.length ? <>

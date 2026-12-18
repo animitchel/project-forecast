@@ -1,0 +1,38 @@
+.wallet .balance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.5rem, 2vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.wallet .balance dd { font-size: clamp(1.3rem, 3vw, 2.35rem); letter-spacing: -.035em; }
+.wallet .balance div:last-child { border-left: 1px solid #70958a; padding-left: .75rem; color: var(--accent); }
+.wallet .balance dt { font-weight: 550; }
+.portfolio-view h2 { font: 600 1.55rem/1.1 var(--serif); }
+.portfolio-links { gap: 0; border-bottom: 1px solid var(--line); }
+.portfolio-links button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--link); }
+.portfolio-links button:hover:enabled, .portfolio-links button:focus-visible { border-bottom-color: currentColor; }
+.portfolio-view .orders td:first-child a { font-weight: 650; text-underline-offset: .18em; }
+.fill-track, .flow span { display: block; height: .35rem; border-radius: .25rem; background: var(--line); }
+.fill-track { margin-block: .28rem; max-width: 10rem; }
+.fill-track span { display: block; height: 100%; border-radius: inherit; background: var(--link); }
+.portfolio-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-bottom: .9rem; }
+.portfolio-tools h2 { margin: 0 auto 0 0; }
+.portfolio-tools select { min-height: 44px; }
+.portfolio-tools + .table-scroll { margin-bottom: .75rem; }
+.flow { font: 750 1.1rem var(--figures); overflow-wrap: anywhere; }
+.flow span { position: relative; max-width: 12rem; min-width: 5rem; margin-block: .45rem; }
+.flow span::after { content: ''; position: absolute; inset: -.2rem auto -.2rem 50%; border-left: 1px solid var(--ink); }
+.flow i { position: absolute; left: 50%; height: 100%; border-radius: inherit; background: currentColor; }
+.flow[data-sign="-1"] i { left: auto; right: 50%; }
+.realised[data-sign="1"] { color: var(--yes); }
+.realised[data-sign="-1"] { color: var(--no); }
+@media (max-width: 48rem) {
+  .wallet .balance { width: 100%; padding-top: .45rem; border-top: 1px solid #70958a; }
+  .wallet .balance div:last-child { padding-left: .4rem; }
+  .portfolio-tools h2 { width: 100%; }
+  .portfolio-tools label { flex: 1 1 12rem; }
+  .portfolio-links button { padding: .1rem; }
+  .orders td:first-child::before { content: none; }
+  .orders td { padding-block: .25rem; }
+  .orders h2 { margin-bottom: .25rem; }
+}
