@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { usePageTitle } from './read';
 import './staff.css';
 
 export function StaffHeading({ role, title, children }: { role: string; title: string; children: ReactNode }) {
+  usePageTitle(title);
   return <header className="staff-heading">
     <div><span className="mode">Local simulation · {role}</span><h1>{title}</h1></div>
     <p>{children}</p>

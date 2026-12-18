@@ -243,7 +243,12 @@ test('API enforces ownership, CSRF, integer input, idempotency and cutoff', asyn
 });
 
 test('filters the four categories, displays rules, and pages private credit history', async ({ page }) => {
+  const staffScripts: string[] = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'script' && request.url().includes('/StaffRoutes-')) staffScripts.push(request.url());
+  });
   await login(page, 'alice');
+  await expect(page).toHaveTitle('Explore · Project Forecast');
   const catalogue = page.getByRole('region', { name: 'Market catalogue' });
   await expect(catalogue.getByRole('button').filter({ hasText: /fictional/i })).toHaveCount(4);
   await expect(catalogue.locator('.lead')).toHaveCount(1);
@@ -265,13 +270,27 @@ test('filters the four categories, displays rules, and pages private credit hist
   await assertAccessible(page, 'dark market brief');
   await theme.click();
   await catalogue.getByRole('combobox', { name: 'Category' }).selectOption('ENTERTAINMENT');
-  await expect(catalogue.getByRole('button')).toHaveCount(1);
+  await expect(catalogue.locator('.event')).toHaveCount(1);
   await catalogue.getByRole('searchbox').fill('horizon');
-  await catalogue.getByRole('button').click();
+  const award = catalogue.getByRole('button', { name: /Blue Horizon/i });
+  await award.press('Enter');
   await expect(page).toHaveURL(/#market\/fictional-award$/);
+  await expect(page).toHaveTitle('Market · Project Forecast');
   await page.goBack();
   await expect(catalogue.getByRole('searchbox')).toHaveValue('horizon');
+  await expect(award).toBeFocused();
+  await catalogue.getByRole('searchbox').fill('no matching fictional event');
+  await expect(catalogue.locator('.event')).toHaveCount(0);
+  await catalogue.getByRole('button', { name: 'Clear filters' }).press('Enter');
+  await expect(catalogue.getByRole('searchbox')).toBeFocused();
+  await expect(catalogue.getByRole('searchbox')).toHaveValue('');
+  await expect(catalogue.getByLabel('Category')).toHaveValue('');
+  await expect(catalogue.getByLabel('Sort open markets')).toHaveValue('close');
+  expect(staffScripts).toEqual([]);
   await page.goForward();
+  await page.getByRole('button', { name: '← All markets' }).press('Enter');
+  await expect(award).toBeFocused();
+  await award.press('Enter');
   await page.getByText('Market rules · Version 1', { exact: true }).click();
   await expect(page.getByText('Evidence source: Fictional Awards organiser results bulletin')).toBeVisible();
   await expect(page.getByText('No trades yet.')).toBeVisible();
@@ -404,6 +423,12 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await bob.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: 'Remove from watchlist' }).click();
     await expect(bob.getByRole('button', { name: 'Add to watchlist' })).toBeVisible();
+    await bob.getByRole('button', { name: '← All markets' }).press('Enter');
+    await expect(bob.getByRole('heading', { name: 'Explore', exact: true })).toBeFocused();
+    await expect(bob.getByText(/Your watchlist is empty/)).toBeVisible();
+    await bob.getByRole('button', { name: 'Clear filters' }).press('Enter');
+    await expect(filter).not.toBeChecked();
+    await expect(filter).toHaveAccessibleName(/Watchlist only \(0\)/);
     await bob.getByRole('button', { name: 'Updates' }).click();
     await expect(bob.getByText('No updates to show.')).toBeVisible();
     await bob.getByRole('button', { name: 'Portfolio' }).click();

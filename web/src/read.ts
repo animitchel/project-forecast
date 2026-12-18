@@ -38,3 +38,9 @@ export function useRead<T>(path: string | undefined, revision: number, poll = tr
   }, [path, revision, poll]);
   return result.path === path ? result : {};
 }
+
+export function usePageTitle(title: string) {
+  useEffect(() => {
+    document.title = title + ' · Project Forecast';
+  }, [title]);
+}
