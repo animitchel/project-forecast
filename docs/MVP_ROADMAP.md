@@ -39,7 +39,7 @@ The [1,200-market offline evaluation](LIQUIDITY_SHADOW_EVALUATION.md) compared e
 
 The [sampling reliability study](LIQUIDITY_SAMPLING_RELIABILITY.md) reproduced the lock timeout and verified atomic recovery. MFA operators can inspect capture health and gaps. Keep bounded retries opt-in while paired trading latency varies. The follow-up measured the upper tail under sustained contention.
 
-The [ten-session sustained study](LIQUIDITY_SUSTAINED_VALIDATION.md) ran 90,000 synthetic orders. Both sampling modes exceeded latency objectives under accelerated load. Repeated fixture locks produced downstream order waits even on the first attempt. Keep retries opt-in. For engineering follow-up, separate pool waits from market-lock waits and benchmark shorter write-lock duration while preserving atomic observations.
+The [ten-session sustained study](LIQUIDITY_SUSTAINED_VALIDATION.md) ran 90,000 synthetic orders. Both sampling modes exceeded latency objectives under accelerated load. Repeated fixture locks produced downstream order waits even on the first attempt. Keep retries opt-in. The [writer comparison](LIQUIDITY_LOCK_DIAGNOSTICS.md) separated pool checkout from market-query time. Both alternatives improved median p95 relative to the current writer but retained the half-second order tail during repeated fixture holds. Keep the original writer. Investigate fixture position and worker concurrency independently before changing locking or pool settings.
 
 ## Next internal product task
 

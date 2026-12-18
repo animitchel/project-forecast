@@ -1,5 +1,6 @@
 package com.projectforecast;
 
+import com.projectforecast.web.ComparisonWriter;
 import com.projectforecast.web.IncrementalLiquidityProbe;
 import com.projectforecast.web.IncrementalLiquidityProbe.Strategy;
 import com.projectforecast.web.IncrementalLiquidityProbe.Trial;
@@ -77,7 +78,7 @@ class SustainedSamplingTest {
             for (int j = 0; j < 3; j++) {
                 var mode = Mode.values()[(i + j) % 3];
                 System.out.println("START session=" + session.name() + " mode=" + mode);
-                measure(session, seed, load, mode);
+                measure(session, seed, load, mode, null, 0);
             }
         }
     }
@@ -124,8 +125,11 @@ class SustainedSamplingTest {
         return new Blocking(peaks[0], peaks[1], System.nanoTime());
     }
 
-    private void measure(Session plan, int seed, LiquidityWorkload load, Mode mode) throws Exception {
-        try (var s = new TradingScenario()) {
+    void measure(Session plan, int seed, LiquidityWorkload load, Mode mode,
+                 ComparisonWriter writer, int repetition) throws Exception {
+        var timings = writer == null ? null : new SamplingTimings();
+        String key = repetition + " " + seed + " " + (mode == Mode.OFF ? "OFF" : writer);
+        try (var s = new TradingScenario(timings)) {
             load.seed(s);
             load.mint(s.engine);
             int expected = 2 * s.db.sql("select count(*) from market where publication_state='OPEN' and not pilot_only")
@@ -141,11 +145,12 @@ class SustainedSamplingTest {
                 var blocker = pool.submit(() -> block(s, plan, ready));
                 assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
                 orders.run(s.engine, load.phases().getFirst(), mode == Mode.OFF ? null : () -> {
-                    var trial = probe.sample(mode == Mode.RETRY ? Strategy.RETRY : Strategy.ONCE);
+                    var trial = timings == null ? probe.sample(mode == Mode.RETRY ? Strategy.RETRY : Strategy.ONCE)
+                            : probe.compareWriter(writer, timings, mode == Mode.RETRY);
                     if (trial.committed()) commits.add(System.nanoTime());
                     trials.add(trial);
                     clock.now = clock.now.plusSeconds(300);
-                }, plan.workers());
+                }, plan.workers(), timings);
                 blocking = blocker.get(30, TimeUnit.SECONDS);
             }
             if (mode != Mode.OFF) assertThat(trials).isNotEmpty();
@@ -169,6 +174,7 @@ class SustainedSamplingTest {
             }
             long recovery = commits.stream().filter(t -> blocking.released() != 0 && t > blocking.released())
                     .mapToLong(t -> (t - blocking.released()) / 1_000_000).findFirst().orElse(-1);
+            if (timings != null) timings.report(key, plan.orders());
             System.out.printf(Locale.ROOT, "SUSTAINED %d %s %s %.2f %s %.3f %d %d %d %d %d %d %d %d%n",
                     seed, plan.name(), mode, plan.orders() * 1e9 / orders.elapsed, orders.summary(),
                     orders.times.getLast() / 1e6, trials.size(), first, commits.size(), retries, longest,

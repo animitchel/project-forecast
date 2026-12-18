@@ -1,9 +1,11 @@
 package com.projectforecast.web;
 
+import com.projectforecast.SamplingTimings;
 import java.time.Clock;
 import java.util.function.LongConsumer;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -13,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Measure the operator reader against the original full query in a disposable schema. */
 public final class IncrementalLiquidityProbe {
+    private final JdbcTemplate jdbc;
     private final Clock clock;
     private final JdbcClient db;
     private final TransactionTemplate preflight;
@@ -22,6 +25,7 @@ public final class IncrementalLiquidityProbe {
     private final TransactionTemplate transaction;
 
     public IncrementalLiquidityProbe(ApplicationContext context, Clock clock) {
+        jdbc = context.getBean(JdbcTemplate.class);
         this.clock = clock;
         db = context.getBean(JdbcClient.class);
         var manager = context.getBean(PlatformTransactionManager.class);
@@ -49,6 +53,20 @@ public final class IncrementalLiquidityProbe {
 
     public enum Strategy { ONCE, RETRY, NOWAIT }
     public record Trial(boolean committed, int retries, String failure, int rows, long millis) {}
+
+    public int persist(ComparisonWriter writer, SamplingTimings timings, Runnable guard) {
+        var snapshot = timings.time("snapshot", history::snapshot);
+        return timings.time("write", () -> writer.persist(history, preflight, jdbc, snapshot, guard));
+    }
+
+    public Trial compareWriter(ComparisonWriter writer, SamplingTimings timings, boolean retry) {
+        var result = SamplingCapture.run(clock, clock.instant(), retry,
+                () -> timings.time("snapshot", history::snapshot),
+                (snapshot, guard) -> timings.time("write",
+                        () -> writer.persist(history, preflight, jdbc, snapshot, guard)));
+        return new Trial(result.committed(), result.retries(), String.valueOf(result.failure()),
+                result.written(), result.durationMs());
+    }
 
     public Trial sample(Strategy strategy) {
         var result = SamplingCapture.run(clock, clock.instant(), strategy != Strategy.ONCE, history::snapshot,

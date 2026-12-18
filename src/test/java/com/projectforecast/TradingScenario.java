@@ -56,7 +56,14 @@ public final class TradingScenario implements AutoCloseable {
     final TradingEngine engine;
 
     TradingScenario() {
+        this(null);
+    }
+
+    TradingScenario(SamplingTimings timings) {
         context = new SpringApplicationBuilder(ForecastApplication.class)
+                .initializers(app -> {
+                    if (timings != null) app.getBeanFactory().addBeanPostProcessor(timings);
+                })
                 .initializers(app -> ((GenericApplicationContext) app).registerBean(
                         "prototypeTestClock", Clock.class, () -> clock, definition -> definition.setPrimary(true)))
                 .run("--spring.flyway.schemas=" + schema, "--spring.datasource.hikari.schema=" + schema,

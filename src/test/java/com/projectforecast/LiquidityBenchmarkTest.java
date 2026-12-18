@@ -210,6 +210,11 @@ class LiquidityBenchmarkTest {
         }
 
         void run(TradingEngine engine, List<TradeCommand> batch, Runnable observer, int workers) throws Exception {
+            run(engine, batch, observer, workers, null);
+        }
+
+        void run(TradingEngine engine, List<TradeCommand> batch, Runnable observer, int workers,
+                 SamplingTimings timings) throws Exception {
             var ready = new CountDownLatch(workers);
             var start = new CountDownLatch(1);
             var done = new CountDownLatch(workers);
@@ -227,7 +232,8 @@ class LiquidityBenchmarkTest {
                             for (int i; (i = next.getAndIncrement()) < batch.size();) {
                                 var command = batch.get(i);
                                 long before = System.nanoTime();
-                                results[i] = engine.execute(command);
+                                results[i] = timings == null ? engine.execute(command)
+                                        : timings.time("order", () -> engine.execute(command));
                                 end = System.nanoTime();
                                 durations[i] = end - before;
                             }
