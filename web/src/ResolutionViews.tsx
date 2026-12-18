@@ -1,3 +1,4 @@
+import { StaffHeading, StaffQueue } from './StaffTools';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, post } from './api';
@@ -117,15 +118,23 @@ export function ResolutionWorkspace({ resolver }: { resolver: boolean }) {
   const action = useMutation();
   const result = useRead<{ markets: StaffView[] }>('/staff/resolutions', action.revision);
   return <section className="staff-list">
-    <div className="page-heading">
-      <div><span className="mode">Local simulation · {resolver ? 'Resolver' : 'Resolution reviewer'}</span><h1>Market resolution</h1></div>
-    </div>
+    <StaffHeading title="Market resolution" role={resolver ? 'Resolver' : 'Resolution reviewer'}>
+      {resolver ? 'Compare the published terms with the evidence before recording a proposal.'
+        : 'Review proposals and challenges against the evidence before final approval.'}
+    </StaffHeading>
     {action.feedback}
     {result.error && <p className="error" role="alert">{result.error}</p>}
-    {result.value?.markets.length === 0 && <p>No closed markets with published resolution terms.</p>}
-    {result.value?.markets.map(item => <StaffMarket key={item.market.id} item={item} resolver={resolver}
-      busy={action.busy} run={action.run} />)}
+    {!result.value && !result.error && <p>Loading resolution queue…</p>}
+    {result.value && <StaffQueue empty="No closed markets with published resolution terms."
+      rows={result.value.markets.map(item => ({
+        id: item.market.id, question: item.market.question, stage: resolutionStage(item),
+        content: <StaffMarket item={item} resolver={resolver} busy={action.busy || Boolean(result.error)} run={action.run} />,
+      }))} />}
   </section>;
+}
+
+function resolutionStage(item: StaffView) {
+  return item.canFinalize ? 'Ready for final approval' : statuses[item.status] ?? item.status;
 }
 
 function StaffMarket({ item, resolver, busy, run }: { item: StaffView; resolver: boolean; busy: boolean; run: Action }) {
@@ -138,8 +147,9 @@ function StaffMarket({ item, resolver, busy, run }: { item: StaffView; resolver:
     if (await run(path + '/proposals', 'Proposal recorded.', Object.fromEntries(new FormData(form)))) form.reset();
   }
   return <article className="card resolution">
-    <div className="market-meta"><span className="tag">{item.canFinalize ? 'Ready for final approval' : statuses[item.status]}</span></div>
+    <div className="market-meta"><span className="tag">{resolutionStage(item)}</span></div>
     <h2>{item.market.question}</h2>
+    <small className="market-id">{item.market.id}</small>
     <TermsSummary terms={item.terms} />
     {active && <ProposalDetail proposal={active} />}
     {item.settlement && <SettlementProgress progress={item.settlement} staff />}

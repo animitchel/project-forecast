@@ -37,7 +37,7 @@ export function LiquidityAlerts() {
   }
 
   return <section className="card stack" aria-labelledby="alert-centre">
-    <h2 id="alert-centre">Liquidity alert centre</h2>
+    <h2 id="alert-centre" tabIndex={-1}>Liquidity alert centre</h2>
     {new URLSearchParams(location.search).get('rehearsal') === '1' && <BlindObservations />}
     <p>Synthetic rehearsal only. Reviews have no effect on trading.</p>
     <button onClick={() => refresh(n => n + 1)}>Refresh alerts</button>

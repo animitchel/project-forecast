@@ -1,3 +1,4 @@
+import { StaffHeading, StaffQueue } from './StaffTools';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage, post } from './api';
@@ -87,62 +88,68 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
   }
 
   return <section className="stack">
-    <div className="page-heading">
-      <div><span className="mode">Local simulation · {canAuthor ? 'Market author' : 'Market reviewer'}</span><h1>Staff markets</h1></div>
-    </div>
+    <StaffHeading title="Staff markets" role={canAuthor ? 'Market author' : 'Market reviewer'}>
+      {canAuthor ? 'Prepare fictional markets for independent review. Check the cutoff and evidence deadline.'
+        : 'Check the rules and evidence sources. Review and opening are separate decisions.'}
+    </StaffHeading>
     {feedback && <div className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>{feedback.text}</div>}
     {board.error && <p role="alert" className="error">{board.error}</p>}
-    {canAuthor && <form className="card draft-form" aria-label="Market draft" onSubmit={createDraft}>
-      <h2>Create a fictional market</h2>
-      <details>
-        <summary>Start from a synthetic scenario</summary>
-        <p>Replace the draft fields below. Check times before submitting for independent review.</p>
-        <div className="pager">{scenarios.map(([category, , , , minutes], index) =>
-          <button type="button" key={category} disabled={busy} onClick={e => loadScenario(e.currentTarget.form!, index)}>
-            {category} · {minutes} min</button>)}</div>
-      </details>
-      <label>Binary question<input name="question" required maxLength={240} /></label>
-      <div className="form-grid">
-        <label>Category<select name="category">
-          {categories.map(category => <option key={category} value={category.toUpperCase()}>{category}</option>)}
-        </select></label>
-        <label>Cutoff (your local time)<input name="cutoff" type="datetime-local" required /></label>
-      </div>
-      <label>Evidence source<input name="source" required maxLength={240} /></label>
-      <label>Fallback evidence source<input name="fallback" required maxLength={240} /></label>
-      <label>Evidence deadline (your local time)<input name="deadline" type="datetime-local" required /></label>
-      <label>Market rules<textarea name="rules" rows={4} required maxLength={4000} /></label>
-      <button className="primary" disabled={busy}>Create draft</button>
-    </form>}
-    <section className="staff-list" aria-label="Market queue">
-      <h2>Market queue</h2>
-      {board.value?.markets.length === 0 && <p className="muted">No staff-created markets yet.</p>}
-      {board.value?.markets.map(market => {
-        const expired = new Date(market.closesAt).getTime() <= Date.now();
-        const state = market.closed || (market.state === 'OPEN' && expired) ? 'Closed' : labels[market.state];
-        const events = board.value?.audit.filter(entry => entry.marketId === market.id) ?? [];
-        return <article key={market.id} className="card">
-          <div className="market-meta"><span>{market.category}</span><span className="tag">{state}</span></div>
-          <h3>{market.question}</h3>
-          <p className="muted">Cutoff {date(market.closesAt)} · Created by {market.author}</p>
-          <div className="staff-rule">
-            <p><strong>Rule version {market.version}</strong></p>
-            <p>{market.ruleText}</p>
-            <p className="muted">Evidence source: {market.evidenceSource}</p>
-            {market.evidenceDeadline && <p className="muted">Fallback: {market.fallbackSource} · Evidence deadline {date(market.evidenceDeadline)}</p>}
-            {!market.evidenceDeadline && <p className="muted">Legacy market without resolution terms.</p>}
-          </div>
-          <ol className="audit" aria-label="Publication history">
-            {events.map(entry => <li key={entry.state}>
-              <strong>{labels[entry.state]}</strong> · {entry.actor} · {date(entry.occurredAt)}
-            </li>)}
-          </ol>
-          {!canAuthor && !expired && market.evidenceDeadline && market.state === 'DRAFT' && <button disabled={busy}
-            onClick={() => void mutate(`/staff/markets/${market.id}/review`, 'Market reviewed.')}>Mark reviewed</button>}
-          {!canAuthor && !expired && market.evidenceDeadline && market.state === 'REVIEWED' && <button className="primary" disabled={busy}
-            onClick={() => void mutate(`/staff/markets/${market.id}/open`, 'Market opened.')}>Open market</button>}
-        </article>;
-      })}
-    </section>
+    <div className={canAuthor ? 'publication-layout' : undefined}>
+      {canAuthor && <form className="card draft-form" aria-label="Market draft" onSubmit={createDraft}>
+        <h2>Create a fictional market</h2>
+        <details>
+          <summary>Start from a synthetic scenario</summary>
+          <p>Replace the draft fields below. Check times before submitting for independent review.</p>
+          <div className="pager">{scenarios.map(([category, , , , minutes], index) =>
+            <button type="button" key={category} disabled={busy} onClick={e => loadScenario(e.currentTarget.form!, index)}>
+              {category} · {minutes} min</button>)}</div>
+        </details>
+        <label>Binary question<input name="question" required maxLength={240} /></label>
+        <div className="form-grid">
+          <label>Category<select name="category">
+            {categories.map(category => <option key={category} value={category.toUpperCase()}>{category}</option>)}
+          </select></label>
+          <label>Cutoff (your local time)<input name="cutoff" type="datetime-local" required /></label>
+        </div>
+        <label>Evidence source<input name="source" required maxLength={240} /></label>
+        <label>Fallback evidence source<input name="fallback" required maxLength={240} /></label>
+        <label>Evidence deadline (your local time)<input name="deadline" type="datetime-local" required /></label>
+        <label>Market rules<textarea name="rules" rows={4} required maxLength={4000} /></label>
+        <button className="primary" disabled={busy}>Create draft</button>
+      </form>}
+      <section className="staff-list" aria-label="Market queue">
+        <h2>Market queue</h2>
+        {!board.value && !board.error && <p>Loading market queue…</p>}
+        {board.value && <StaffQueue empty="No staff-created markets yet." rows={board.value.markets.map(market => {
+          const expired = new Date(market.closesAt).getTime() <= Date.now();
+          const state = market.closed || (market.state === 'OPEN' && expired) ? 'Closed' : labels[market.state];
+          const events = board.value?.audit.filter(entry => entry.marketId === market.id) ?? [];
+          const canPublish = !canAuthor && !board.error && !market.closed && !expired && market.evidenceDeadline;
+          return { id: market.id, question: market.question, stage: state, content: <article className="card publication">
+            <div className="market-meta"><span>{market.category}</span><span className="tag">{state}</span></div>
+            <h3>{market.question}</h3>
+            <small className="market-id">{market.id}</small>
+            {expired && !market.closed && market.state !== 'OPEN' && <p className="error">Cutoff passed. Publication unavailable.</p>}
+            <p className="muted">Cutoff {date(market.closesAt)} · Created by {market.author}</p>
+            <div className="staff-rule">
+              <p><strong>Rule version {market.version}</strong></p>
+              <p>{market.ruleText}</p>
+              <p className="muted">Evidence source: {market.evidenceSource}</p>
+              {market.evidenceDeadline && <p className="muted">Fallback: {market.fallbackSource} · Evidence deadline {date(market.evidenceDeadline)}</p>}
+              {!market.evidenceDeadline && <p className="muted">Legacy market without resolution terms.</p>}
+            </div>
+            <ol className="audit" aria-label="Publication history">
+              {events.map(entry => <li key={entry.state}>
+                <strong>{labels[entry.state]}</strong> · {entry.actor} · {date(entry.occurredAt)}
+              </li>)}
+            </ol>
+            {canPublish && market.state === 'DRAFT' && <button disabled={busy}
+              onClick={() => void mutate(`/staff/markets/${market.id}/review`, 'Market reviewed.')}>Mark reviewed</button>}
+            {canPublish && market.state === 'REVIEWED' && <button className="primary" disabled={busy}
+              onClick={() => void mutate(`/staff/markets/${market.id}/open`, 'Market opened.')}>Open market</button>}
+          </article> };
+        })} />}
+      </section>
+    </div>
   </section>;
 }

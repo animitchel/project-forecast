@@ -144,7 +144,7 @@ function Staff({ session, signOut }: { session: Session; signOut(): void }) {
   }
   return <>
     <TopBar session={session} logout={() => void logout()} />
-    <main className="shell" id="main-content" tabIndex={-1}>
+    <main className="shell staff-shell" id="main-content" tabIndex={-1}>
       {error && <p className="error" role="alert">{error}</p>}
       {session.authorities.includes('ROLE_PILOT_OPERATOR') ? <PilotOperator />
         : session.authorities.includes('ROLE_PILOT_RESUME_REVIEWER') ? <PilotResumeReviewer />

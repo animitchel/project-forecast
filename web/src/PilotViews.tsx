@@ -1,3 +1,4 @@
+import { StaffHeading } from './StaffTools';
 import { LiquidityAlerts } from './LiquidityAlerts';
 import { MarketLiquidityView } from './MarketLiquidity';
 import { useEffect, useRef, useState } from 'react';
@@ -22,7 +23,7 @@ function CreditIntegrity({ revision }: { revision: number }) {
   const failed = (check: IntegrityCheck) => check.discrepancies > 0 || check.expected !== check.actual;
   const issues = snapshot?.checks.filter(failed).length ?? 0;
   return <section className="card stack" aria-labelledby="credit-integrity">
-    <h2 id="credit-integrity">Credit integrity and reconciliation</h2>
+    <h2 id="credit-integrity" tabIndex={-1}>Credit integrity and reconciliation</h2>
     <p className="muted">Synthetic rehearsal only · read-only checks · virtual credits</p>
     {read.error ? <p className="error" role="alert">Integrity snapshot unavailable. Do not treat this as a healthy result. {read.error}</p>
       : !snapshot ? <p>Loading integrity checks…</p>
@@ -88,7 +89,7 @@ function IncidentPanel({ reviewer, action }: { reviewer: boolean; action: Return
   const live = Boolean(board?.configured && board.active && board.paused);
   const pending = board && board.requests.find(request => request.approved === null && Date.parse(request.expiresAt) > Date.parse(board.observedAt));
   return <section className="card stack" aria-labelledby="incident-recovery">
-    <h2 id="incident-recovery">Incident and recovery</h2>
+    <h2 id="incident-recovery" tabIndex={-1}>Incident and recovery</h2>
     <p className="muted">Synthetic reasons only. Do not enter personal data or credentials. Resumption requires an independent review.</p>
     {read.error ? <p className="error" role="alert">Incident state unavailable. {read.error}</p> : !board ? <p>Loading incident state…</p> : <>
       <p>{!board.configured ? 'Rehearsal disabled.' : !board.active ? 'No active trading window.' : board.paused ? 'Trading paused.' : 'Trading open.'}</p>
@@ -138,7 +139,9 @@ function IncidentPanel({ reviewer, action }: { reviewer: boolean; action: Return
 export function PilotResumeReviewer() {
   const action = useAction();
   return <section className="staff-list">
-    <div className="page-heading"><div><span className="mode">Synthetic participants only</span><h1>Independent resumption review</h1></div></div>
+    <StaffHeading title="Independent resumption review" role="Resumption reviewer">
+      Synthetic participants only. Check reconciliation and incident evidence before deciding on resumption.
+    </StaffHeading>
     {action.feedback}
     <CreditIntegrity revision={action.revision} />
     <IncidentPanel reviewer action={action} />
@@ -273,7 +276,19 @@ export function PilotOperator() {
   const cases = useSupportPage(admin + '/support', action.revision, closedCases);
   const board = read.value;
   return <section className="staff-list">
-    <div className="page-heading"><div><span className="mode">Synthetic participants only</span><h1>Pilot rehearsal</h1></div></div>
+    <StaffHeading title="Pilot rehearsal" role="Pilot operator">
+      Synthetic participants only. Trading resumption requires independent review.
+    </StaffHeading>
+    <nav className="staff-shortcuts" aria-label="Operator shortcuts">
+      {([
+        ['incident-recovery', 'Incidents'], ['credit-integrity', 'Reconciliation'], ['pilot-metrics', 'Performance'],
+        ['liquidity-summary', 'Liquidity'], ['alert-centre', 'Alerts'], ['support-queue', 'Support'],
+      ] as const).map(([id, label]) => <button key={id} onClick={() => {
+        const target = document.getElementById(id);
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: 'start' });
+      }}>{label}</button>)}
+    </nav>
     {action.feedback}
     {read.error && <p className="error" role="alert">{read.error}</p>}
     {board && <section className="card stack">
@@ -306,7 +321,7 @@ export function PilotOperator() {
       <div><button onClick={() => setCode(undefined)}>Hide code</button></div>
     </section>}
     <section className="stack" aria-label="Support queue">
-      <h2>Support queue</h2>
+      <h2 id="support-queue" tabIndex={-1}>Support queue</h2>
       <div className="pager">
         <button aria-pressed={!closedCases} onClick={() => { setClosedCases(false); cases.first(); }}>Open cases</button>
         <button aria-pressed={closedCases} onClick={() => { setClosedCases(true); cases.first(); }}>Closed cases</button>

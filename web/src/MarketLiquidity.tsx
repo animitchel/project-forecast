@@ -74,7 +74,7 @@ export function MarketLiquidityView() {
       return b.matchedShares - a.matchedShares;
     });
   return <details className="card liquidity" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>Market liquidity · synthetic fixtures</summary>
+    <summary id="liquidity-summary">Market liquidity · synthetic fixtures</summary>
     {expanded && <section aria-label="Market liquidity" className="stack">
       <p>Lifetime activity in published practice markets. Pilot orders are excluded. Traders are distinct accounts that placed orders.</p>
       <div className="liquidity-controls">
