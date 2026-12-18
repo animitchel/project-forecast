@@ -124,3 +124,7 @@ The inventory includes downloaded support libraries without assigning them to a 
 Backend verification runs the [standard scenarios](LIQUIDITY_BENCHMARKS.md). A manual CI dispatch or a push to `aniM/**` with `[benchmark]` in the tip commit message also runs the extended scenarios. Only the selected mode enters the test environment. Pull requests and pushes to main retain standard coverage.
 
 A push to `aniM/**` with `[execution]` in its tip message selects the [single-market execution benchmark](LIQUIDITY_BENCHMARKS.md#execution-replay-and-alert-preparation-13-december-2026) alongside standard tests. Use one marker per push. The existing extended benchmark takes precedence if both markers appear.
+
+## Two-trader browser verification
+
+Both PR #65 checks reached discovery and timed out before measuring cancellation. The logs did not identify the stalled action. Wait for catalogue fonts before measuring responsive geometry. Centre phone trading targets in the usable viewport before ordinary Playwright clicks so the fixed navigation cannot cover them. Keep the 75-second scenario limit and bound individual interactions after sign-in for diagnostics. Require the original partial fill, reserve, cancellation, accessibility and journal assertions to pass on the hosted merge candidate.
