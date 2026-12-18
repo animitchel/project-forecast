@@ -263,6 +263,9 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect(await trader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await assertAccessible(trader, 'mobile pilot discovery');
     await trader.getByRole('region', { name: 'Market catalogue' }).getByRole('button').click();
+    const ticket = trader.getByRole('button', { name: 'Go to order ticket' });
+    await ticket.tap();
+    await expect(trader.getByRole('dialog', { name: 'Limit order' })).toBeVisible();
     await expect(trader.getByLabel('Price (credits)')).toBeVisible();
     await assertAccessible(trader, 'mobile pilot market and order preview');
     expect((await trader.request.get('/api/markets/fictional-award')).status()).toBe(404);
@@ -287,6 +290,8 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByRole('main')).toBeFocused();
     await expect(trader).toHaveURL(/#market\/pilot-rehearsal-award$/);
     await assertReflow(trader);
+    await ticket.press('Enter');
+    await expect(trader.getByRole('combobox', { name: 'Side', exact: true })).toBeFocused();
     await trader.getByLabel('Price (credits)').fill('60');
     await trader.getByLabel('Quantity', { exact: true }).focus();
     await trader.keyboard.press('Tab');
@@ -297,6 +302,8 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByRole('button', { name: 'Place limit order' })).toBeFocused();
     await trader.keyboard.press('Enter');
     await expect(trader.getByTestId('reserved')).toHaveText('60');
+    await expect(trader.getByRole('dialog')).toHaveCount(0);
+    await ticket.tap();
     await expect(metric('Enrolled participants')).toHaveText('1');
     await expect(metric('Participants placing orders')).toHaveText('1');
     await expect(metric('First-trade completion rate')).toHaveText('0%');
@@ -314,6 +321,8 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
       await operator.getByLabel('Pause reason').fill('Synthetic ledger discrepancy drill.');
       await operator.getByRole('button', { name: 'Pause pilot trading' }).click();
       await expect(trader.getByRole('button', { name: 'Review order' })).toBeDisabled();
+      await trader.getByRole('button', { name: 'Close ticket' }).tap();
+      await expect(ticket).toBeDisabled();
       expect((await trader.request.post(market + '/orders', {
         data: { side: 'BUY', outcome: 'YES', price: 60, quantity: 1 },
         headers: { ...await csrf(trader.request), 'Idempotency-Key': 'during-pause' },
