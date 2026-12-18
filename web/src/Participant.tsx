@@ -41,54 +41,82 @@ export function usePreferences() {
   };
 }
 
+const payouts = { YES: 200, NO: 0, VOID: 100 };
+
 export function Guide() {
+  const [result, setResult] = useState<keyof typeof payouts>('YES');
+  const net = payouts[result] - 80;
   return <details className="card starter">
     <summary>New here? Learn the basics</summary>
     <ol>
-      <li><strong>Choose an event.</strong> Check its cutoff and published rules. All credits are free,
+      <li><strong>Choose an event.</strong> Check the cutoff and published rules. Practice credits are free,
         non-transferable and have no cash value.</li>
-      <li><strong>Choose YES or NO.</strong> An ask is a seller’s price. A dash means nobody is offering
-        that outcome. You can still leave a limit order.</li>
+      <li><strong>Choose YES or NO.</strong> An ask is a seller’s price. A dash means there is no offer.
+        You can still leave a limit order.</li>
       <li><strong>Review first.</strong> Two YES shares at 40 reserve up to 80 credits. Only matched shares
         become yours. Cancel any remainder in Portfolio to release unused credits.</li>
-      <li><strong>Follow the result.</strong> Under the 100/50 practice terms those two shares pay 200 if YES wins,
-        zero if NO wins or 100 on VOID. Check Updates for published proposals and the market for the
-        challenge deadline. Legacy practice markets have no automatic payout.</li>
+      <li><strong>Follow the result.</strong> Check Updates for proposals and the market for the challenge
+        deadline. Legacy practice markets have no automatic payout.</li>
     </ol>
+    <div className="practice-example">
+      <h3>What would two shares pay?</h3>
+      <p>Example only. Both YES shares fill at 40 and you hold them to settlement.
+        Each pays 100 for YES, zero for NO or 50 for VOID.</p>
+      <fieldset>
+        <legend>Try a result</legend>
+        {(['YES', 'NO', 'VOID'] as const).map(choice => <label key={choice}>
+          <input type="radio" name="practice-result" checked={choice === result}
+            onChange={() => setResult(choice)} />{choice}
+        </label>)}
+      </fieldset>
+      <dl aria-live="polite" aria-atomic="true">
+        <div><dt>Cost</dt><dd>80</dd></div>
+        <div><dt>Payout</dt><dd>{payouts[result]}</dd></div>
+        <div><dt>Net change</dt><dd>{net > 0 ? '+' : ''}{net}</dd></div>
+      </dl>
+      <small>Virtual credits only. This example places no orders.</small>
+    </div>
   </details>;
 }
 
-const choices = [
-  ['showBalances', 'Show the balance summary', 'Hides only the header. Trading and history still show amounts.'],
-  ['showGuide', 'Show the guide on Explore', 'You can always reopen the guide here.'],
-  ['tradeUpdates', 'Trade updates', 'Show fills and cancellations in Updates.'],
-  ['resolutionUpdates', 'Resolution updates', 'Show proposals, final outcomes, challenge decisions and settlement.'],
+const groups = [
+  ['Display', [
+    ['showBalances', 'Show the balance summary', 'Trading and history still show amounts when the header balance is hidden.'],
+    ['showGuide', 'Show the guide on Explore', 'You can always reopen it here.'],
+  ]],
+  ['In-app updates', [
+    ['tradeUpdates', 'Trade updates', 'Show fills and cancellations in Updates.'],
+    ['resolutionUpdates', 'Resolution updates', 'Show proposals, final outcomes, challenge decisions and settlement.'],
+  ]],
 ] as const;
 
 export function Account({ preferences, username }: { preferences: ReturnType<typeof usePreferences>; username: string }) {
-  const [saved, setSaved] = useState(false);
   const settings = preferences.value!.settings;
-  return <div className="stack">
-    <form className="card choices" onChange={() => setSaved(false)} onSubmit={async event => {
+  const [draft, setDraft] = useState(settings);
+  const [saved, setSaved] = useState(false);
+  const dirty = groups.some(([, options]) => options.some(([name]) => draft[name] !== settings[name]));
+  return <div className="account-layout">
+    <form className="card choices" onSubmit={async event => {
       event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      setSaved(false);
-      setSaved(await preferences.save({
-        showBalances: fields.has('showBalances'), showGuide: fields.has('showGuide'),
-        tradeUpdates: fields.has('tradeUpdates'), resolutionUpdates: fields.has('resolutionUpdates'),
-      }));
+      if (dirty) setSaved(await preferences.save(draft));
     }}>
       <h2>Preferences for {username}</h2>
-      <p>These choices apply to this practice account. They do not change your orders or the records in Portfolio.</p>
-      <fieldset disabled={preferences.busy}>
-        <legend>Display and in-app updates</legend>
-        {choices.map(([name, label, hint]) => <label className="check" key={name}>
-          <input type="checkbox" name={name} defaultChecked={settings[name]} />
+      <p className="muted">Changes apply only to this practice account. Your orders and Portfolio records stay the same.</p>
+      {groups.map(([title, options]) => <fieldset key={title} disabled={preferences.busy}>
+        <legend>{title}</legend>
+        {options.map(([name, label, hint]) => <label className="check" key={name}>
+          <input type="checkbox" name={name} checked={draft[name]} onChange={event => {
+            setDraft({ ...draft, [name]: event.target.checked });
+            setSaved(false);
+          }} />
           <span>{label}<small className="muted">{hint}</small></span>
         </label>)}
-      </fieldset>
-      <button className="primary" disabled={preferences.busy}>Save preferences</button>
-      {saved && <p role="status">Preferences saved.</p>}
+      </fieldset>)}
+      <div className="preference-actions">
+        <button className="primary" disabled={!dirty || preferences.busy}>Save preferences</button>
+        <button type="button" disabled={!dirty || preferences.busy} onClick={() => setDraft(settings)}>Discard changes</button>
+      </div>
+      <p role="status">{preferences.busy ? 'Saving…' : dirty ? 'Unsaved changes' : saved ? 'Preferences saved.' : ''}</p>
     </form>
     <Guide />
   </div>;
