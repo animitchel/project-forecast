@@ -127,6 +127,17 @@ button.primary:hover:enabled { background: var(--ink); }
 }
 .filters label { font-size: .83rem; }
 .filters .check { min-height: 2.75rem; align-items: center; }
+.filters input::placeholder { color: var(--muted); opacity: 1; }
+.catalogue-state {
+  padding: clamp(1.25rem, 3vw, 2rem);
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+  border-left: .25rem solid var(--link);
+}
+.catalogue-state[role="alert"] { border-left-color: var(--error); }
+.catalogue-state h2 { font: 600 clamp(1.5rem, 3vw, 2rem)/1.1 var(--serif); margin: 0; }
+.catalogue-state p { margin: .55rem 0 0; max-width: 54ch; }
+.catalogue-state button { margin-top: 1rem; }
 .catalogue-summary { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; }
 .catalogue-summary p { flex: 1 1 12rem; }
 .catalogue-summary button { color: var(--link); font-size: .875rem; }
@@ -151,8 +162,8 @@ button.primary:hover:enabled { background: var(--ink); }
   padding: .65rem .25rem; font-size: .9rem;
 }
 .quotes span + span { background: var(--negative-bg); color: var(--no); }
-.quotes b { font-size: 1.12rem; }
-.lead, .lead:hover:enabled {
+.quotes b { font-size: 1.12rem; white-space: nowrap; }
+.lead {
   grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto;
   gap: 0; background: var(--forest); color: white; border: none; border-radius: .4rem; overflow: hidden;
 }
@@ -168,6 +179,7 @@ button.primary:hover:enabled { background: var(--ink); }
 .lead .quotes { margin: 0 var(--inset) var(--inset); }
 .lead .quotes span { background: #d2eadb; color: #104737; }
 .lead .quotes span + span { background: #f5dbcd; color: #733424; }
+.lead:hover:enabled { background: var(--forest); }
 .lead:hover:enabled strong { color: #f6e4c6; }
 .brief h2 { font-size: 2rem; margin: 1rem 0; }
 .brief .event:first-of-type { border-color: currentColor; }

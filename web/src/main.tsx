@@ -275,8 +275,10 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <Updates />
         : view === 'support' ? <PilotSupport /> : view === 'markets' ?
         <div className="stack">
-          {markets.error && <p role="alert" className="error">Market information may be stale. {markets.error}</p>}
-          {!requested ? <Discovery watched={watched} markets={markets.value} filter={filter} change={(key, value) => {
+          {markets.error && (requested || markets.value) && <p role="alert" className="error">
+            {markets.value ? 'Market information may be stale.' : 'Markets unavailable.'} {markets.error}
+          </p>}
+          {!requested ? <Discovery watched={watched} markets={markets.value} error={markets.error} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
             updated.set(key, value);
             setFilter(updated);

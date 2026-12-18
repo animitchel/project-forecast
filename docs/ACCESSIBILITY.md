@@ -55,3 +55,10 @@ Use the [moderated device review](DEVICE_REVIEW.md) and [observation worksheet](
 - Defer staff workspaces until a staff session needs them. Keep a named loading state, recoverable failure and sign-out access. Measure the production entry script before and after. Verify the trader journey requests no staff bundle and staff workflows still run with MFA.
 
 Local Vite production builds measured 341.95 kB of initial JavaScript (102.23 kB gzip) on the merged staff branch and 289.92 kB (89.40 kB gzip) after splitting staff routes. Staff sessions additionally load 55.10 kB (15.13 kB gzip). Synthetic Chromium checks observed the trader entry script alone and recovered the staff workspace after an intercepted module failure. These are bundle sizes, not device timing measurements. Physical device and assistive technology review remains open.
+
+## Final regression pass
+
+- Check the built client at widths 320, 375, 390, 768, 1024, 1440 and 1920 in both themes. Cover sign-in, discovery, market detail, ticket, portfolio, updates and account. Verify font and illustration loading, legible controls, focus, hover, reflow and layout after switching themes.
+- Keep synthetic screenshots local. Compare the rendered catalogue within the same browser run so operating-system rasterisation differences do not require a loose pixel threshold. Keep credentials, personal information and DOM dumps out of CI.
+- Separate initial loading, initial failure, a stale snapshot, no available markets, empty watchlist and filtered-out results. Preserve active filters during recovery. Keep orders disabled while market reads are stale. Never retry a command to recover a read.
+- Run the disposable suite and hosted verification, including independent staff actions, replay, reconciliation and settlement. Retain the [device worksheet](DEVICE_OBSERVATIONS.md) for physical devices and assistive technology. Automated checks alone do not close release gates.
