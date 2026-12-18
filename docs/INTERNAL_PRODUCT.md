@@ -189,3 +189,10 @@ On long portfolios, bound the height of secondary tables and keep them keyboard 
 - In the optional Explore and Account guide, let readers compare YES, NO and VOID for two fully filled YES shares at 40 under the example 100/50 terms. Show payout and net change in credits. No commands or persistence from the example.
 - Separate display preferences from in-app updates. Mark pending edits, allow local discard and save explicitly through the existing authenticated endpoint. Retain edits on failure. Keep the guide accessible from Account when hidden on Explore.
 - Verify both themes and phone reflow, keyboard operation, isolation, sign-in, recovery and preference persistence in browser checks.
+
+## Staff workspaces
+
+- Identify each staff role and its responsibilities without changing role routing. Keep independent review, publication, challenge, settlement and pilot controls intact.
+- Search publication and resolution queues by question or market ID and filter by displayed stage. Show counts, clear filters and distinguish empty results from unavailable data. Preserve author and resolver input through filtering. Keep rule text, sources and the publication audit visible together.
+- Give pilot operators keyboard shortcuts to the incident, reconciliation, performance, liquidity, alert and support sections. Focus the destination without activating an action or opening a report.
+- Verify 320px reflow, both themes, keyboard filtering, audit history, MFA and permission denials through synthetic checks and the disposable suite. No new endpoints or persistence.

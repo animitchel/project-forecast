@@ -42,6 +42,12 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     expect((await reviewer.request.get(history)).status()).toBe(403);
     expect((await reviewer.request.post('/api/staff/pilot/pause', { headers: await csrf(reviewer.request), data: { reason: 'Not allowed' } })).status()).toBe(403);
     await expect(operator.getByRole('heading', { name: 'Pilot rehearsal' })).toBeVisible();
+    const shortcuts = operator.getByRole('navigation', { name: 'Operator shortcuts' });
+    await shortcuts.getByRole('button', { name: 'Liquidity' }).press('Enter');
+    await expect(operator.getByText('Market liquidity · synthetic fixtures')).toBeFocused();
+    await expect(operator.getByRole('region', { name: 'Market liquidity', exact: true })).toHaveCount(0);
+    await shortcuts.getByRole('button', { name: 'Incidents' }).click();
+    await expect(operator.getByRole('heading', { name: 'Incident and recovery' })).toBeFocused();
     const integrity = operator.getByRole('region', { name: 'Credit integrity and reconciliation' });
     const metrics = operator.getByRole('region', { name: 'Rehearsal performance' });
     const metric = (name: string) => metrics.getByRole('row').filter({ has: operator.getByRole('rowheader', { name, exact: true }) }).getByRole('cell');

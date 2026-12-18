@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { assertAccessible } from './accessibility';
+import { assertAccessible, assertReflow } from './accessibility';
 import type { APIRequestContext } from '@playwright/test';
 import { authCode, credentials, csrf, login, testDatabase } from './fixtures';
 
@@ -75,8 +75,18 @@ test('staff MFA and independent review govern publication and preserve the audit
       headers: { ...await csrf(trader.request), 'Idempotency-Key': 'unpublished-check' },
     })).status()).toBe(409);
 
+    await reviewer.setViewportSize({ width: 320, height: 780 });
+    const search = reviewer.getByRole('searchbox', { name: 'Find a market' });
+    await search.fill(id);
+    await expect(reviewer.getByRole('button', { name: 'Mark reviewed' })).toBeVisible({ timeout: 12_000 });
+    await reviewer.getByLabel('Queue stage').selectOption('Draft');
+    await assertReflow(reviewer);
     await reviewer.getByRole('button', { name: 'Mark reviewed' }).click();
     await expect(reviewer.getByRole('status')).toHaveText('Market reviewed.');
+    await expect(reviewer.getByText('No markets match these filters.')).toBeVisible();
+    await reviewer.getByRole('button', { name: 'Clear filters' }).press('Enter');
+    await expect(search).toHaveValue('');
+    await expect(search).toBeFocused();
     expect((await trader.request.get(traderEndpoint)).status()).toBe(404);
     expect((await author.request.post(endpoint + '/open', { headers: await csrf(author.request) })).status()).toBe(403);
     await reviewer.getByRole('button', { name: 'Open market' }).click();

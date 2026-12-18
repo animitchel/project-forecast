@@ -69,6 +69,11 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await advance(120);
 
     await resolver!.getByLabel('Evidence snapshot').fill('Port Gauge bulletin reports 123 at cutoff.');
+    const search = resolver!.getByRole('searchbox', { name: 'Find a market' });
+    await search.fill('unmatched synthetic question');
+    await expect(resolver!.getByText('No markets match these filters.')).toBeVisible();
+    await resolver!.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(resolver!.getByLabel('Evidence snapshot')).toHaveValue('Port Gauge bulletin reports 123 at cutoff.');
     await resolver!.getByLabel('Proposal rationale').fill('The recorded reading meets the threshold.');
     await assertAccessible(resolver!, 'resolver evidence proposal');
     await resolver!.getByRole('button', { name: 'Record proposal' }).click();

@@ -21,7 +21,7 @@ export function PilotMetricsView({ revision }: { revision: number }) {
   const read = useRead<Snapshot>('/staff/pilot/metrics', revision);
   const snapshot = read.value;
   return <section className="card stack" aria-labelledby="pilot-metrics">
-    <h2 id="pilot-metrics">Rehearsal performance</h2>
+    <h2 id="pilot-metrics" tabIndex={-1}>Rehearsal performance</h2>
     <p className="muted">Synthetic cohort only · read-only observations · not a release decision</p>
     {read.error ? <p className="error" role="alert">Performance snapshot unavailable. {read.error}</p>
       : !snapshot ? <p>Loading rehearsal metrics…</p>
