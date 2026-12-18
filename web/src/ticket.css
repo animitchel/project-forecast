@@ -1,0 +1,55 @@
+.ticket-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .75rem;
+}
+.ticket-heading h2 { margin: 0; }
+.ticket-question {
+  font: 550 1.25rem/1.2 var(--serif);
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+  margin-bottom: 1rem;
+}
+html:has(.order-sheet[open]) { overflow: hidden; }
+.order-sheet {
+  margin: auto auto 0;
+  width: min(100%, 34rem);
+  max-width: 100%;
+  max-height: 92dvh;
+  border: 0;
+  padding: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  overscroll-behavior: contain;
+  scroll-padding-block: 5rem 1rem;
+}
+.order-sheet::backdrop { background: rgb(6 25 20 / 64%); }
+.order-sheet .ticket {
+  border: none;
+  padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.order-sheet .ticket-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: .7rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.order-sheet .ticket-heading button { font-size: .875rem; }
+.order-sheet .ticket-summary { margin-block: .65rem; }
+.order-sheet #review-summary { scroll-margin-bottom: 4rem; }
+.order-sheet .primary { min-height: 3rem; }
+.order-sheet .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.order-sheet input, .order-sheet select { font-size: 1rem; }
+@media (max-height: 26rem) {
+  .order-sheet .ticket-heading { position: static; }
+  .order-sheet { scroll-padding-top: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .order-sheet[open] { animation: open-ticket 160ms ease-out; }
+  @keyframes open-ticket { from { transform: translateY(1.5rem); } }
+}

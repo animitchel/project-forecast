@@ -31,6 +31,8 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await measureJourney(bob, 'discovery', bob.locator('.event').first());
     await alice.getByRole('button', { name: market }).click();
     await clickAboveDock(bob.getByRole('button', { name: market }));
+    const launch = bob.getByRole('button', { name: 'Go to order ticket' });
+    await launch.click();
     await expect(bob.getByLabel('Price (credits)')).toHaveValue('');
     await bob.getByLabel('Price (credits)').fill('60');
     await expect(bob.getByText(/Payout preview unavailable/)).toBeVisible();
@@ -45,6 +47,8 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByLabel('Quantity', { exact: true })).toHaveAccessibleDescription(/Insufficient available credits/);
     await assertAccessible(bob, 'invalid buy order');
     await expect(bob.getByRole('button', { name: 'Review order' })).toBeDisabled();
+    await bob.keyboard.press('Escape');
+    await expect(launch).toBeFocused();
     await alice.getByRole('button', { name: 'Submit pair action' }).click();
     await expect(alice.getByRole('status')).toHaveText('1 pair minted.');
     await expect(alice.getByTestId('available')).toHaveText('900');
@@ -69,6 +73,8 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(sell.getByRole('button', { name: /Cancel order/ })).toHaveAccessibleName(/release up to 1 YES share$/);
     await expect(bob.getByRole('row').filter({ hasText: 'SELL' })).toContainText('60');
     await clickAboveDock(bob.getByRole('button', { name: 'Use YES SELL quote at 60' }));
+    await expect(bob.getByRole('dialog', { name: 'Limit order' })).toBeVisible();
+    await expect(bob.getByLabel('Price (credits)')).toBeFocused();
     await expect(bob.getByLabel('Price (credits)')).toHaveValue('60');
     await bob.getByLabel('Price (credits)').fill('70');
     await bob.getByLabel('Quantity', { exact: true }).fill('2');

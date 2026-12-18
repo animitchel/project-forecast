@@ -1,7 +1,7 @@
 import { DepthEstimate, estimateDepth, QuoteStrip } from './Liquidity';
 import { Account, Guide, Updates, usePreferences } from './Participant';
 import { createRoot } from 'react-dom/client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
 import type { ActivityPage, Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
@@ -14,6 +14,7 @@ import { OrderPreview, orderAmount, validPrice, validQuantity } from './OrderPre
 import { ThemeSwitch } from './Theme';
 import './styles.css';
 import './edition.css';
+import './ticket.css';
 
 const number = new Intl.NumberFormat('en');
 const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero' });
@@ -299,6 +300,32 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   const [quantity, setQuantity] = useState('1');
   const [review, setReview] = useState<{ hadMatch: boolean }>();
   const limitInput = useRef<HTMLInputElement>(null);
+  const sideInput = useRef<HTMLSelectElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const reviewSummary = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 56rem)').matches);
+  useLayoutEffect(() => {
+    const media = matchMedia('(max-width: 56rem)');
+    function changeLayout() {
+      sheet.current?.close();
+      setReview(undefined);
+      setCompact(media.matches);
+    }
+    media.addEventListener('change', changeLayout);
+    return () => media.removeEventListener('change', changeLayout);
+  }, []);
+  function openTicket(quote = false) {
+    const dialog = sheet.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.scrollTop = 0;
+    }
+    (quote ? limitInput : sideInput).current?.focus();
+  }
+  function dismissTicket() {
+    setReview(undefined);
+    sheet.current?.close();
+  }
   const closed = market.status === 'CLOSED';
   const ready = !closed && !disabled && !detail.tradingPaused;
   const amount = orderAmount(price, quantity);
@@ -313,11 +340,16 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     : detail.tradingPaused ? 'Pilot trading is paused. New orders and pair actions are unavailable.'
       : disabled ? 'Trading actions are temporarily unavailable. Check the current request or connection before retrying.' : undefined;
 
+  useLayoutEffect(() => {
+    if (!ready) setReview(undefined);
+    else if (compact && review) reviewSummary.current?.scrollIntoView({ block: 'nearest' });
+  }, [compact, review, ready, lostMatch]);
+
   function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit || !amount) return;
     if (!review) { setReview({ hadMatch: (estimate?.filled ?? 0) > 0 }); return; }
-    setReview(undefined);
+    dismissTicket();
     void submit(`/markets/${market.id}/orders`, {
       outcome, side, price: amount.limit, quantity: amount.shares,
     }, sequence => 'Order #' + sequence + ' accepted.');
@@ -328,7 +360,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     setSide(level.side === 'SELL' ? 'BUY' : 'SELL');
     setOutcome(level.outcome);
     setPrice(String(level.price));
-    limitInput.current?.focus();
+    openTicket(true);
   }
 
   function pairs(event: FormEvent<HTMLFormElement>) {
@@ -338,6 +370,39 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     void submit(`/markets/${market.id}/pairs`, { operation, quantity: Number(data.get('pairs')) },
       result => `${number.format(result)} pair${result === 1 ? '' : 's'} ${operation === 'MINT' ? 'minted' : 'merged'}.`);
   }
+
+  const ticket = (
+    <form className="card ticket" aria-label="Limit order" onChange={() => setReview(undefined)} onSubmit={place}>
+      <div className="ticket-heading">
+        <h2 id="ticket-title">Limit order</h2>
+        {compact && <button type="button" onClick={dismissTicket}>Close ticket</button>}
+      </div>
+      {compact && <p className="ticket-question">{market.question}</p>}
+      <div className="form-grid">
+        <label>Side<select id="order-side" ref={sideInput} value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
+        <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
+          <option value="YES">YES</option><option value="NO">NO</option></select></label>
+        <label>Price (credits)<input ref={limitInput} placeholder="1–99" type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
+          aria-invalid={price !== '' && !validPrice(price)} aria-describedby="order-input-help order-validation" /></label>
+        <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
+          aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
+      </div>
+      <QuoteStrip levels={levels} side={side} disabled={!ready} select={selectQuote} />
+      {estimate && <DepthEstimate estimate={estimate} side={side} />}
+      <OrderPreview awaitingPrice={price === '' && validQuantity(quantity)} side={side} outcome={outcome}
+        amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
+      {review && amount && <div ref={reviewSummary} id="review-summary" className="notice" aria-live="polite">
+        <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
+        <p>{market.question}</p>
+        {lostMatch && <p className="error"><strong>No immediate matches remain at your limit.</strong>
+          {' '}If you place this order now, the entire order may wait for a match.</p>}
+        <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
+          {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
+      </div>}
+      <button className="primary" disabled={!canSubmit} aria-describedby={review ? 'order-validation review-summary' : 'order-validation'}>
+        {review ? 'Place limit order' : 'Review order'}</button>
+    </form>
+  );
 
   return <div className="stack">
     <section className="card market-heading">
@@ -351,7 +416,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
 
       <div className="market-actions">
         {!closed && <button className="primary" disabled={!ready}
-          onClick={() => document.getElementById('order-side')?.focus()}>Go to order ticket</button>}
+          aria-haspopup={compact ? 'dialog' : undefined} onClick={() => openTicket()}>Go to order ticket</button>}
         <details className="rules">
           <summary>Market rules · Version {rule.version}</summary>
           <p>{rule.ruleText}</p>
@@ -360,32 +425,10 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
       </div>
     </section>
     {!closed && <div className="trade-grid">
-      <form className="card ticket" aria-label="Limit order" onChange={() => setReview(undefined)} onSubmit={place}>
-        <h2>Limit order</h2>
-        <div className="form-grid">
-          <label>Side<select id="order-side" value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
-          <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
-            <option value="YES">YES</option><option value="NO">NO</option></select></label>
-          <label>Price (credits)<input ref={limitInput} placeholder="1–99" type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
-            aria-invalid={price !== '' && !validPrice(price)} aria-describedby="order-input-help order-validation" /></label>
-          <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
-            aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
-        </div>
-        <QuoteStrip levels={levels} side={side} disabled={!ready} select={selectQuote} />
-        {estimate && <DepthEstimate estimate={estimate} side={side} />}
-        <OrderPreview awaitingPrice={price === '' && validQuantity(quantity)} side={side} outcome={outcome}
-          amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
-        {review && amount && <div id="review-summary" className="notice" aria-live="polite">
-          <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
-          <p>{market.question}</p>
-          {lostMatch && <p className="error"><strong>No immediate matches remain at your limit.</strong>
-            {' '}If you place this order now, the entire order may wait for a match.</p>}
-          <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
-            {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
-        </div>}
-        <button className="primary" disabled={!canSubmit} aria-describedby={review ? 'order-validation review-summary' : 'order-validation'}>
-          {review ? 'Place limit order' : 'Review order'}</button>
-      </form>
+      {compact ? <dialog className="order-sheet" ref={sheet} aria-labelledby="ticket-title"
+        onCancel={event => { event.preventDefault(); dismissTicket(); }}>
+        {ticket}
+      </dialog> : ticket}
       <div className="stack market-data">
         <section className="card book">
           <h2>Order book</h2>

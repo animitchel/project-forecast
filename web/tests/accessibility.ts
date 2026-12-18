@@ -23,7 +23,14 @@ export async function measureJourney(page: Page, step: 'discovery' | 'ticket' | 
   await expect(target).toBeVisible();
   for (const width of [320, 360, 1280]) {
     await page.setViewportSize({ width, height: width === 1280 ? 900 : 780 });
+    if (step === 'ticket' && width <= 360) {
+      const launch = page.getByRole('button', { name: 'Go to order ticket' });
+      await expect(launch).toHaveAttribute('aria-haspopup', 'dialog');
+      await launch.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    }
     await assertReflow(page);
+    await expect(target).toBeVisible();
     const bounds = await target.evaluate(element => {
       const box = element.getBoundingClientRect();
       const region = element.closest('.table-scroll');
@@ -45,6 +52,7 @@ export async function measureJourney(page: Page, step: 'discovery' | 'ticket' | 
     if (step === 'ticket') expect.soft(bounds.bottom, 'Entire price field fits on the first screen at ' + width)
       .toBeLessThanOrEqual(width === 1280 ? 900 : 780);
     if (step === 'discovery') expect.soft(bounds.top).toBeLessThan(780);
+    if (step === 'ticket' && width <= 360) await page.keyboard.press('Escape');
     console.log('Journey layout', step, JSON.stringify(bounds));
   }
   await page.setViewportSize(original);

@@ -74,6 +74,8 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     });
     await bob.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).tap();
     await expect(bob.getByText('No resting orders.')).toBeVisible();
+    const launch = bob.getByRole('button', { name: 'Go to order ticket' });
+    await launch.tap();
     const bobSide = bob.getByRole('combobox', { name: 'Side', exact: true });
     await bobSide.selectOption('SELL');
     await expect(bob.getByRole('button', { name: /YES bid.*No bid/ })).toBeDisabled();
@@ -115,6 +117,23 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     await bob.getByLabel('Quantity', { exact: true }).fill('4');
     await expect(bob.getByText(/3 of 4 could fill for 167 credits spent. 1 would wait/)).toBeVisible();
     await bob.getByRole('button', { name: 'Review order' }).tap();
+    await expect(bob.getByRole('button', { name: 'Place limit order' })).toBeInViewport({ ratio: 1 });
+    await bob.getByRole('button', { name: 'Close ticket' }).tap();
+    await launch.tap();
+    await expect(price).toHaveValue('60');
+    await expect(bob.getByLabel('Quantity', { exact: true })).toHaveValue('4');
+    await expect(bob.getByRole('button', { name: 'Place limit order' })).toHaveCount(0);
+    await bob.getByRole('button', { name: 'Review order' }).tap();
+    const phone = bob.viewportSize()!;
+    await bob.setViewportSize({ width: 1280, height: 900 });
+    await expect(launch).not.toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(bob.getByRole('button', { name: 'Review order' })).toBeEnabled();
+    await expect(price).toHaveValue('60');
+    await bob.setViewportSize(phone);
+    await expect(launch).toHaveAttribute('aria-haspopup', 'dialog');
+    await launch.tap();
+    await expect(bob.getByLabel('Quantity', { exact: true })).toHaveValue('4');
+    await bob.getByRole('button', { name: 'Review order' }).tap();
     expect(writes).toEqual([]);
     await expect(bob.getByText(/Reserve up to 240 credits/)).toBeVisible();
     // Simulate a disappearing book without mutating either trader's resting orders.
@@ -152,10 +171,12 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     expect(snapshot.prints.map(p => [p.price, p.quantity])).toEqual([[59, 1], [54, 2]]);
     await reconcile(300);
 
+    await launch.tap();
     await bobSide.selectOption('SELL');
     await bob.getByRole('button', { name: /YES bid.*60/ }).click();
     await expect(price).toHaveValue('60');
     await expect(bob.getByText(/Self-trades are rejected/)).toBeVisible();
+    await bob.getByRole('button', { name: 'Close ticket' }).tap();
     await bob.getByRole('button', { name: 'Portfolio', exact: true }).tap();
     await bob.getByRole('button', { name: /^Open orders/ }).tap();
     const cancel = bob.getByRole('button', { name: new RegExp('Cancel order: .*BUY YES, limit 60, order ' + sequence + ',') });

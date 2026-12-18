@@ -168,3 +168,10 @@ First increment of the approved direction, for local synthetic use. Bring the ed
 The local bundle uses generated category illustrations from the approved study, encoded as WebP for delivery. They are illustrative only. Evidence and rules come from the published market. Latin variable fonts are served from the application with the corresponding licences for [DM Sans](../web/public/fonts/dm-sans-LICENSE.txt), [Newsreader](../web/public/fonts/newsreader-LICENSE.txt) and [Manrope](../web/public/fonts/manrope-LICENSE.txt). System fonts cover missing glyphs. No remote font or image service is involved.
 
 On long portfolios, bound the height of secondary tables and keep them keyboard scrollable. On phones keep market names on a full line with labelled values below. Keep open-order cancellation and receipt navigation outside these secondary scrollers.
+
+## Mobile order sheet
+
+- At 56rem and below, open a named native dialog from the ticket button or an order book price. Keep the existing inline desktop ticket. One form and the existing submission path serve both layouts.
+- Focus Side on ordinary entry and Price when a quote was chosen. Support Escape, explicit close and return focus. Allow scrolling to all estimates, rules and review information without background navigation covering the submit button.
+- Closing or crossing the layout breakpoint preserves input for the mounted market and clears confirmation. Edits always require another review. Never submit on dismissal. Pause, cutoff, stale data, self-trade warning and uncertain results retain the existing controls.
+- Exercise keyboard and touch, both themes, seven viewport widths, a changing book, partial fill, cancellation and replay with disposable verification. Confirm no write before confirmation and no duplicate order on resize.
