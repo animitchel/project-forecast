@@ -74,3 +74,28 @@ Verified the raw index hash, both platform manifest digests and their config pin
 Both residual sets agreed on binary, installed version, source, advisory, severity and fix state. Cross-checked all 382 pairs (146 IDs) against the [Debian Trixie tracker data](https://security-tracker.debian.org/tracker/data/json) on 16 December, snapshot SHA-256 `9ab9e1f1a480f2a4f7a87232ca462aa7891422d4301c8cb1cd90c24fd62cdee6`. All remained open. The revised priority fingerprint covers one Critical and 103 High pairs. Using the earlier review groups, XML accounts for 7, system and compiler libraries 14, authentication libraries 18, embedded databases and scripting 16, and system utilities 49. Keep every group under the follow-up register above. Recheck authentication dependencies and maintenance tooling in particular. Runtime exposure and independent review remain unresolved.
 
 The reference in [the verifier](../local/image-review/review.py) records that inventory only. Continue to reject priority changes in either direction, fixable priority findings, introduced pairs and incomplete evidence. No exclusion, risk acceptance or pilot approval follows from the refresh.
+
+## Priority inventory review on 17 December 2026
+
+### Scope and acceptance criteria
+
+The [last passing main run](https://github.com/animitchel/project-forecast/actions/runs/49960563925) used the 16 December database. The [next branch](https://github.com/animitchel/project-forecast/actions/runs/50048856341) and [PR checks](https://github.com/animitchel/project-forecast/actions/runs/50050442729) rejected the inventory on both architectures. Require a private comparison against the reviewed fingerprint, Debian applicability checks, matching priority sets, no introduced pairs and no priority fixes. Change only the [priority reference](../local/image-review/review.py) and its documentation. Require both native CI scans and the common database check before merge.
+
+### Evidence
+
+Grype 0.122.1 used the database built at 06:19:49 UTC on 17 December, archive SHA-256 `e0a6632b4e0b4470306ecfd0565ff3b989979a902c1b3ec502fee3bbfe797fa7`. Both failed hosted checks and the private reproduction used this archive. The private scans covered the pinned base and the retained 16 December derived image on each architecture. Config, base layers and patch history passed verification. The local image IDs differ from the ephemeral hosted targets. Aggregate counts agree. The hosted raw reports are unavailable for a byte-level comparison.
+
+| Per platform | Base pairs | Removed | Added | Remaining | Distinct IDs | Priority pairs | Priority IDs | Fixable priority pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| AMD64 | 460 | 77 | 0 | 383 | 147 | 112 | 33 | 0 |
+| ARM64 | 460 | 77 | 0 | 383 | 147 | 112 | 33 | 0 |
+
+Both platforms agreed on binary, source, versions, advisory, severity and fix state. The revised inventory covers 9 Critical and 103 High pairs per platform. Two additional priority IDs account for eight Critical pairs in the scripting group. Comparing the other 104 priority rows reproduced the 16 December fingerprint exactly. The earlier raw bundle was unavailable, so the full lower-severity delta remains unverified. All rows remain in the scans.
+
+The [Debian tracker snapshot](https://security-tracker.debian.org/tracker/data/json) retrieved on 17 December, SHA-256 `ef40c554a725926195b5e176fd05badb684a66745a8ff65544b190fc4f41b0d2`, marked all 383 pairs open for Trixie. The affected component is present on both architectures. Static inspection identified maintenance libraries that use it. No direct use surfaced in the application or database setup. Runtime exposure remains unresolved. Keep detailed findings and reports in restricted evidence.
+
+### Disposition
+
+Record the reviewed inventory for internal synthetic verification. Keep both new advisories and all prior findings open. Keep untrusted scripts and module selection out of maintenance workflows. The technical owner should recheck the Debian status on any relevant advisory or usage change and before pilot review. When a supported fix appears, follow the [signed image refresh procedure](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) and repeat both platform checks and full regression verification.
+
+The [existing rejection rules](CI.md#failure-and-maintenance) still apply, including any priority drift in either direction or a reported priority fix. This review grants no risk acceptance or pilot clearance. Independent sign-off remains pending.
