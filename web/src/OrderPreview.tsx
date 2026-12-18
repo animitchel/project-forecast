@@ -14,7 +14,8 @@ export function orderAmount(price: string, quantity: string) {
   return { limit, shares, total: limit * shares };
 }
 
-export function OrderPreview({ side, outcome, amount, available, terms, unavailableReason }: {
+export function OrderPreview({ side, outcome, amount, available, terms, unavailableReason, awaitingPrice }: {
+  awaitingPrice: boolean;
   side: Side; outcome: Outcome; amount: ReturnType<typeof orderAmount>; available: number | undefined;
   terms: PayoutTerms | null; unavailableReason?: string;
 }) {
@@ -28,6 +29,7 @@ export function OrderPreview({ side, outcome, amount, available, terms, unavaila
   ];
 
   const validation = unavailableReason ?? (available === undefined ? 'Waiting for a current portfolio balance.'
+    : awaitingPrice ? 'Choose a quote or enter your limit.'
     : !amount ? 'Check the price and quantity.'
       : insufficient ? (buy ? 'Insufficient available credits.' : `Insufficient available ${outcome} shares.`) : '');
 
@@ -45,7 +47,7 @@ export function OrderPreview({ side, outcome, amount, available, terms, unavaila
       </>}
       <span>Fee <strong>0 credits</strong></span>
     </div>
-    <p id="order-validation" className={insufficient || !amount ? 'error' : 'muted'} aria-live="polite" aria-atomic="true">{validation}</p>
+    <p id="order-validation" className={insufficient || (!amount && !awaitingPrice) ? 'error' : 'muted'} aria-live="polite" aria-atomic="true">{validation}</p>
     {buy && amount && scenarios && <section aria-label="Potential settlement">
       <h3>Potential settlement</h3>
       <div className="table-scroll" tabIndex={0} role="region" aria-label="Payout scenario table"><table aria-label="Payout scenarios">

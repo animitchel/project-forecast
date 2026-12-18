@@ -215,6 +215,24 @@ test('filters the four categories, displays rules, and pages private credit hist
   await login(page, 'alice');
   const catalogue = page.getByRole('region', { name: 'Market catalogue' });
   await expect(catalogue.getByRole('button').filter({ hasText: /fictional/i })).toHaveCount(4);
+  await expect(catalogue.locator('.lead')).toHaveCount(1);
+  const viewport = page.viewportSize()!;
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [320, 375, 390, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: width < 768 ? 780 : 900 });
+    await assertReflow(page);
+    await expect(catalogue.locator('.lead strong')).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(viewport);
+  const theme = page.getByRole('button', { name: 'Dark theme' });
+  await theme.click();
+  await expect(theme).toHaveAttribute('aria-pressed', 'true');
+  await catalogue.getByLabel('Sort open markets').selectOption('volume');
+  const volumes = await catalogue.locator('.market-foot > span').allTextContents();
+  const shares = volumes.map(text => Number(text.split(' ')[0]!.replaceAll(',', '')));
+  expect(shares[0]).toBe(Math.max(...shares));
+  await assertAccessible(page, 'dark market brief');
+  await theme.click();
   await catalogue.getByRole('combobox', { name: 'Category' }).selectOption('ENTERTAINMENT');
   await expect(catalogue.getByRole('button')).toHaveCount(1);
   await catalogue.getByRole('searchbox').fill('horizon');
