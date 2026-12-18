@@ -1,0 +1,52 @@
+.password-field { display: grid; gap: .35rem; }
+.password-field > div { display: flex; }
+.password-field input { border-radius: .45rem 0 0 .45rem; }
+.password-field button { border-radius: 0 .45rem .45rem 0; border-left: 0; color: var(--link); min-width: 4.5rem; }
+.password-target { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.entry-options, .preference-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.entry-options { border-top: 1px solid var(--line); padding-top: .85rem; }
+.entry-options button { color: var(--link); flex: 1 1 10rem; font-size: .875rem; }
+.account-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.choices h2, .practice-example h3 { font: 600 1.65rem/1.1 var(--serif); letter-spacing: -.025em; }
+.choices fieldset, .practice-example fieldset { border: 0; padding: 0; margin: 1.25rem 0; min-width: 0; }
+.choices legend, .practice-example legend { padding: 0; font-weight: 700; }
+.choices label { cursor: pointer; padding: .85rem .15rem; border-bottom: 1px solid var(--line); }
+.choices label:hover { background: var(--hover); }
+.choices small { font-size: .875rem; }
+.choices input[type=checkbox] { accent-color: var(--link); }
+.choices [role=status]:not(:empty) { margin-top: .7rem; font-weight: 600; color: var(--link); }
+.starter summary { padding-block: .7rem; min-height: 44px; color: var(--link); }
+.starter ol { padding-left: 1.4rem; }
+.starter li::marker { color: var(--link); font-weight: 750; }
+.practice-example { background: var(--forest); color: white; padding: clamp(.85rem, 2vw, 1.4rem); border-radius: .6rem; }
+.practice-example p, .practice-example small, .practice-example dt { color: #dceae2; }
+.practice-example fieldset { display: flex; gap: .4rem; }
+.practice-example legend { margin-bottom: .55rem; }
+.practice-example label { display: flex; align-items: center; justify-content: center; min-height: 44px; flex: 1; border: 1px solid #91aea4; border-radius: .4rem; cursor: pointer; }
+.practice-example label:has(:checked) { background: var(--accent); color: var(--forest); }
+.practice-example label:focus-within { outline: 3px solid white; outline-offset: 2px; }
+.practice-example input { width: 1rem; height: 1rem; min-height: 0; margin: 0; accent-color: var(--forest); }
+.practice-example dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; border-top: 1px solid #70958a; padding-top: .85rem; }
+.practice-example dt { font-size: .85rem; }
+.practice-example dd { margin: 0; font: 750 1.5rem var(--figures); }
+@media (min-width: 56rem) {
+  .discovery + .starter[open] { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+  .discovery + .starter summary { grid-column: 1 / -1; }
+}
+@media (max-width: 56rem) {
+  .account-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 43rem) {
+  .login-shell { margin-block: 0; gap: .7rem; }
+  .login-intro { padding-block: .65rem; }
+  .login-intro h1 { margin-block: .35rem; }
+  .login-intro p { margin-bottom: .25rem; }
+  .login-form { gap: .55rem; }
+  .entry-options { padding-top: .55rem; }
+  .choices fieldset { margin-block: .8rem; }
+  .choices label { padding-block: .65rem; }
+  .login-form input { font-size: 1rem; }
+  .entry-options button, .preference-actions button { flex: 1 1 100%; }
+  .practice-example label { font-size: .8rem; gap: .2rem; }
+  .starter { padding: .75rem; }
+}

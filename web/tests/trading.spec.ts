@@ -357,6 +357,14 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     })).status()).toBe(404);
     await bob.getByText('New here? Learn the basics').click();
     await expect(bob.getByText('Review first.')).toBeVisible();
+    const example = bob.getByRole('group', { name: 'Try a result' });
+    await expect(bob.getByText('+120', { exact: true })).toBeVisible();
+    await example.getByRole('radio', { name: 'YES' }).press('ArrowRight');
+    await expect(bob.getByText('-80', { exact: true })).toBeVisible();
+    await example.getByRole('radio', { name: 'VOID' }).check();
+    await expect(bob.getByText('+20', { exact: true })).toBeVisible();
+    await assertAccessible(bob, 'practice example');
+    await assertReflow(bob);
     await bob.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: 'Add to watchlist' }).click();
     await expect(bob.getByRole('button', { name: 'Remove from watchlist' })).toBeVisible();
@@ -366,11 +374,19 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await assertAccessible(bob, 'recent updates');
     await assertReflow(bob);
     await bob.getByRole('button', { name: 'Account', exact: true }).click();
+    const balances = bob.getByRole('checkbox', { name: /Show the balance summary/ });
+    await balances.uncheck();
+    await expect(bob.getByText('Unsaved changes')).toBeVisible();
+    await bob.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(balances).toBeChecked();
+    await expect(bob.getByRole('button', { name: 'Save preferences' })).toBeDisabled();
     for (const label of ['Show the balance summary', 'Show the guide', 'Trade updates']) {
       await bob.getByRole('checkbox', { name: new RegExp(label) }).uncheck();
     }
     await bob.getByRole('button', { name: 'Save preferences' }).click();
     await expect(bob.getByText('Preferences saved.')).toBeVisible();
+    await bob.getByText('New here? Learn the basics').click();
+    await expect(example).toBeVisible();
     await assertAccessible(bob, 'account preferences');
     await assertReflow(bob);
     await bob.getByRole('button', { name: 'Sign out' }).click();

@@ -230,6 +230,10 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     await assertReflow(trader);
     await assertAccessible(trader, 'mobile sign-in');
+    const password = trader.getByLabel('Password', { exact: true });
+    await expect(password).toHaveAttribute('type', 'password');
+    await trader.getByRole('button', { name: 'Show password' }).press('Enter');
+    await expect(password).toHaveAttribute('type', 'text');
     const join = trader.getByRole('button', { name: 'Use rehearsal invitation' });
     await join.focus();
     await trader.keyboard.press('Enter');
@@ -254,6 +258,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     const username = (await usernameOutput.textContent())!;
     await trader.getByRole('button', { name: 'Back to sign in' }).click();
     await expect(trader.getByRole('heading', { name: 'Sign in' })).toBeFocused();
+    await expect(password).toHaveAttribute('type', 'password');
     await trader.getByLabel('Username').fill(username);
     await trader.getByLabel('Password', { exact: true }).fill(initialPassword);
     await trader.getByRole('button', { name: 'Sign in' }).click();
