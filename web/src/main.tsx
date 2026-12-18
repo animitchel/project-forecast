@@ -1,15 +1,14 @@
 import { DepthEstimate, estimateDepth, QuoteStrip } from './Liquidity';
 import { Account, Guide, Updates, usePreferences } from './Participant';
 import { createRoot } from 'react-dom/client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
 import type { ActivityPage, Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
 import { Discovery, MarketPrices } from './Discovery';
-import { date, useRead } from './read';
-import { StaffWorkspace } from './StaffWorkspace';
-import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
-import { PilotEntry, PilotOperator, PilotResumeReviewer, PilotSupport } from './PilotViews';
+import { date, usePageTitle, useRead } from './read';
+import { TraderResolution } from './ResolutionViews';
+import { PilotEntry, PilotSupport } from './PilotViews';
 import { OrderPreview, orderAmount, validPrice, validQuantity } from './OrderPreview';
 import { ThemeSwitch } from './Theme';
 import './styles.css';
@@ -71,6 +70,7 @@ function SignIn({ error, onSignIn }: { error: string; onSignIn(user: Session): v
   const [feedback, setFeedback] = useState(error);
   const [busy, setBusy] = useState(false);
   const [entry, setEntry] = useState<'enroll' | 'reset'>();
+  usePageTitle(entry === 'enroll' ? 'Rehearsal invitation' : entry === 'reset' ? 'Account recovery' : 'Sign in');
   const previousEntry = useRef(entry);
   useEffect(() => {
     if (previousEntry.current !== entry) document.getElementById('entry-heading')?.focus();
@@ -136,6 +136,21 @@ function TopBar({ session, logout, children }: { session: Session; logout(): voi
   </div></header></>;
 }
 
+const StaffRoutes = lazy(() => import('./StaffRoutes').catch(() => ({
+  default: function WorkspaceUnavailable() {
+    usePageTitle('Staff workspace unavailable');
+    return <div className="notice error" role="alert">
+      <p>Could not load the staff workspace. Check your connection and reload.</p>
+      <button onClick={() => location.reload()}>Reload workspace</button>
+    </div>;
+  },
+})));
+
+function StaffLoading() {
+  usePageTitle('Loading staff workspace');
+  return <p role="status">Loading staff workspace…</p>;
+}
+
 function Staff({ session, signOut }: { session: Session; signOut(): void }) {
   const [error, setError] = useState('');
   async function logout() {
@@ -146,11 +161,9 @@ function Staff({ session, signOut }: { session: Session; signOut(): void }) {
     <TopBar session={session} logout={() => void logout()} />
     <main className="shell staff-shell" id="main-content" tabIndex={-1}>
       {error && <p className="error" role="alert">{error}</p>}
-      {session.authorities.includes('ROLE_PILOT_OPERATOR') ? <PilotOperator />
-        : session.authorities.includes('ROLE_PILOT_RESUME_REVIEWER') ? <PilotResumeReviewer />
-        : session.authorities.some(role => role === 'ROLE_RESOLVER' || role === 'ROLE_RESOLUTION_REVIEWER')
-        ? <ResolutionWorkspace resolver={session.authorities.includes('ROLE_RESOLVER')} />
-        : <StaffWorkspace canAuthor={session.authorities.includes('ROLE_MARKET_AUTHOR')} />}
+      <Suspense fallback={<StaffLoading />}>
+        <StaffRoutes session={session} />
+      </Suspense>
     </main>
   </>;
 }
@@ -181,9 +194,13 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const feedbackRef = useRef<HTMLDivElement>(null);
   const focusFeedback = useRef(false);
   useEffect(() => {
-    if (previousView.current !== route) heading.current?.focus();
+    if (previousView.current === route) return;
+    const previous = previousView.current;
+    const returning = previous.startsWith('#market/') && view === 'markets' && !route.startsWith('#market/');
+    const target = returning ? document.getElementById('story-' + previous.slice(8)) : null;
+    (target ?? heading.current)?.focus();
     previousView.current = route;
-  }, [route]);
+  }, [route, view]);
   useEffect(() => {
     if (feedback) {
       if (focusFeedback.current || document.activeElement === document.body) feedbackRef.current?.focus();
@@ -193,6 +210,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const markets = useRead<Market[]>('/markets', revision);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
   const requested = route.startsWith('#market/') ? route.slice(8) : '';
+  const title = view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
+  usePageTitle(title);
   const watched = preferences.value?.watched ?? [];
   const current = markets.value?.find(m => m.id === requested)?.id;
   const detail = useRead<MarketDetail>(view === 'markets' && current ? `/markets/${current}` : undefined, revision);
@@ -244,7 +263,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     <main className="shell" id="main-content" tabIndex={-1}>
       <div className={view === 'portfolio' ? 'page-heading wallet' : requested ? 'page-heading compact-title' : 'page-heading'}>
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
-          <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support'}</h1></div>
+          <h1 ref={heading} tabIndex={-1}>{title}</h1></div>
         {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} overview={view === 'portfolio'} />}
       </div>
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
@@ -261,7 +280,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
             const updated = new URLSearchParams(filter);
             updated.set(key, value);
             setFilter(updated);
-          }} open={id => setView('market/' + id)} /> : <div>
+          }} reset={() => setFilter(new URLSearchParams())} open={id => setView('market/' + id)} /> : <div>
             <div className="market-tools">
               <button onClick={() => setView('markets')}>← All markets</button>
               {current && preferences.value && <button disabled={preferences.busy}

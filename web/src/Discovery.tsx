@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Market, MarketDetail, Outcome } from './api';
 import { categories, date } from './read';
 
@@ -9,8 +9,10 @@ const illustrations: Record<string, string> = {
 function MarketStory({ market, featured, open }: { market: Market; featured: boolean; open(id: string): void }) {
   const image = market.id === 'resolution-harbour' ? 'port' : illustrations[market.category];
   const active = market.status === 'OPEN';
-  return <button className={featured ? 'event lead' : 'event'} onClick={() => open(market.id)}>
-    {image && <span aria-hidden="true" className="story-image" style={{ backgroundImage: 'url(/images/' + image + '.webp)' }} />}
+  return <button id={'story-' + market.id} className={featured ? 'event lead' : 'event'} onClick={() => open(market.id)}>
+    {image && <span className="story-image" aria-hidden="true">
+      <img alt="" src={'/images/' + image + '.webp'} loading={featured ? 'eager' : 'lazy'} decoding="async" />
+    </span>}
     <span className="story">
       <span className="market-meta">
         <span className="sector">{market.category}</span>
@@ -29,9 +31,10 @@ function MarketStory({ market, featured, open }: { market: Market; featured: boo
   </button>;
 }
 
-export function Discovery({ markets, watched, filter, change, open }: {
-  markets?: Market[]; watched: string[]; filter: URLSearchParams; change(key: string, value: string): void; open(id: string): void;
+export function Discovery({ markets, watched, filter, change, reset, open }: {
+  markets?: Market[]; watched: string[]; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
 }) {
+  const searchField = useRef<HTMLInputElement>(null);
   const search = filter.get('q') ?? '';
   const category = filter.get('category') ?? '';
   const state = filter.get('state') ?? '';
@@ -48,7 +51,7 @@ export function Discovery({ markets, watched, filter, change, open }: {
   const remaining = lead ? results?.slice(1) : results;
   return <section aria-label="Market catalogue" className="discovery">
     <div className="card filters">
-      <label><span>Find a market</span><input type="search" placeholder="Search fictional events" value={search}
+      <label><span>Find a market</span><input ref={searchField} type="search" placeholder="Search fictional events" value={search}
         onChange={e => change('q', e.target.value)} /></label>
       <label><span>Category</span><select value={category} onChange={e => change('category', e.target.value)}>
         <option value="">All categories</option>
@@ -63,10 +66,16 @@ export function Discovery({ markets, watched, filter, change, open }: {
       <label className="check"><input type="checkbox" checked={saved}
         onChange={e => change('saved', e.target.checked ? 'yes' : '')} />Watchlist only ({watched.length})</label>
     </div>
-    <p className="muted" aria-live="polite">{!results ? 'Loading markets…' : results.length
+    <div className="catalogue-summary">
+      <p className="muted" aria-live="polite">{!results ? 'Loading markets…' : results.length
       ? results.length + ' fictional market' + (results.length === 1 ? '' : 's') + ' · Prices in virtual credits'
       : saved && !watched.length ? 'Your watchlist is empty. Open a market and choose Add to watchlist.'
       : 'No matches. Try another question or clear the filters.'}</p>
+      {(search || category || state || saved || sort !== 'close') && <button onClick={() => {
+        reset();
+        searchField.current?.focus();
+      }}>Clear filters</button>}
+    </div>
     {lead && <MarketStory market={lead} featured open={open} />}
     {!!remaining?.length && <div className="brief">
       <h2>{lead ? 'The market brief' : 'Closed markets'}</h2>

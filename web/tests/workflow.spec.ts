@@ -30,7 +30,15 @@ test('staff MFA and independent review govern publication and preserve the audit
     const authorCode = await authCode('market-author');
     await login(author, 'market-author', authorCode);
     expect((await directLogin(deniedContext.request, 'market-author', authorCode)).status()).toBe(401);
+    const staffModule = '**/assets/StaffRoutes-*.js';
+    await reviewer.route(staffModule, route => route.abort());
     await login(reviewer, 'market-reviewer', await authCode('market-reviewer'));
+    await expect(reviewer.getByRole('alert')).toContainText('Could not load the staff workspace');
+    await expect(reviewer.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await reviewer.unroute(staffModule);
+    await reviewer.getByRole('button', { name: 'Reload workspace' }).click();
+    await expect(reviewer.getByRole('heading', { name: 'Staff markets' })).toBeVisible();
+    await expect(reviewer).toHaveTitle('Staff markets · Project Forecast');
     await login(trader, 'bob');
     expect((await author.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(403);

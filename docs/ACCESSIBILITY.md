@@ -46,3 +46,12 @@ Test all six shortcuts with the keyboard, the first cancellation and its journal
 ### Physical-device review plan, 13 December 2026
 
 Use the [moderated device review](DEVICE_REVIEW.md) and [observation worksheet](DEVICE_OBSERVATIONS.md). The [liquidity journey](../web/tests/zzz-liquidity.spec.ts) exercises Chromium touch emulation at 320 pixels with 150 ms latency and 48,000/16,000 bytes per second download/upload. It checks one placement and cancellation from the page, replay with the same request keys, 60 credits released, 88 remaining reserved and final reconciliation. The separate [resolution test](../web/tests/zz-resolution.spec.ts) retains narrow keyboard and settlement coverage. These checks do not establish physical Safari, Android, VoiceOver or TalkBack usability. Human observations, retests and independent review remain outstanding.
+
+## Navigation and first load
+
+- Give sign-in, rehearsal entry, account, discovery, detail, support, portfolio, updates and staff screens distinct document titles. Keep names, questions and balances out of tab titles.
+- Restore keyboard focus to the market used to enter detail when returning directly to the catalogue. Preserve active filters. If the market is absent, focus the page heading. A later refresh must not take focus.
+- Offer one action to clear search, category, status, sort and watchlist-only filtering. Return focus to search without changing saved markets. Verify keyboard navigation and browser history at phone and desktop widths.
+- Defer staff workspaces until a staff session needs them. Keep a named loading state, recoverable failure and sign-out access. Measure the production entry script before and after. Verify the trader journey requests no staff bundle and staff workflows still run with MFA.
+
+Local Vite production builds measured 341.95 kB of initial JavaScript (102.23 kB gzip) on the merged staff branch and 289.92 kB (89.40 kB gzip) after splitting staff routes. Staff sessions additionally load 55.10 kB (15.13 kB gzip). Synthetic Chromium checks observed the trader entry script alone and recovered the staff workspace after an intercepted module failure. These are bundle sizes, not device timing measurements. Physical device and assistive technology review remains open.
