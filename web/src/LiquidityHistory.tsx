@@ -64,12 +64,12 @@ function Trend({ history, hours, metric, outcome }: {
       <figcaption>{side ? outcome : 'Market'} · {labels[metric]}</figcaption>
       <p aria-live="polite">Latest {latest.value ?? '—'} · Peak {numeric ? peak : '—'} · {observed}/{size} samples</p>
       <svg viewBox="0 0 576 132" aria-hidden="true">
-        {[4, 66, 128].map(y => <path key={y} d={`M0 ${y}H576`} stroke="#c4d3cf" />)}
+        {[4, 66, 128].map(y => <path key={y} d={`M0 ${y}H576`} stroke="var(--line)" />)}
         {rows.map(({ value, bucket }, i) => {
           if (value === null) return null;
           const height = peak ? 122 * value / peak : 0;
           return <rect key={bucket} x={i * width + width * .08} y={128 - height}
-            width={width * .84} height={height + 3} fill="#14604e" />;
+            width={width * .84} height={height + 3} fill="var(--yes)" />;
         })}
       </svg>
       <div><span>{time.format((history.endBucket - size + 1) * step)}</span><span>UTC</span>

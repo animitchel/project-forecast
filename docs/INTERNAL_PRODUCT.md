@@ -152,3 +152,19 @@ For each hands-on pass, capture device class, input mode, connection, elapsed ti
 - Give only the MFA pilot operator a read-only [sampling health report](LIQUIDITY_SAMPLING_RELIABILITY.md#operator-diagnostics). Show freshness, expected and committed counts, failure categories and recovery. Identify the process lifetime and hide stale status on a failed read.
 - Preserve the first successful sample per bucket, the five-minute schedule, atomic rollback and the 500 ms lock timeout. Keep retry evaluation opt-in. Never scan after a failed capture or clear episodes based on a missing observation.
 - Reproduce lock contention with the real exchange database. Compare controls against bounded retries and immediate probes, including paired trading latency and replay. Verify delayed capture, cutoff, missing buckets, alert scan failure, keyboard access, mobile reflow and role restrictions.
+
+## Hybrid interface implementation
+
+First increment of the approved direction, for local synthetic use. Bring the editorial masthead, forest and ivory surfaces, dark theme, compact phone navigation and featured question to the participant journey. Share typography, controls and semantic colours across sign-in and staff views.
+
+- Keep one question per permitted result, honour existing filters and history, show the first open result in sort order and leave closed markets clearly labelled. Show only returned asks, activity and UTC cutoffs. Provide an empty-book description and an image-free reading path.
+- Keep the first question visible at 320px. Check 320, 375, 390, 768, 1024, 1440 and 1920px, both themes, keyboard access and automated contrast. Retain the first-screen ticket and cancellation checks.
+- Let readers inspect actual fills in execution order by outcome. Keep text history accessible, avoid fabricated movement and clear invalid selections when the data changes.
+- Preserve deliberate limit entry, snapshot estimates, review, cancellation, balance visibility, staff MFA and independent approval. Reconcile through the disposable browser suite. No new market data, authentication or trading commands.
+- Keep the book and price history beside the desktop ticket and stack the ticket first on phones. Show neutral instructions for an empty limit, retain numeric errors and never enable an incomplete order.
+
+### Visual assets
+
+The local bundle uses generated category illustrations from the approved study, encoded as WebP for delivery. They are illustrative only. Evidence and rules come from the published market. Latin variable fonts are served from the application with the corresponding licences for [DM Sans](../web/public/fonts/dm-sans-LICENSE.txt), [Newsreader](../web/public/fonts/newsreader-LICENSE.txt) and [Manrope](../web/public/fonts/manrope-LICENSE.txt). System fonts cover missing glyphs. No remote font or image service is involved.
+
+On long portfolios, bound the height of secondary tables and keep them keyboard scrollable. On phones keep market names on a full line with labelled values below. Keep open-order cancellation and receipt navigation outside these secondary scrollers.

@@ -145,6 +145,10 @@ test('synthetic liquidity: sweep two prices, release the remainder and unwind bo
     expect(filled.available - startB.available).toBe(-315);
     const snapshot = await book();
     expect(snapshot.market.volume).toBe(3);
+    const cursor = bob.getByRole('slider', { name: /Inspect YES fill/ });
+    await expect(cursor).toHaveAttribute('aria-valuetext', /at 59 credits/);
+    await cursor.press('ArrowLeft');
+    await expect(cursor).toHaveAttribute('aria-valuetext', /at 54 credits/);
     expect(snapshot.prints.map(p => [p.price, p.quantity])).toEqual([[59, 1], [54, 2]]);
     await reconcile(300);
 

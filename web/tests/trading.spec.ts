@@ -1,8 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { csrf, login, testDatabase } from './fixtures';
 import { assertAccessible, assertReflow, measureJourney } from './accessibility';
 
 const market = 'Will the River Foxes win the fictional cup final?';
+
+// The mobile dock can cover a target that is inside the viewport.
+async function clickAboveDock(target: Locator) {
+  await target.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await target.click();
+}
 
 test('two traders mint, partially fill, cancel and reconcile balances and shares', async ({ browser }) => {
   test.setTimeout(75_000);
@@ -13,13 +19,18 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
   try {
     await login(alice, 'alice');
     await login(bob, 'bob');
+    // Keep the failing action visible in CI instead of exhausting the scenario deadline.
+    alice.setDefaultTimeout(12_000);
+    bob.setDefaultTimeout(12_000);
     expect((await bob.request.get('/api/staff/liquidity-alerts')).status()).toBe(403);
     expect((await bob.request.get('/api/staff/market-liquidity')).status()).toBe(403);
     expect((await bob.request.get('/api/staff/market-liquidity/execution?market=fictional-award&outcome=YES&side=BUY&limit=50&quantity=5')).status()).toBe(403);
     expect((await bob.request.get('/api/staff/market-liquidity/history?market=fictional-award&outcome=YES')).status()).toBe(403);
+    await expect(bob.locator('.lead')).toBeVisible();
+    await bob.evaluate(() => document.fonts.ready.then(() => undefined));
     await measureJourney(bob, 'discovery', bob.locator('.event').first());
     await alice.getByRole('button', { name: market }).click();
-    await bob.getByRole('button', { name: market }).click();
+    await clickAboveDock(bob.getByRole('button', { name: market }));
     await expect(bob.getByLabel('Price (credits)')).toHaveValue('');
     await bob.getByLabel('Price (credits)').fill('60');
     await expect(bob.getByText(/Payout preview unavailable/)).toBeVisible();
@@ -57,13 +68,13 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(sell.getByRole('cell', { name: '1 YES share', exact: true })).toBeVisible();
     await expect(sell.getByRole('button', { name: /Cancel order/ })).toHaveAccessibleName(/release up to 1 YES share$/);
     await expect(bob.getByRole('row').filter({ hasText: 'SELL' })).toContainText('60');
-    await bob.getByRole('button', { name: 'Use YES SELL quote at 60' }).click();
+    await clickAboveDock(bob.getByRole('button', { name: 'Use YES SELL quote at 60' }));
     await expect(bob.getByLabel('Price (credits)')).toHaveValue('60');
     await bob.getByLabel('Price (credits)').fill('70');
     await bob.getByLabel('Quantity', { exact: true }).fill('2');
     await expect(bob.getByText('140 credits', { exact: true })).toBeVisible();
-    await bob.getByRole('button', { name: 'Review order' }).click();
-    await bob.getByRole('button', { name: 'Place limit order' }).click();
+    await clickAboveDock(bob.getByRole('button', { name: 'Review order' }));
+    await clickAboveDock(bob.getByRole('button', { name: 'Place limit order' }));
     await expect(bob.getByRole('status')).toContainText('Partially filled · 1 of 2 filled.');
     await expect(bob.getByTestId('reserved')).toHaveText('70');
     await expect(bob.getByText('1 share traded · Synthetic activity')).toBeVisible();
@@ -215,6 +226,24 @@ test('filters the four categories, displays rules, and pages private credit hist
   await login(page, 'alice');
   const catalogue = page.getByRole('region', { name: 'Market catalogue' });
   await expect(catalogue.getByRole('button').filter({ hasText: /fictional/i })).toHaveCount(4);
+  await expect(catalogue.locator('.lead')).toHaveCount(1);
+  const viewport = page.viewportSize()!;
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [320, 375, 390, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: width < 768 ? 780 : 900 });
+    await assertReflow(page);
+    await expect(catalogue.locator('.lead strong')).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(viewport);
+  const theme = page.getByRole('button', { name: 'Dark theme' });
+  await theme.click();
+  await expect(theme).toHaveAttribute('aria-pressed', 'true');
+  await catalogue.getByLabel('Sort open markets').selectOption('volume');
+  const volumes = await catalogue.locator('.market-foot > span').allTextContents();
+  const shares = volumes.map(text => Number(text.split(' ')[0]!.replaceAll(',', '')));
+  expect(shares[0]).toBe(Math.max(...shares));
+  await assertAccessible(page, 'dark market brief');
+  await theme.click();
   await catalogue.getByRole('combobox', { name: 'Category' }).selectOption('ENTERTAINMENT');
   await expect(catalogue.getByRole('button')).toHaveCount(1);
   await catalogue.getByRole('searchbox').fill('horizon');

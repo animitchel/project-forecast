@@ -11,7 +11,9 @@ import { StaffWorkspace } from './StaffWorkspace';
 import { ResolutionWorkspace, TraderResolution } from './ResolutionViews';
 import { PilotEntry, PilotOperator, PilotResumeReviewer, PilotSupport } from './PilotViews';
 import { OrderPreview, orderAmount, validPrice, validQuantity } from './OrderPreview';
+import { ThemeSwitch } from './Theme';
 import './styles.css';
+import './edition.css';
 
 const number = new Intl.NumberFormat('en');
 const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero' });
@@ -77,7 +79,7 @@ function SignIn({ error, onSignIn }: { error: string; onSignIn(user: Session): v
 
   return <main className="login-shell" id="main-content" tabIndex={-1}>
     <div className="login-intro">
-      <Brand />
+      <div className="login-brand"><Brand /><ThemeSwitch /></div>
       <h1>Virtual prediction exchange</h1>
       <p>Explore fictional markets and trade with virtual credits.</p>
       <span className="mode">Local simulation</span>
@@ -100,7 +102,9 @@ function SignIn({ error, onSignIn }: { error: string; onSignIn(user: Session): v
 }
 
 function Brand() {
-  return <div className="brand"><span className="brand-mark" aria-hidden="true">F</span>Project Forecast</div>;
+  return <div className="brand"><svg width="30" height="30" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">
+    <path d="M2 32V19L12 9v23zm12 0V14L24 4v28zm12 0V10l8-8v19z" />
+  </svg>Project Forecast</div>;
 }
 
 function TopBar({ session, logout, children }: { session: Session; logout(): void; children?: ReactNode }) {
@@ -109,7 +113,7 @@ function TopBar({ session, logout, children }: { session: Session; logout(): voi
     document.getElementById('main-content')?.focus();
   }}>Skip to main content</a><header className="topbar"><div className="topbar-inner">
     <Brand />
-    <div className="session"><span>{session.username}</span><button onClick={logout}>Sign out</button></div>
+    <div className="session"><ThemeSwitch /><span>{session.username}</span><button onClick={logout}>Sign out</button></div>
     {children}
   </div></header></>;
 }
@@ -220,7 +224,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         </nav>
     </TopBar>
     <main className="shell" id="main-content" tabIndex={-1}>
-      <div className={requested || view === 'portfolio' ? 'page-heading compact-title' : 'page-heading'}>
+      <div className={view === 'portfolio' ? 'page-heading wallet' : requested ? 'page-heading compact-title' : 'page-heading'}>
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
           <h1 ref={heading} tabIndex={-1}>{view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support'}</h1></div>
         {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} />}
@@ -235,7 +239,6 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         : view === 'support' ? <PilotSupport /> : view === 'markets' ?
         <div className="stack">
           {markets.error && <p role="alert" className="error">Market information may be stale. {markets.error}</p>}
-          {!requested && preferences.value?.settings.showGuide && <Guide />}
           {!requested ? <Discovery watched={watched} markets={markets.value} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
             updated.set(key, value);
@@ -254,8 +257,9 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
               portfolio={portfolio.error ? undefined : portfolio.value}
               disabled={busy || Boolean(pending) || Boolean(detail.error || markets.error)} />}
           </div>}
+          {!requested && preferences.value?.settings.showGuide && <Guide />}
         </div>
-        : <section aria-label="Positions and orders">
+        : <section className="portfolio-view" aria-label="Positions and orders">
           {portfolio.error && <p role="alert" className="error">{portfolio.error}</p>}
           {portfolio.value && <PortfolioView portfolio={portfolio.value} submit={submit}
             disabled={busy || Boolean(pending)} revision={revision} />}
@@ -362,14 +366,15 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
           <label>Side<select id="order-side" value={side} onChange={e => { setSide(e.target.value as Side); setPrice(''); }} aria-describedby="order-validation"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
           <label>Outcome<select name="outcome" value={outcome} onChange={e => { setOutcome(e.target.value as Outcome); setPrice(''); }} aria-describedby="order-validation">
             <option value="YES">YES</option><option value="NO">NO</option></select></label>
-          <label>Price (credits)<input ref={limitInput} placeholder="Choose a limit" type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
-            aria-invalid={!validPrice(price)} aria-describedby="order-input-help order-validation" /></label>
+          <label>Price (credits)<input ref={limitInput} placeholder="1–99" type="number" min="1" max="99" step="1" required value={price} onChange={e => setPrice(e.target.value)}
+            aria-invalid={price !== '' && !validPrice(price)} aria-describedby="order-input-help order-validation" /></label>
           <label>Quantity<input type="number" min="1" max="1000000" step="1" required value={quantity} onChange={e => setQuantity(e.target.value)}
             aria-invalid={!validQuantity(quantity)} aria-describedby="order-input-help order-validation" /></label>
         </div>
         <QuoteStrip levels={levels} side={side} disabled={!ready} select={selectQuote} />
         {estimate && <DepthEstimate estimate={estimate} side={side} />}
-        <OrderPreview side={side} outcome={outcome} amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
+        <OrderPreview awaitingPrice={price === '' && validQuantity(quantity)} side={side} outcome={outcome}
+          amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
         {review && amount && <div id="review-summary" className="notice" aria-live="polite">
           <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
           <p>{market.question}</p>
@@ -381,18 +386,21 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
         <button className="primary" disabled={!canSubmit} aria-describedby={review ? 'order-validation review-summary' : 'order-validation'}>
           {review ? 'Place limit order' : 'Review order'}</button>
       </form>
-      <section className="card book">
-        <h2>Order book</h2>
-        <p className="muted">Select a price to fill in the ticket. Review before submitting.</p>
-        {levels.length === 0 ? <p className="muted">No resting orders.</p> :
-          <Table headings={['Outcome', 'Side', 'Price', 'Shares']} rows={levels.map(level =>
-            [level.outcome, level.side, <button disabled={!ready} className={level.side === 'BUY' ? 'bid' : 'ask'}
-              aria-label={'Use ' + level.outcome + ' ' + level.side + ' quote at ' + level.price}
-              onClick={() => selectQuote(level)}>{level.price}</button>, number.format(level.quantity)])} />}
-      </section>
+      <div className="stack market-data">
+        <section className="card book">
+          <h2>Order book</h2>
+          <p className="muted">Select a price to fill in the ticket. Review before submitting.</p>
+          {levels.length === 0 ? <p className="muted">No resting orders.</p> :
+            <Table headings={['Outcome', 'Side', 'Price', 'Shares']} rows={levels.map(level =>
+              [level.outcome, level.side, <button disabled={!ready} className={level.side === 'BUY' ? 'bid' : 'ask'}
+                aria-label={'Use ' + level.outcome + ' ' + level.side + ' quote at ' + level.price}
+                onClick={() => selectQuote(level)}>{level.price}</button>, number.format(level.quantity)])} />}
+        </section>
+        <MarketPrices detail={detail} />
+      </div>
     </div>}
     <TraderResolution marketId={market.id} closed={closed} />
-    <MarketPrices detail={detail} />
+    {closed && <MarketPrices detail={detail} />}
     {!closed && <>
       <details className="card">
         <summary>How to make your first prediction</summary>
