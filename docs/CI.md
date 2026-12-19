@@ -128,3 +128,7 @@ A push to `aniM/**` with `[execution]` in its tip message selects the [single-ma
 ## Two-trader browser verification
 
 Both PR #65 checks reached discovery and timed out before measuring cancellation. The logs did not identify the stalled action. Wait for catalogue fonts before measuring responsive geometry. Centre phone trading targets in the usable viewport before ordinary Playwright clicks so the fixed navigation cannot cover them. Keep the 75-second scenario limit and bound individual interactions after sign-in for diagnostics. Require the original partial fill, reserve, cancellation, accessibility and journal assertions to pass on the hosted merge candidate.
+
+## PR #71 regression verification
+
+Keep the full single-worker suite within the eight logins per trader per minute allowed by CredentialLimits, even when all scenarios share a minute. Use one real Alice login for the three read-only visual scenarios. Keep cookies in memory, isolate browser contexts, and retain the signed-out, no-write, recovery and authenticated checks. Require the complete browser suite to pass without retries or changes to authentication limits.

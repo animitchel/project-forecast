@@ -1,9 +1,27 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Cookie, Page } from '@playwright/test';
 import { assertAccessible, assertReflow } from './accessibility';
 import { login } from './fixtures';
 
 const widths = [320, 375, 390, 768, 1024, 1440, 1920];
+
+// Keep both traders within the login budget even if the whole suite runs in one minute.
+let cookies: Cookie[];
+test.beforeAll(async ({ browser }) => {
+  const page = await browser.newPage();
+  try {
+    await login(page, 'alice');
+    cookies = await page.context().cookies();
+  } finally {
+    await page.close();
+  }
+});
+
+async function openCatalogue(page: Page) {
+  await page.context().addCookies(cookies);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+}
 
 async function resize(page: Page, width: number) {
   await page.setViewportSize({ width, height: width < 768 ? 780 : 1000 });
@@ -14,7 +32,7 @@ async function resize(page: Page, width: number) {
 test('catalogue keeps its layout on hover, keyboard focus and theme changes', async ({ page }) => {
   test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await login(page, 'bob');
+  await openCatalogue(page);
   const lead = page.locator('.lead');
   const filters = page.locator('.filters');
   const theme = page.getByRole('button', { name: 'Dark theme' });
@@ -64,7 +82,7 @@ test('participant views reflow in both themes without placing an order', async (
     for (const width of widths) await resize(page, width);
     await theme.click();
   }
-  await login(page, 'bob');
+  await openCatalogue(page);
   const writes: string[] = [];
   page.on('request', request => {
     if (request.method() !== 'GET') writes.push(request.method());
@@ -111,7 +129,7 @@ test('market loading, failure, empty and recovery states stay distinct', async (
     if (state === 'empty') return route.fulfill({ json: [] });
     return route.fulfill({ status: 503, json: {} });
   });
-  await login(page, 'alice');
+  await openCatalogue(page);
   const catalogue = page.getByRole('region', { name: 'Market catalogue' });
   const search = catalogue.getByRole('searchbox');
   try {
