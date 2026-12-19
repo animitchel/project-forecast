@@ -99,3 +99,17 @@ The [Debian tracker snapshot](https://security-tracker.debian.org/tracker/data/j
 Record the reviewed inventory for internal synthetic verification. Keep both new advisories and all prior findings open. Keep untrusted scripts and module selection out of maintenance workflows. The technical owner should recheck the Debian status on any relevant advisory or usage change and before pilot review. When a supported fix appears, follow the [signed image refresh procedure](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) and repeat both platform checks and full regression verification.
 
 The [existing rejection rules](CI.md#failure-and-maintenance) still apply, including any priority drift in either direction or a reported priority fix. This review grants no risk acceptance or pilot clearance. Independent sign-off remains pending.
+
+## PR #71 inventory review
+
+Before changing the fingerprint, verify both pinned platforms against the same fresh advisory database. Reconcile the prior priority inventory, confirm fix status with Debian and require no added pairs from the patch, no available priority fixes and identical reviewed priority inventories. Retain all rejection rules.
+
+### Evidence on 19 December 2026
+
+Reproduced [the hosted failure](https://github.com/animitchel/project-forecast/actions/runs/50399142156/attempts/4) privately using Grype 0.122.1 and the same 06:18:18 UTC database archive, SHA-256 `b2273e712e655cf2df05338916610b14046281d97cbacafb5dad77f26f8c7c29`. Checked the pinned bases and locally built images (native ARM64 and cross-built AMD64), including config identities, layer ancestry and patch history. Hosted aggregate counts matched. Hosted raw reports were unavailable.
+
+On each architecture the patch removed 77 of 464 pairs and introduced zero. The 387 remaining pairs covered 151 advisory IDs. The two platforms agreed on packages, sources, versions, IDs, severities and fix states. The priority set contained 9 Critical and 105 High pairs across 35 IDs with no reported fixes. Removing the two new High rows from the comparison reproduced the 17 December fingerprint. The lower-severity delta was not independently reconstructed.
+
+The [Debian tracker](https://security-tracker.debian.org/tracker/data/json) snapshot retrieved 19 December, SHA-256 `88f16f910de36f8434613e64882a1446d881c80ea86ecc1e69ddb7b13fffa543`, listed all 387 pairs as open for Trixie. The newly flagged embedded database library is installed. No direct references surfaced in application sources, Maven configuration or database setup. Indirect runtime exposure remains unresolved.
+
+Retain all findings as open for internal synthetic verification only. Recheck before pilot review and on advisory or usage changes. Follow the [signed refresh procedure](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) when a fix is available. Independent sign-off remains pending.
