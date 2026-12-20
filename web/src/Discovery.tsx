@@ -31,8 +31,8 @@ function MarketStory({ market, featured, open }: { market: Market; featured: boo
   </button>;
 }
 
-export function Discovery({ markets, watched, filter, change, reset, open }: {
-  markets?: Market[]; watched: string[]; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
+export function Discovery({ markets, error, watched, filter, change, reset, open }: {
+  markets?: Market[]; error?: string; watched: string[]; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
 }) {
   const searchField = useRef<HTMLInputElement>(null);
   const search = filter.get('q') ?? '';
@@ -49,6 +49,14 @@ export function Discovery({ markets, watched, filter, change, reset, open }: {
       || Number(b.automatic) - Number(a.automatic));
   const lead = results?.[0]?.status === 'OPEN' ? results[0] : undefined;
   const remaining = lead ? results?.slice(1) : results;
+  const filtered = search || category || state || saved || sort !== 'close';
+  const clear = filtered && <button onClick={() => {
+    reset();
+    searchField.current?.focus();
+  }}>Clear filters</button>;
+  const empty = !markets?.length ? ['No markets available', 'Markets will appear here when they become available to this account.']
+    : saved && !watched.length ? ['Your watchlist is empty', 'Clear the filters, open a market and choose Add to watchlist.']
+    : ['No matches', 'Try another question or clear the filters to see all markets.'];
   return <section aria-label="Market catalogue" className="discovery">
     <div className="card filters">
       <label><span>Find a market</span><input ref={searchField} type="search" placeholder="Search fictional events" value={search}
@@ -66,22 +74,27 @@ export function Discovery({ markets, watched, filter, change, reset, open }: {
       <label className="check"><input type="checkbox" checked={saved}
         onChange={e => change('saved', e.target.checked ? 'yes' : '')} />Watchlist only ({watched.length})</label>
     </div>
-    <div className="catalogue-summary">
-      <p className="muted" aria-live="polite">{!results ? 'Loading markets…' : results.length
-      ? results.length + ' fictional market' + (results.length === 1 ? '' : 's') + ' · Prices in virtual credits'
-      : saved && !watched.length ? 'Your watchlist is empty. Open a market and choose Add to watchlist.'
-      : 'No matches. Try another question or clear the filters.'}</p>
-      {(search || category || state || saved || sort !== 'close') && <button onClick={() => {
-        reset();
-        searchField.current?.focus();
-      }}>Clear filters</button>}
-    </div>
+    {!results ? <div className="catalogue-state" role={error ? 'alert' : 'status'}>
+      <h2>{error ? 'Markets unavailable' : 'Loading markets…'}</h2>
+      {error && <p>{error} The catalogue will retry automatically.</p>}
+    </div> : results.length === 0 ? <div className="catalogue-state">
+      <div aria-live="polite">
+        <h2>{empty[0]}</h2>
+        <p className="muted">{empty[1]}</p>
+      </div>
+      {clear}
+    </div> : <div className="catalogue-summary">
+      <p className="muted" aria-live="polite">
+        {results.length} fictional market{results.length === 1 ? '' : 's'} · Prices in virtual credits
+      </p>
+      {clear}
+    </div>}
     {lead && <MarketStory market={lead} featured open={open} />}
     {!!remaining?.length && <div className="brief">
       <h2>{lead ? 'The market brief' : 'Closed markets'}</h2>
       {remaining.map(m => <MarketStory key={m.id} market={m} featured={false} open={open} />)}
     </div>}
-    <p className="muted">An ask is the lowest listed selling price. A dash means no offer. All activity is synthetic.</p>
+    {!!results?.length && <p className="muted">An ask is the lowest listed selling price. A dash means no offer. All activity is synthetic.</p>}
   </section>;
 }
 

@@ -1,0 +1,160 @@
+import { expect, test } from '@playwright/test';
+import type { Cookie, Page } from '@playwright/test';
+import { assertAccessible, assertReflow } from './accessibility';
+import { login } from './fixtures';
+
+const widths = [320, 375, 390, 768, 1024, 1440, 1920];
+
+// Keep both traders within the login budget even if the whole suite runs in one minute.
+let cookies: Cookie[];
+test.beforeAll(async ({ browser }) => {
+  const page = await browser.newPage();
+  try {
+    await login(page, 'alice');
+    cookies = await page.context().cookies();
+  } finally {
+    await page.close();
+  }
+});
+
+async function openCatalogue(page: Page) {
+  await page.context().addCookies(cookies);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+}
+
+async function resize(page: Page, width: number) {
+  await page.setViewportSize({ width, height: width < 768 ? 780 : 1000 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await assertReflow(page);
+}
+
+test('catalogue keeps its layout on hover, keyboard focus and theme changes', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openCatalogue(page);
+  const lead = page.locator('.lead');
+  const filters = page.locator('.filters');
+  const theme = page.getByRole('button', { name: 'Dark theme' });
+  const layout = () => lead.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return Array.from(element.querySelectorAll('.story-image, .story, .quotes, .quotes b'), part => {
+      const rect = part.getBoundingClientRect();
+      return [rect.x - box.x, rect.y - box.y, rect.width, rect.height];
+    });
+  });
+  await expect(lead).toBeVisible();
+  await lead.locator('img').evaluate((img: HTMLImageElement) => img.decode());
+  for (const width of widths) {
+    await resize(page, width);
+    for (const family of ['Newsreader', 'DM Sans', 'Manrope']) {
+      expect(await page.evaluate(name => Array.from(document.fonts)
+        .some(font => font.family.replaceAll('"', '') === name && font.status === 'loaded'), family)).toBe(true);
+    }
+    // Compare pixels from this browser only. Never attach the page or log its contents.
+    await page.mouse.move(0, 0);
+    const light = await filters.screenshot();
+    for (const dark of [false, true]) {
+      await expect(theme).toHaveAttribute('aria-pressed', String(dark));
+      await page.mouse.move(0, 0);
+      const resting = await layout();
+      await lead.hover();
+      expect(await layout(), 'Hover moved the lead at ' + width).toEqual(resting);
+      await lead.focus();
+      await expect(lead).toBeFocused();
+      await expect(lead.locator('strong')).toBeInViewport({ ratio: 1 });
+      await assertReflow(page);
+      await theme.click();
+      await page.mouse.move(0, 0);
+      await expect(theme).toHaveAttribute('aria-pressed', String(!dark));
+      expect(light.equals(await filters.screenshot()), 'Filter pixels after theme change at ' + width).toBe(dark);
+    }
+  }
+});
+
+test('participant views reflow in both themes without placing an order', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  const theme = page.getByRole('button', { name: 'Dark theme' });
+  for (const dark of [false, true]) {
+    await expect(theme).toHaveAttribute('aria-pressed', String(dark));
+    for (const width of widths) await resize(page, width);
+    await theme.click();
+  }
+  await openCatalogue(page);
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() !== 'GET') writes.push(request.method());
+  });
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  for (const dark of [false, true]) {
+    if (dark) await theme.click();
+    await expect(theme).toHaveAttribute('aria-pressed', String(dark));
+    for (const [view, ready] of [['Portfolio', '.orders'], ['Updates', 'main .card'], ['Account', '.choices'],
+      ['Markets', '.lead']] as const) {
+      await nav.getByRole('button', { name: view, exact: true }).click();
+      await expect(page).toHaveTitle((view === 'Markets' ? 'Explore' : view) + ' · Project Forecast');
+      await expect(page.locator(ready).first()).toBeVisible();
+      for (const width of widths) await resize(page, width);
+    }
+    await page.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
+    const launch = page.getByRole('button', { name: 'Go to order ticket' });
+    for (const width of widths) {
+      await resize(page, width);
+      if (width <= 768) {
+        await expect(launch).toHaveAttribute('aria-haspopup', 'dialog');
+        await launch.press('Enter');
+        const sheet = page.getByRole('dialog', { name: 'Limit order' });
+        await expect(sheet).toBeVisible();
+        expect(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(launch).toBeFocused();
+      } else {
+        await expect(page.getByRole('form', { name: 'Limit order' })).toBeVisible();
+      }
+    }
+  }
+  expect(writes).toEqual([]);
+});
+
+test('market loading, failure, empty and recovery states stay distinct', async ({ page }) => {
+  test.setTimeout(60_000);
+  let state: 'loading' | 'error' | 'empty' | 'live' = 'loading';
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/markets', async route => {
+    if (state === 'loading') await pending;
+    if (state === 'live') return route.continue();
+    if (state === 'empty') return route.fulfill({ json: [] });
+    return route.fulfill({ status: 503, json: {} });
+  });
+  await openCatalogue(page);
+  const catalogue = page.getByRole('region', { name: 'Market catalogue' });
+  const search = catalogue.getByRole('searchbox');
+  try {
+    await expect(catalogue.getByText('Loading markets…')).toBeVisible();
+    await search.fill('harbour');
+  } finally {
+    state = 'error';
+    release();
+  }
+  await expect(catalogue.getByRole('alert')).toContainText('Markets unavailable');
+  await expect(catalogue.getByText('Loading markets…')).toHaveCount(0);
+  await assertAccessible(page, 'initial market failure');
+  state = 'empty';
+  await expect(catalogue.getByText('No markets available')).toBeVisible({ timeout: 12_000 });
+  await expect(catalogue.getByText('No matches')).toHaveCount(0);
+  state = 'live';
+  await expect(catalogue.locator('.lead')).toBeVisible({ timeout: 12_000 });
+  await expect(search).toHaveValue('harbour');
+  await expect(search).toBeFocused();
+  await catalogue.locator('.lead').click();
+  const ticket = page.getByRole('button', { name: 'Go to order ticket' });
+  await expect(ticket).toBeEnabled();
+  state = 'error';
+  await expect(ticket).toBeDisabled({ timeout: 12_000 });
+  await expect(page.getByRole('alert')).toContainText('Market information may be stale');
+  state = 'live';
+  await expect(ticket).toBeEnabled({ timeout: 12_000 });
+});
