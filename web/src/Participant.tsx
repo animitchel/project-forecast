@@ -101,7 +101,7 @@ export function Account({ preferences, username }: { preferences: ReturnType<typ
       if (dirty) setSaved(await preferences.save(draft));
     }}>
       <h2>Preferences for {username}</h2>
-      <p className="muted">Changes apply only to this practice account. Your orders and Portfolio records stay the same.</p>
+      <p className="muted">These settings affect only this account. Orders and records stay unchanged.</p>
       {groups.map(([title, options]) => <fieldset key={title} disabled={preferences.busy}>
         <legend>{title}</legend>
         {options.map(([name, label, hint]) => <label className="check" key={name}>

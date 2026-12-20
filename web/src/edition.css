@@ -222,12 +222,12 @@ button.primary:hover:enabled { background: var(--ink); }
   }
   .filters input[type="search"] { font-size: 1rem; }
   .filters select { border: 0; border-bottom: 1px solid var(--control); border-radius: 0; background: var(--paper); }
-  .shell:has(.discovery) .page-heading { margin-block: .45rem; display: grid; grid-template-columns: 1fr auto; }
-  .shell:has(.discovery) .balance { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); max-width: 9rem; overflow-wrap: anywhere; }
-  .shell:has(.discovery) h1 { font-size: 1.35rem; margin: 0; }
-  .shell:has(.discovery) .mode { display: block; max-width: 9rem; }
-  .shell:has(.discovery) .balance { gap: .6rem; }
-  .shell:has(.discovery) .balance dt { max-width: 4.4rem; }
+  .shell:has(.discovery, .account-layout) .page-heading { margin-block: .45rem; display: grid; grid-template-columns: 1fr auto; }
+  .shell:has(.discovery, .account-layout) .balance { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); max-width: 9rem; overflow-wrap: anywhere; }
+  .shell:has(.discovery, .account-layout) h1 { font-size: 1.35rem; margin: 0; }
+  .shell:has(.discovery, .account-layout) .mode { display: block; max-width: 9rem; }
+  .shell:has(.discovery, .account-layout) .balance { gap: .6rem; }
+  .shell:has(.discovery, .account-layout) .balance dt { max-width: 4.4rem; }
   .discovery > p, .catalogue-summary p { font-size: .8rem; }
   .filters .check { gap: .25rem; }
   .filters .check input { margin: 0; }

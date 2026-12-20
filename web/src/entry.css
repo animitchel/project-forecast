@@ -44,9 +44,10 @@
   .login-form { gap: .55rem; }
   .entry-options { padding-top: .55rem; }
   .choices fieldset { margin-block: .8rem; }
-  .choices label { padding-block: .65rem; }
+  .choices label { padding-block: .5rem; min-height: 44px; }
   .login-form input { font-size: 1rem; }
-  .entry-options button, .preference-actions button { flex: 1 1 100%; }
+  .entry-options button { flex: 1 1 100%; }
+  .preference-actions button { flex: 1 1 8rem; padding-inline: .35rem; font-size: .875rem; }
   .practice-example label { font-size: .8rem; gap: .2rem; }
   .starter { padding: .75rem; }
 }

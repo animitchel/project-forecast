@@ -131,4 +131,4 @@ Both PR #65 checks reached discovery and timed out before measuring cancellation
 
 ## PR #71 regression verification
 
-Keep the full single-worker suite within the eight logins per trader per minute allowed by CredentialLimits, even when all scenarios share a minute. Use one real Alice login for the three read-only visual scenarios. Keep cookies in memory, isolate browser contexts, and retain the signed-out, no-write, recovery and authenticated checks. Require the complete browser suite to pass without retries or changes to authentication limits.
+Keep the full single-worker suite within the eight logins per trader per minute allowed by CredentialLimits, even when all scenarios share a minute. Use one real Alice login for the visual scenarios. Intercept simulated order failures in the browser so no order reaches the server in those scenarios. Keep cookies in memory, isolate browser contexts, and retain the signed-out, no-write, recovery and authenticated checks. Require the complete browser suite to pass without retries or changes to authentication limits.

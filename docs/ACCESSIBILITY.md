@@ -62,3 +62,9 @@ Local Vite production builds measured 341.95 kB of initial JavaScript (102.23 kB
 - Keep synthetic screenshots local. Compare the rendered catalogue within the same browser run so operating-system rasterisation differences do not require a loose pixel threshold. Keep credentials, personal information and DOM dumps out of CI.
 - Separate initial loading, initial failure, a stale snapshot, no available markets, empty watchlist and filtered-out results. Preserve active filters during recovery. Keep orders disabled while market reads are stale. Never retry a command to recover a read.
 - Run the disposable suite and hosted verification, including independent staff actions, replay, reconciliation and settlement. Retain the [device worksheet](DEVICE_OBSERVATIONS.md) for physical devices and assistive technology. Automated checks alone do not close release gates.
+
+### Participant walkthrough, 20 December 2026
+
+In a synthetic Chromium session on `34dc4a3`, a second Enter in Price attempted to place the order. The walkthrough intercepted the request locally. A failed portfolio refresh left the previous balance visible on market detail without a warning. A past acceptance notice followed the trader into Portfolio. At 375 × 780, the bottom navigation covered part of Save preferences at initial Account entry.
+
+The [walkthrough criteria](INTERNAL_PRODUCT.md#participant-walkthrough-acceptance-criteria) cover the corrections. Exercise Enter, Tab and explicit placement in the [pilot keyboard journey](../web/tests/pilot.spec.ts). Check order feedback in the [trading journey](../web/tests/trading.spec.ts). Check mobile action geometry, interrupted reads, access denial, recovery and an intercepted retry in the [visual suite](../web/tests/visual.spec.ts). Physical devices and assistive technology still require the [separate review](DEVICE_REVIEW.md).
