@@ -70,6 +70,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await alice.getByRole('button', { name: 'Portfolio' }).click();
     const sell = alice.getByRole('region', { name: 'Open orders', exact: true });
     await expect(sell.getByRole('cell', { name: '1 YES share', exact: true })).toBeVisible();
+    await expect(alice.getByText(/Order #\d+ accepted/)).toHaveCount(0);
     await expect(sell.getByRole('button', { name: /Cancel order/ })).toHaveAccessibleName(/release up to 1 YES share$/);
     await expect(bob.getByRole('row').filter({ hasText: 'SELL' })).toContainText('60');
     await clickAboveDock(bob.getByRole('button', { name: 'Use YES SELL quote at 60' }));
@@ -82,6 +83,8 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await clickAboveDock(bob.getByRole('button', { name: 'Review order' }));
     await clickAboveDock(bob.getByRole('button', { name: 'Place limit order' }));
     await expect(bob.getByRole('status')).toContainText('Partially filled · 1 of 2 filled.');
+    await expect(bob.getByRole('status')).toBeFocused();
+    await expect(bob.getByRole('status')).toBeInViewport();
     await expect(bob.getByTestId('reserved')).toHaveText('70');
     await expect(bob.getByText('1 share traded · Synthetic activity')).toBeVisible();
     await expect(bob.getByText(/Last 60 credits/)).toBeVisible();

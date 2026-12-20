@@ -196,3 +196,12 @@ On long portfolios, bound the height of secondary tables and keep them keyboard 
 - Search publication and resolution queues by question or market ID and filter by displayed stage. Show counts, clear filters and distinguish empty results from unavailable data. Preserve author and resolver input through filtering. Keep rule text, sources and the publication audit visible together.
 - Give pilot operators keyboard shortcuts to the incident, reconciliation, performance, liquidity, alert and support sections. Focus the destination without activating an action or opening a report.
 - Verify 320px reflow, both themes, keyboard filtering, audit history, MFA and permission denials through synthetic checks and the disposable suite. No new endpoints or persistence.
+
+## Participant walkthrough acceptance criteria
+
+- When portfolio refresh fails, hide the header amounts and explain the interruption. Distinguish initial loading, unavailable records and a last known snapshot. Hide records after access denial. Keep cancellation available on a transient outage for previously loaded orders. Recover by reading again without replaying commands.
+- Block new orders and pair actions while balances are unavailable. Invalidate any open confirmation. Retain ticket inputs and require a fresh review after recovery.
+- On desktop and mobile, move focus to the review summary before placement. Enter in an input or on the summary must never confirm a reviewed order. Tab from the summary to the placement button. Keep the result in view after submission and preserve the existing uncertain-result retry path.
+- Test the production build with synthetic accounts, both themes, keyboard, touch emulation, a failed refresh and the full trading and settlement journeys. Keep physical device and screen reader sign-off separate.
+- Clear completed action notices on navigation so a prior market's action does not appear to belong to a different screen. Keep uncertain outcomes and their retry controls available across navigation.
+- At 375 × 780, keep Save preferences and Discard changes fully above the bottom navigation on initial Account entry in both themes. Preserve 44px controls, wrapping and access at narrower widths.

@@ -96,7 +96,19 @@ test('participant views reflow in both themes without placing an order', async (
       await nav.getByRole('button', { name: view, exact: true }).click();
       await expect(page).toHaveTitle((view === 'Markets' ? 'Explore' : view) + ' · Project Forecast');
       await expect(page.locator(ready).first()).toBeVisible();
-      for (const width of widths) await resize(page, width);
+      for (const width of widths) {
+        await resize(page, width);
+        if (view === 'Account' && width === 375) {
+          const dock = await nav.evaluate(element => element.getBoundingClientRect().top);
+          for (const name of ['Save preferences', 'Discard changes']) {
+            const button = page.getByRole('button', { name });
+            await expect(button).toBeInViewport({ ratio: 1 });
+            const bounds = await button.evaluate(element => element.getBoundingClientRect());
+            expect(bounds.height).toBeGreaterThanOrEqual(44);
+            expect(bounds.bottom).toBeLessThanOrEqual(dock);
+          }
+        }
+      }
     }
     await page.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
     const launch = page.getByRole('button', { name: 'Go to order ticket' });
@@ -157,4 +169,79 @@ test('market loading, failure, empty and recovery states stay distinct', async (
   await expect(page.getByRole('alert')).toContainText('Market information may be stale');
   state = 'live';
   await expect(ticket).toBeEnabled({ timeout: 12_000 });
+});
+
+test('a portfolio interruption clears review and never submits the draft on recovery', async ({ page }) => {
+  test.setTimeout(60_000);
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() !== 'GET') writes.push(request.method());
+  });
+  await openCatalogue(page);
+  await expect(page.getByTestId('available')).toBeVisible();
+  await page.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
+  const price = page.getByLabel('Price (credits)');
+  const review = page.getByRole('button', { name: 'Review order' });
+  const place = page.getByRole('button', { name: 'Place limit order' });
+  await price.fill('20');
+  await price.press('Enter');
+  await expect(page.getByRole('group', { name: 'Review your order' })).toBeFocused();
+  await price.press('Enter');
+  await expect(place).toBeEnabled();
+
+  const portfolio = '**/api/portfolio';
+  await page.route(portfolio, route => route.fulfill({ status: 503, json: {} }));
+  await expect(page.getByRole('alert')).toContainText('Current portfolio unavailable', { timeout: 12_000 });
+  await expect(page.getByTestId('available')).toHaveCount(0);
+  await expect(place).toHaveCount(0);
+  await expect(review).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Submit pair action' })).toBeDisabled();
+  await page.unroute(portfolio);
+  await expect(review).toBeEnabled({ timeout: 12_000 });
+  await expect(price).toHaveValue('20');
+  await expect(page.getByTestId('available')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Portfolio', exact: true }).click();
+  const shortcuts = page.getByRole('navigation', { name: 'Portfolio shortcuts' });
+  await expect(shortcuts).toBeVisible();
+  let status = 503;
+  await page.route(portfolio, route => route.fulfill({ status, json: {} }));
+  await expect(page.getByRole('alert')).toContainText('last loaded portfolio', { timeout: 12_000 });
+  await expect(shortcuts).toBeVisible();
+  status = 403;
+  await expect(shortcuts).toHaveCount(0, { timeout: 12_000 });
+  await expect(page.getByRole('alert')).toContainText('Current portfolio unavailable');
+  await page.unroute(portfolio);
+  await expect(shortcuts).toBeVisible({ timeout: 12_000 });
+  expect(writes).toEqual([]);
+});
+
+test('an uncertain order keeps the same explicit retry across navigation', async ({ page }) => {
+  await openCatalogue(page);
+  let attempts = 0;
+  let key: string | undefined;
+  let sameKey = false;
+  // Intercept every write in this context. Never place an order in a visual scenario.
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.continue();
+    if (!request.url().endsWith('/orders')) return route.abort();
+    const current = request.headers()['idempotency-key'];
+    if (++attempts === 1) key = current;
+    else sameKey = Boolean(key) && current === key;
+    return route.fulfill({ status: attempts === 1 ? 503 : 400, json: {} });
+  });
+  await page.getByRole('button', { name: /Will the Harbour Gauge reach 120/ }).click();
+  await page.getByLabel('Price (credits)').fill('20');
+  await page.getByRole('button', { name: 'Review order' }).click();
+  await page.getByRole('button', { name: 'Place limit order' }).click();
+  const retry = page.getByRole('button', { name: 'Retry same request' });
+  await expect(retry).toBeVisible();
+  await page.getByRole('button', { name: 'Portfolio', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Portfolio shortcuts' })).toBeVisible();
+  expect(attempts).toBe(1);
+  await retry.click();
+  await expect(page.getByRole('alert')).toContainText('Check the submitted fields');
+  expect(attempts).toBe(2);
+  expect(sameKey).toBe(true);
 });

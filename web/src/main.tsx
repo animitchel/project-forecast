@@ -195,6 +195,9 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const focusFeedback = useRef(false);
   useEffect(() => {
     if (previousView.current === route) return;
+    // An unresolved request must keep its original retry action across screens.
+    setFeedback(message => message?.bad ? message : undefined);
+    setAccepted(undefined);
     const previous = previousView.current;
     const returning = previous.startsWith('#market/') && view === 'markets' && !route.startsWith('#market/');
     const target = returning ? document.getElementById('story-' + previous.slice(8)) : null;
@@ -209,6 +212,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   }, [feedback]);
   const markets = useRead<Market[]>('/markets', revision);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
+  const currentPortfolio = portfolio.error ? undefined : portfolio.value;
+  const snapshot = portfolio.transient ? portfolio.value : currentPortfolio;
   const requested = route.startsWith('#market/') ? route.slice(8) : '';
   const title = view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
   usePageTitle(title);
@@ -226,7 +231,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       const { result } = await post<{ result: number }>(action.path, action.body, action.key);
       if (action.path.endsWith('/orders')) setAccepted({ marketId: action.path.split('/')[2]!, sequence: result });
       setPending(undefined);
-      focusFeedback.current = action.path.endsWith('/cancel');
+      focusFeedback.current = action.path.endsWith('/cancel') || action.path.endsWith('/orders');
       setFeedback({ text: action.message(result), bad: false });
       setRevision(value => value + 1);
     } catch (e) {
@@ -264,10 +269,14 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       <div className={view === 'portfolio' ? 'page-heading wallet' : requested ? 'page-heading compact-title' : 'page-heading'}>
         <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
           <h1 ref={heading} tabIndex={-1}>{title}</h1></div>
-        {preferences.value?.settings.showBalances && portfolio.value && <BalanceSummary portfolio={portfolio.value} overview={view === 'portfolio'} />}
+        {preferences.value?.settings.showBalances && currentPortfolio && <BalanceSummary portfolio={currentPortfolio} overview={view === 'portfolio'} />}
       </div>
+      {portfolio.error && <p className="notice error" role="alert">
+        {view === 'portfolio' && snapshot ? 'Showing the last loaded portfolio. Balances and orders may have changed.'
+          : 'Current portfolio unavailable.'} {portfolio.error} Retrying automatically.
+      </p>}
       {feedback && <div ref={feedbackRef} tabIndex={-1} className={feedback.bad ? 'notice error' : 'notice'} role={feedback.bad ? 'alert' : 'status'}>
-        {accepted && view !== 'portfolio' ? <OrderStatus {...accepted} portfolio={portfolio.error ? undefined : portfolio.value} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
+        {accepted && view !== 'portfolio' ? <OrderStatus {...accepted} portfolio={currentPortfolio} /> : feedback.text} {pending && <button disabled={busy} onClick={() => void execute(pending)}>Retry same request</button>}
       </div>}
       {preferences.error && <p role="alert" className="error">{preferences.error}
         <button onClick={preferences.reload}>Reload preferences</button></p>}
@@ -293,14 +302,14 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
             {current && !detail.value && !detail.error && <p>Loading market…</p>}
             {detail.error && <p role="alert" className="error">Quotes may be stale. {detail.error}</p>}
             {detail.value && <MarketPanel key={detail.value.market.id} detail={detail.value} submit={submit}
-              portfolio={portfolio.error ? undefined : portfolio.value}
+              portfolio={currentPortfolio}
               disabled={busy || Boolean(pending) || Boolean(detail.error || markets.error)} />}
           </div>}
           {!requested && preferences.value?.settings.showGuide && <Guide />}
         </div>
         : <section className="portfolio-view" aria-label="Positions and orders">
-          {portfolio.error && <p role="alert" className="error">{portfolio.error}</p>}
-          {portfolio.value && <PortfolioView portfolio={portfolio.value} submit={submit}
+          {!portfolio.error && !snapshot && <p role="status">Loading portfolio…</p>}
+          {snapshot && <PortfolioView portfolio={snapshot} submit={submit}
             disabled={busy || Boolean(pending)} revision={revision} />}
         </section>
       }
@@ -366,7 +375,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     sheet.current?.close();
   }
   const closed = market.status === 'CLOSED';
-  const ready = !closed && !disabled && !detail.tradingPaused;
+  const ready = !closed && !disabled && !detail.tradingPaused && Boolean(portfolio);
   const amount = orderAmount(price, quantity);
   const estimate = ready && amount && portfolio
     ? estimateDepth({ levels, orders: portfolio.orders, marketId: market.id, outcome, side, amount }) : undefined;
@@ -377,17 +386,25 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     && available >= (side === 'BUY' ? amount.total : amount.shares);
   const unavailableReason = closed ? 'This market is closed. New orders and pair actions are unavailable.'
     : detail.tradingPaused ? 'Pilot trading is paused. New orders and pair actions are unavailable.'
+      : !portfolio ? 'Waiting for current balances before trading. Your draft will be kept on this market.'
       : disabled ? 'Trading actions are temporarily unavailable. Check the current request or connection before retrying.' : undefined;
 
   useLayoutEffect(() => {
     if (!ready) setReview(undefined);
-    else if (compact && review) reviewSummary.current?.scrollIntoView({ block: 'nearest' });
-  }, [compact, review, ready, lostMatch]);
+    else if (review) reviewSummary.current?.focus();
+  }, [review, ready]);
 
-  function place(event: FormEvent<HTMLFormElement>) {
+  useLayoutEffect(() => {
+    if (compact && review) reviewSummary.current?.scrollIntoView({ block: 'nearest' });
+  }, [compact, review, lostMatch]);
+
+  function reviewOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSubmit || !amount) return;
-    if (!review) { setReview({ hadMatch: (estimate?.filled ?? 0) > 0 }); return; }
+    if (canSubmit && !review) setReview({ hadMatch: (estimate?.filled ?? 0) > 0 });
+  }
+
+  function place() {
+    if (!review || !canSubmit || !amount) return;
     dismissTicket();
     void submit(`/markets/${market.id}/orders`, {
       outcome, side, price: amount.limit, quantity: amount.shares,
@@ -411,7 +428,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
   }
 
   const ticket = (
-    <form className="card ticket" aria-label="Limit order" onChange={() => setReview(undefined)} onSubmit={place}>
+    <form className="card ticket" aria-label="Limit order" onChange={() => setReview(undefined)} onSubmit={reviewOrder}>
       <div className="ticket-heading">
         <h2 id="ticket-title">Limit order</h2>
         {compact && <button type="button" onClick={dismissTicket}>Close ticket</button>}
@@ -430,7 +447,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
       {estimate && <DepthEstimate estimate={estimate} side={side} />}
       <OrderPreview awaitingPrice={price === '' && validQuantity(quantity)} side={side} outcome={outcome}
         amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
-      {review && amount && <div ref={reviewSummary} id="review-summary" className="notice" aria-live="polite">
+      {review && amount && <div ref={reviewSummary} id="review-summary" className="notice" tabIndex={-1} role="group" aria-label="Review your order" aria-live="polite">
         <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
         <p>{market.question}</p>
         {lostMatch && <p className="error"><strong>No immediate matches remain at your limit.</strong>
@@ -438,8 +455,10 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
         <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
           {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
       </div>}
-      <button className="primary" disabled={!canSubmit} aria-describedby={review ? 'order-validation review-summary' : 'order-validation'}>
-        {review ? 'Place limit order' : 'Review order'}</button>
+      {review
+        ? <button className="primary" type="button" disabled={!canSubmit} onClick={place}
+            aria-describedby="order-validation review-summary">Place limit order</button>
+        : <button className="primary" type="submit" disabled={!canSubmit} aria-describedby="order-validation">Review order</button>}
     </form>
   );
 

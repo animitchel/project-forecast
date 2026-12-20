@@ -310,6 +310,11 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await trader.keyboard.press('Tab');
     await expect(trader.getByRole('button', { name: 'Review order' })).toBeFocused();
     await trader.keyboard.press('Enter');
+    const summary = trader.getByRole('group', { name: 'Review your order' });
+    await expect(summary).toBeFocused();
+    await trader.keyboard.press('Enter');
+    await expect(summary).toBeFocused();
+    await trader.keyboard.press('Tab');
     await expect(trader.getByRole('button', { name: 'Place limit order' })).toBeFocused();
     await trader.keyboard.press('Enter');
     await expect(trader.getByTestId('reserved')).toHaveText('60');
