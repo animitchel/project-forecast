@@ -219,7 +219,10 @@ function Prices({ detail, outcome }: { detail: MarketDetail; outcome: Outcome })
   const levels = detail.levels.filter(row => row.outcome === outcome);
   const bid = levels.find(row => row.side === 'BUY');
   const ask = levels.find(row => row.side === 'SELL');
-  const prints = detail.prints.filter(row => row.outcome === outcome);
+  const history = detail.prints.filter(row => row.outcome === outcome);
+  const [zoom, setZoom] = useState(false);
+  const prints = zoom ? history.slice(0, 10) : history;
+  const change = (prints[0]?.price ?? 0) - (prints.at(-1)?.price ?? 0);
   const latest = prints[0];
   // Identical fills can share a timestamp. Only reuse an index for the same ordered series.
   const series = JSON.stringify(prints);
@@ -242,16 +245,25 @@ function Prices({ detail, outcome }: { detail: MarketDetail; outcome: Outcome })
     {latest ? <>
       <p>Last {latest.price} credits · {date(latest.acceptedAt)}</p>
       {prints.length > 1 && selected && <>
+        <div className="chart-window">
+          <strong>{change > 0 ? '+' : ''}{change} cr · {prints.length} fills</strong>
+          {history.length > 10 && <button aria-pressed={zoom} onClick={() => setZoom(!zoom)}>Last 10 {outcome}</button>}
+        </div>
         <svg viewBox="0 0 300 104" aria-hidden="true" preserveAspectRatio="none"
           onPointerDown={event => inspect(event.currentTarget, event.clientX)}
           onPointerMove={event => {
-            if (event.pointerType === 'mouse') inspect(event.currentTarget, event.clientX);
+            if (event.pointerType === 'mouse' || event.buttons === 1) inspect(event.currentTarget, event.clientX);
           }}>
-          <polygon fill="currentColor" opacity=".1" points={'2,104 ' + points + ' 298,104'} />
+          <defs><linearGradient id={'wash-' + outcome} x2="0" y2="1">
+            <stop stopColor="currentColor" stopOpacity=".32" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient></defs>
+          <polygon fill={'url(#wash-' + outcome + ')'} points={'2,104 ' + points + ' 298,104'} />
           <line x1={cursor} x2={cursor} y1="2" y2="102" stroke="currentColor" opacity=".6" />
           <path d="M2 2 H298 M2 52 H298 M2 102 H298" stroke="currentColor" opacity=".22" strokeDasharray="3 3" />
           <polyline key={series} pathLength="1" fill="none" stroke="currentColor" strokeWidth="2.5"
             points={points} />
+          <circle className="last-print" key={'end' + series} cx="298" cy={102 - latest.price} r="5" fill="currentColor" opacity=".35" />
           <circle cx={cursor} cy={102 - selected.price} r="3" fill="currentColor" />
         </svg>
         <label className="fill-cursor">Inspect {outcome} fill
@@ -261,8 +273,8 @@ function Prices({ detail, outcome }: { detail: MarketDetail; outcome: Outcome })
           <span>{date(selected.acceptedAt)} · {selected.quantity} × {selected.price} credits</span>
         </label>
       </>}
-      <details><summary>Trade history ({prints.length})</summary>
-        <ol>{prints.map((p, i) => <li key={i}>{date(p.acceptedAt)} · {p.quantity} × {p.price}</li>)}</ol>
+      <details><summary>Trade history ({history.length})</summary>
+        <ol>{history.map((p, i) => <li key={i}>{date(p.acceptedAt)} · {p.quantity} × {p.price}</li>)}</ol>
       </details>
     </> : <p>No {outcome} trades in recent history.</p>}
   </div>;
