@@ -21,6 +21,8 @@ import './portfolio.css';
 import './entry.css';
 import './forecast.css';
 
+const Nigeria = lazy(() => import('./Nigeria'));
+
 const number = new Intl.NumberFormat('en');
 const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero' });
 const postingNames: Record<string, string> = {
@@ -183,6 +185,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const preferences = usePreferences();
+  const nigeria = !pilotAccount && route === '#nigeria';
   const view = route === '#account' ? 'account' : route === '#updates' || route === '#scores' ? 'updates'
     : route === '#portfolio' ? 'portfolio' : pilotAccount && route === '#support' ? 'support' : 'markets';
   const setView = (next: string) => { location.hash = next; };
@@ -221,13 +224,13 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const currentPortfolio = portfolio.error ? undefined : portfolio.value;
   const snapshot = portfolio.transient ? portfolio.value : currentPortfolio;
   const requested = route.startsWith('#market/') ? route.slice(8) : '';
-  const title = view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
+  const title = nigeria ? 'Nigeria' : view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
   usePageTitle(title);
   const watched = preferences.value?.watched ?? [];
   const savedOnly = filter.get('saved') === 'yes';
   function browse(saved: boolean) {
     setFilter(new URLSearchParams(saved ? 'saved=yes' : ''));
-    if (view === 'markets' && !requested) {
+    if (view === 'markets' && !requested && !nigeria) {
       heading.current?.focus();
       window.scrollTo(0, 0);
       // Filtering this catalogue must not queue a second focus change via hashchange.
@@ -274,9 +277,9 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   return <>
     <TopBar session={session} logout={() => void logout()}>
         <nav aria-label="Main navigation">
-          <button aria-current={view === 'markets' && !savedOnly ? 'page' : undefined}
+          <button aria-current={view === 'markets' && (nigeria || !savedOnly) ? 'page' : undefined}
             onClick={() => browse(false)}><Icon name="Markets" />Markets</button>
-          <button aria-current={view === 'markets' && savedOnly ? 'page' : undefined}
+          <button aria-current={view === 'markets' && !nigeria && savedOnly ? 'page' : undefined}
             onClick={() => browse(true)}><Icon name="Watchlist" />Watchlist</button>
           {(['Portfolio', 'Updates', 'Account', 'Support'] as const).map(name => {
             const target = name.toLowerCase();
@@ -288,9 +291,9 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     </TopBar>
     <main className="shell" id="main-content" tabIndex={-1}>
       <div className={view === 'portfolio' ? 'page-heading wallet' : requested ? 'page-heading compact-title' : 'page-heading'}>
-        <div><span className="mode">{pilotAccount ? 'Pilot rehearsal' : 'Local simulation'} · Virtual credits</span>
+        <div><span className="mode">{nigeria ? 'Local simulation · Practice only' : (pilotAccount ? 'Pilot rehearsal' : 'Local simulation') + ' · Virtual credits'}</span>
           <h1 ref={heading} tabIndex={-1}>{title}</h1></div>
-        {preferences.value?.settings.showBalances && currentPortfolio && <BalanceSummary portfolio={currentPortfolio} overview={view === 'portfolio'} />}
+        {!nigeria && preferences.value?.settings.showBalances && currentPortfolio && <BalanceSummary portfolio={currentPortfolio} overview={view === 'portfolio'} />}
       </div>
       {portfolio.error && <p className="notice error" role="alert">
         {view === 'portfolio' && snapshot ? 'Showing the last loaded portfolio. Balances and orders may have changed.'
@@ -307,12 +310,13 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
             history={history} scores={route === '#scores'} />
           <Updates />
         </div>
+        : nigeria ? <Suspense fallback={<p>Loading Nigeria…</p>}><Nigeria /></Suspense>
         : view === 'support' ? <PilotSupport /> : view === 'markets' ?
         <div className="stack">
           {markets.error && (requested || markets.value) && <p role="alert" className="error">
             {markets.value ? 'Market information may be stale.' : 'Markets unavailable.'} {markets.error}
           </p>}
-          {!requested ? <Discovery topics={topics} setTopics={setTopics} moves={moves} watch={preferences.value ? preferences.watch : undefined}
+          {!requested ? <Discovery nigeria={!pilotAccount} topics={topics} setTopics={setTopics} moves={moves} watch={preferences.value ? preferences.watch : undefined}
             saving={preferences.busy} watched={watched} markets={markets.value} error={markets.error} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
             if (key !== 'featured') updated.delete('featured');

@@ -82,3 +82,7 @@ Verify dark mode on initial load and reload, then switch to light using the sun 
 ### Personal discovery checks
 
 Use Enter to toggle For you and verify pressed states for topics, a visible ranking reason and a return to default ordering after reload. At 320px check the three shortcuts, selected control contrast on hover, both team names and the penalty result. In Activity, tab into a long stream and scroll it with the keyboard. Check the empty session, observed changes, watchlist filtering and recovery after a failed read. Confirm reduced motion suppresses topic and scorecard transitions. See the [visual tests](../web/tests/visual.spec.ts).
+
+### Nigeria practice questions
+
+Test [Nigeria discovery](INTERNAL_PRODUCT.md#nigeria-discovery-acceptance-criteria) at 320px, tablet and desktop widths. Tab across the horizontally scrollable view selector, check selected controls in both themes and verify the question, context, linked source and absolute WAT cutoff remain readable. Confirm that a choice requires a separate confirmation and Cancel permits a new choice. The countdown is outside live regions. Verify the daily progress message, private picks, empty activity and opt-in controls. Check reduced motion and manual screen-reader navigation independently on physical devices.

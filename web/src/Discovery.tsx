@@ -89,8 +89,8 @@ function MarketStory({ market, spotlight, reason, open, moves, watched, error, w
   </div>;
 }
 
-export function Discovery({ markets, error, moves, watched, watch, saving, filter, change, reset, topics, setTopics, open }: Activity & {
-  topics: string[]; setTopics(topics: string[]): void;
+export function Discovery({ markets, error, moves, watched, watch, saving, filter, change, reset, nigeria, topics, setTopics, open }: Activity & {
+  nigeria: boolean; topics: string[]; setTopics(topics: string[]): void;
   markets?: Market[]; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
 }) {
   const searchField = useRef<HTMLInputElement>(null);
@@ -172,6 +172,7 @@ export function Discovery({ markets, error, moves, watched, watch, saving, filte
       </div>
     </div>
     <div className="discovery-links">
+      {nigeria && <a className="ng-link" href="#nigeria"><i aria-hidden="true" />Nigeria<Icon name="Arrow" /></a>}
       <button aria-pressed={personal} onClick={() => change('sort', personal ? 'close' : 'you')}>
         <Icon name="Star" />For you
       </button>

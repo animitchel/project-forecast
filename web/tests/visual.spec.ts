@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Cookie, Page } from '@playwright/test';
 import { assertAccessible, assertReflow } from './accessibility';
-import { login } from './fixtures';
+import { csrf, login, testDatabase } from './fixtures';
 
 const widths = [320, 375, 390, 768, 1024, 1440, 1920];
 
@@ -372,4 +372,75 @@ test('personal topics reorder open markets and scores stay separate from trading
   await page.reload();
   await personal.click();
   await expect(lead).toContainText('On your watchlist');
+});
+
+test('Nigeria picks are private, final, time-bound and independent of trading', async ({ page, browser }) => {
+  test.setTimeout(80_000);
+  const db = testDatabase(true);
+  await db.connect();
+  const bob = await browser.newPage();
+  try {
+    // Keep this journey valid after the editorial dates have passed.
+    await db.query("update discovery_event set cutoff=now()+interval '3 days', published_at=now()-interval '1 day'");
+    await db.query("update discovery_event set cutoff=now()-interval '1 hour' where id='ngx-26'");
+    await resize(page, 320);
+    await openCatalogue(page);
+    const portfolio = await (await page.request.get('/api/portfolio')).json();
+    await page.getByRole('link', { name: 'Nigeria' }).click();
+    await expect(page.locator('.ng-story')).toHaveCount(7);
+    await assertReflow(page);
+    await assertAccessible(page, 'Nigeria on mobile');
+    await page.getByRole('button', { name: 'New markets' }).click();
+    await expect(page.locator('.ng-story')).toHaveCount(7);
+    await page.getByLabel('Filter by topic').selectOption('Entertainment');
+    await expect(page.locator('.ng-story')).toHaveCount(2);
+    await page.getByRole('searchbox', { name: 'Search Nigeria' }).fill('Ayra');
+    await expect(page.locator('.ng-story')).toHaveCount(1);
+    await expect(page.locator('.ng-source')).toHaveAttribute('href', /^https:\/\/www\.grammy\.com\//);
+    await page.getByRole('button', { name: 'Closing soon' }).click();
+    await expect(page.locator('.ng-story')).toHaveCount(7);
+    await page.getByRole('button', { name: /Daily challenge/ }).click();
+    await expect(page.locator('.ng-progress strong')).toHaveText(/^0 of 3 · (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d left$/);
+    const first = page.locator('.ng-story').first();
+    await first.getByRole('button', { name: 'Yes', exact: true }).click();
+    await first.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('.ng-saved')).toHaveCount(0);
+    await first.getByRole('button', { name: 'No', exact: true }).click();
+    await first.getByRole('button', { name: 'Confirm No' }).click();
+    await expect(first).toContainText('You picked No');
+    await expect(page.locator('.ng-goal')).toContainText('1 / 3');
+    const headers = await csrf(page.request);
+    const send = (path: string, value: boolean) => page.request.post('/api/discovery/' + path, { headers, data: { value } });
+    expect((await send('pick/afcon-27', false)).status()).toBe(204);
+    expect((await send('pick/afcon-27', true)).status()).toBe(409);
+    expect((await send('pick/ngx-26', false)).status()).toBe(409);
+    expect((await send('pick/fictional-index', true)).status()).toBe(409);
+    expect((await page.request.post('/api/discovery/visibility', { data: { value: true } })).status()).toBe(403);
+    await page.getByRole('button', { name: 'Trending in Nigeria' }).click();
+    await expect(page.locator('.ng-story')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Biggest movers' }).click();
+    await expect(first).toContainText('+1 vs prior 24h');
+    await page.getByRole('button', { name: 'Dark theme' }).click();
+    await resize(page, 1280);
+    await assertAccessible(page, 'Nigeria light');
+    await page.getByRole('button', { name: 'Following', exact: true }).click();
+    await login(bob, 'bob');
+    const follow = async () => bob.request.post('/api/discovery/follow/alice',
+      { headers: await csrf(bob.request), data: { value: true } });
+    expect((await follow()).status()).toBe(404);
+    await page.getByRole('button', { name: 'Join the circle' }).click();
+    await expect(page.getByRole('button', { name: 'Leave the circle' })).toBeVisible();
+    expect((await follow()).status()).toBe(204);
+    const other = async () => (await (await bob.request.get('/api/discovery')).json()).events
+      .find((entry: { id: string }) => entry.id === 'afcon-27');
+    expect(await other()).toMatchObject({ following: 1, answer: null, pickedAt: null, total: 1 });
+    expect((await send('visibility', false)).status()).toBe(204);
+    expect(await other()).toMatchObject({ following: 0, answer: null });
+    expect((await page.request.get('/api/markets/afcon-27')).status()).toBe(404);
+    const after = await (await page.request.get('/api/portfolio')).json();
+    expect([after.available, after.reserved]).toEqual([portfolio.available, portfolio.reserved]);
+  } finally {
+    await bob.close();
+    await db.end();
+  }
 });
