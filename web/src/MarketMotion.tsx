@@ -19,27 +19,31 @@ function difference(before: Market, after: Market) {
 type Move = { text: string; observed: number };
 export type Movements = ReadonlyMap<string, Move>;
 
-export function useMovements(markets?: Market[]): Movements {
+export type Observation = Move & { id: string };
+
+export function useMovements(markets?: Market[]) {
   const previous = useRef(new Map<string, Market>());
-  const [moves, setMoves] = useState(new Map<string, Move>());
+  const [state, setState] = useState<{ moves: Movements; history: Observation[] }>({ moves: new Map(), history: [] });
   useEffect(() => {
     const before = previous.current;
     const next = new Map(markets?.map(m => [m.id, m]));
     previous.current = next;
     const observed = Date.now();
-    setMoves(old => {
+    setState(old => {
+      const fresh: Observation[] = [];
       const updates = new Map<string, Move>();
       next.forEach((market, id) => {
         const prior = before.get(id);
         if (!prior) return;
         const text = difference(prior, market);
-        const move = text ? { text, observed } : old.get(id);
+        const move = text ? { text, observed } : old.moves.get(id);
+        if (text) fresh.push({ id, text, observed });
         if (move) updates.set(id, move);
       });
-      return updates;
+      return { moves: updates, history: [...fresh, ...old.history.filter(item => next.has(item.id))].slice(0, 50) };
     });
   }, [markets]);
-  return moves;
+  return state;
 }
 
 export function Countdown({ cutoff }: { cutoff: string }) {
@@ -65,19 +69,4 @@ export function Movement({ move }: { move?: Move }) {
     <time dateTime={timestamp}>{timestamp.slice(11, 19)} UTC</time>
     {' · '}{move.text}
   </small>;
-}
-
-export function CatchUp({ markets, watched, moves }: {
-  markets: Market[]; watched: string[]; moves: Movements;
-}) {
-  const changed = markets.filter(m => watched.includes(m.id) && moves.has(m.id))
-    .sort((a, b) => moves.get(b.id)!.observed - moves.get(a.id)!.observed);
-  if (!changed.length) return null;
-  return <section className="card catch-up">
-    <h2>On your watchlist</h2>
-    <p className="muted">Latest changes seen this session · Virtual credits</p>
-    {changed.map(m => <a key={m.id} href={'#market/' + m.id}>
-      {m.question}<Movement move={moves.get(m.id)} />
-    </a>)}
-  </section>;
 }

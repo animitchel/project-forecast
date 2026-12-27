@@ -9,6 +9,8 @@ const paths = {
   Back: 'M15 5L8 12L15 19',
   Next: 'M9 5L16 12L9 19',
   Arrow: 'M4 12H20M13 5L20 12L13 19',
+  Star: 'M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z',
+  Cup: 'M6 3H18V9A6 6 0 0 1 6 9ZM6 5H2Q2 12 7 12M18 5H22Q22 12 17 12M12 15V21M8 21H16',
   Pulse: 'M1 12H6L10 3L14 21L18 12H23',
 };
 export function Icon({ name }: { name: keyof typeof paths }) {

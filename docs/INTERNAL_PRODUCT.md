@@ -220,3 +220,17 @@ On long portfolios, bound the height of secondary tables and keep them keyboard 
 - Lead with the first sorted open question until the reader chooses another. Allow previous, next and touch swipes among open filtered results without duplicate cards, automatic rotation or new book requests. Reset that choice on filter changes. Keep closed or unavailable stories out of the lead.
 - Display absolute cutoffs, with a countdown only in the final seven days. Distinguish missing asks from prices and provide a clear path into empty markets.
 - Save or remove a market from its card using the existing authenticated preference command. Show confirmed state only, keep keyboard focus usable after removal and never submit orders from discovery.
+
+### Personal discovery acceptance criteria
+
+- Use dedicated local artwork for the fictional island election, film award and football final. Retain category fallbacks, readable titles and decorative image semantics.
+- Offer an explicit For you ordering based on watchlist membership and chosen topics. Explain matches, preserve filters and reset temporary choices on reload or identity change.
+- Give Updates a filterable activity history of observed changes, with links back to accessible markets. Preserve account preferences, distinguish snapshot observations from executions and discard inaccessible history.
+- Show separately sourced, dated football results with links to official reports. Never imply live coverage or use those scores to determine fictional outcomes.
+- Check dark and light modes, keyboard operation, narrow phones and desktop. Preserve the default sort and all trading gates.
+
+The [discovery view](../web/src/Discovery.tsx) maps fixture IDs to generated local WebP images. The film reel, ballot box and River Foxes cup are illustrations. For you ranks open matches by selected topic, exact watchlist membership, then topics represented on the watchlist. Ties use the default closing order. Clear filters restores the default sort. Topic picks remain available until reload or sign-out.
+
+The [activity feed](../web/src/ActivityFeed.tsx) retains the last 50 market observations across the catalogue. Multiple changes to one market within a check form one entry. A failed read clears the baseline and history. A market removed from the catalogue loses its history. On quiet visits the feed shows up to three current snapshots with watched markets first. Account notices retain their separate settings.
+
+Scores are a manually reviewed historical selection. To add a result, verify the teams, score, stage, date and any shootout against an official report and add its link to the selection. Sources are CAF’s [26 July 2025 final report](https://www.cafonline.com/caf-womens-africa-cup-of-nations/news/nigeria-produce-stunning-comeback-to-beat-morocco-and-win-10th-wafcon-title/) and [25 July 2025 third-place report](https://www.cafonline.com/caf-womens-africa-cup-of-nations/news/ghana-edge-south-africa-on-penalties-to-clinch-wafcon-bronze/). Live coverage would require an approved data source.
