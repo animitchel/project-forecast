@@ -270,10 +270,13 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await trader.getByRole('button', { name: 'Sign in' }).click();
     await expect(trader.getByTestId('available')).toHaveText('1,000');
     await expect(trader.getByRole('main')).toBeFocused();
-    await expect(trader.getByRole('region', { name: 'Market catalogue' }).getByRole('button')).toHaveCount(1);
+    const catalogue = trader.getByRole('region', { name: 'Market catalogue' });
+    await expect(catalogue.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+    const permittedMarkets = catalogue.getByRole('button').and(catalogue.locator('.event'));
+    await expect(permittedMarkets).toHaveCount(1);
     expect(await trader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await assertAccessible(trader, 'mobile pilot discovery');
-    await trader.getByRole('region', { name: 'Market catalogue' }).getByRole('button').click();
+    await permittedMarkets.click();
     const ticket = trader.getByRole('button', { name: 'Go to order ticket' });
     await ticket.tap();
     await expect(trader.getByRole('dialog', { name: 'Limit order' })).toBeVisible();

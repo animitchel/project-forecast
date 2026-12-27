@@ -264,7 +264,6 @@ test('filters the four categories, displays rules, and pages private credit hist
   }
   await page.setViewportSize(viewport);
   const theme = page.getByRole('button', { name: 'Dark theme' });
-  await theme.click();
   await expect(theme).toHaveAttribute('aria-pressed', 'true');
   await catalogue.getByLabel('Sort open markets').selectOption('volume');
   const volumes = await catalogue.locator('.market-foot > span').allTextContents();
@@ -414,6 +413,7 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await bob.getByRole('button', { name: 'Sign out' }).click();
     await expect(bob.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     await login(bob, 'bob');
+    await bob.getByRole('button', { name: 'Filters', exact: true }).click();
     const filter = bob.getByRole('checkbox', { name: /Watchlist only/ });
     await expect(filter).toHaveAccessibleName(/Watchlist only \(1\)/);
     await expect(bob.getByTestId('available')).toHaveCount(0);
@@ -430,6 +430,7 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await expect(bob.getByRole('heading', { name: 'Explore', exact: true })).toBeFocused();
     await expect(bob.getByText(/Your watchlist is empty/)).toBeVisible();
     await bob.getByRole('button', { name: 'Clear filters' }).press('Enter');
+    await bob.getByRole('button', { name: 'Filters', exact: true }).click();
     await expect(filter).not.toBeChecked();
     await expect(filter).toHaveAccessibleName(/Watchlist only \(0\)/);
     await bob.getByRole('button', { name: 'Updates' }).click();

@@ -5,7 +5,9 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
 import type { ActivityPage, Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
-import { Discovery, MarketPrices } from './Discovery';
+import { Icon } from './Icon';
+import { CatchUp, useMovements } from './MarketMotion';
+import { artwork, Discovery, MarketPrices } from './Discovery';
 import { date, usePageTitle, useRead } from './read';
 import { TraderResolution } from './ResolutionViews';
 import { PilotEntry, PilotSupport } from './PilotViews';
@@ -16,6 +18,7 @@ import './edition.css';
 import './ticket.css';
 import './portfolio.css';
 import './entry.css';
+import './forecast.css';
 
 const number = new Intl.NumberFormat('en');
 const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero' });
@@ -98,9 +101,9 @@ function SignIn({ error, onSignIn }: { error: string; onSignIn(user: Session): v
   return <main className="login-shell" id="main-content" tabIndex={-1}>
     <div className="login-intro">
       <div className="login-brand"><Brand /><ThemeSwitch /></div>
-      <h1>Virtual prediction exchange</h1>
-      <p>Explore fictional markets and trade with virtual credits.</p>
-      <span className="mode">Local simulation</span>
+      <h1>What’s your call?</h1>
+      <p>Follow the stories you care about. Make a prediction with virtual credits and see how it plays out.</p>
+      <span className="mode">Local simulation · Fictional markets</span>
     </div>
     {entry ? <PilotEntry mode={entry} close={() => setEntry(undefined)} /> : <form className="card login-form" aria-labelledby="entry-heading" onSubmit={login}>
       <h2 id="entry-heading" tabIndex={-1}>Sign in</h2>
@@ -131,8 +134,8 @@ function TopBar({ session, logout, children }: { session: Session; logout(): voi
     document.getElementById('main-content')?.focus();
   }}>Skip to main content</a><header className="topbar"><div className="topbar-inner">
     <Brand />
-    <div className="session"><ThemeSwitch /><span>{session.username}</span><button onClick={logout}>Sign out</button></div>
     {children}
+    <div className="session"><ThemeSwitch /><span>{session.username}</span><button onClick={logout}>Sign out</button></div>
   </div></header></>;
 }
 
@@ -211,6 +214,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     }
   }, [feedback]);
   const markets = useRead<Market[]>('/markets', revision);
+  const moves = useMovements(markets.error ? undefined : markets.value);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
   const currentPortfolio = portfolio.error ? undefined : portfolio.value;
   const snapshot = portfolio.transient ? portfolio.value : currentPortfolio;
@@ -218,6 +222,17 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const title = view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
   usePageTitle(title);
   const watched = preferences.value?.watched ?? [];
+  const savedOnly = filter.get('saved') === 'yes';
+  function browse(saved: boolean) {
+    setFilter(new URLSearchParams(saved ? 'saved=yes' : ''));
+    if (view === 'markets' && !requested) {
+      heading.current?.focus();
+      window.scrollTo(0, 0);
+      // Filtering this catalogue must not queue a second focus change via hashchange.
+      return;
+    }
+    setView('markets');
+  }
   const current = markets.value?.find(m => m.id === requested)?.id;
   const detail = useRead<MarketDetail>(view === 'markets' && current ? `/markets/${current}` : undefined, revision);
 
@@ -257,12 +272,16 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   return <>
     <TopBar session={session} logout={() => void logout()}>
         <nav aria-label="Main navigation">
-          <button aria-current={view === 'markets' ? 'page' : undefined} onClick={() => setView('markets')}>Markets</button>
-          <button aria-current={view === 'portfolio' ? 'page' : undefined} onClick={() => setView('portfolio')}>Portfolio</button>
-          <button aria-current={view === 'updates' ? 'page' : undefined} onClick={() => setView('updates')}>Updates</button>
-          <button aria-current={view === 'account' ? 'page' : undefined} onClick={() => setView('account')}>Account</button>
-          {pilotAccount && <button aria-current={view === 'support' ? 'page' : undefined}
-            onClick={() => setView('support')}>Support</button>}
+          <button aria-current={view === 'markets' && !savedOnly ? 'page' : undefined}
+            onClick={() => browse(false)}><Icon name="Markets" />Markets</button>
+          <button aria-current={view === 'markets' && savedOnly ? 'page' : undefined}
+            onClick={() => browse(true)}><Icon name="Watchlist" />Watchlist</button>
+          {(['Portfolio', 'Updates', 'Account', 'Support'] as const).map(name => {
+            const target = name.toLowerCase();
+            if (target === 'support' && !pilotAccount) return null;
+            return <button key={name} aria-current={view === target ? 'page' : undefined}
+              onClick={() => setView(target)}><Icon name={name} />{name}</button>;
+          })}
         </nav>
     </TopBar>
     <main className="shell" id="main-content" tabIndex={-1}>
@@ -281,14 +300,19 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       {preferences.error && <p role="alert" className="error">{preferences.error}
         <button onClick={preferences.reload}>Reload preferences</button></p>}
       {view === 'account' ? (preferences.value ? <Account preferences={preferences} username={session.username} />
-        : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <Updates />
+        : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <div className="stack">
+          {!markets.error && markets.value && <CatchUp markets={markets.value} watched={watched} moves={moves} />}
+          <Updates />
+        </div>
         : view === 'support' ? <PilotSupport /> : view === 'markets' ?
         <div className="stack">
           {markets.error && (requested || markets.value) && <p role="alert" className="error">
             {markets.value ? 'Market information may be stale.' : 'Markets unavailable.'} {markets.error}
           </p>}
-          {!requested ? <Discovery watched={watched} markets={markets.value} error={markets.error} filter={filter} change={(key, value) => {
+          {!requested ? <Discovery moves={moves} watch={preferences.value ? preferences.watch : undefined}
+            saving={preferences.busy} watched={watched} markets={markets.value} error={markets.error} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
+            if (key !== 'featured') updated.delete('featured');
             updated.set(key, value);
             setFilter(updated);
           }} reset={() => setFilter(new URLSearchParams())} open={id => setView('market/' + id)} /> : <div>
@@ -296,7 +320,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
               <button onClick={() => setView('markets')}>← All markets</button>
               {current && preferences.value && <button disabled={preferences.busy}
                 aria-pressed={watched.includes(current)} onClick={() => void preferences.watch(current, !watched.includes(current))}>
-                {watched.includes(current) ? 'Remove from watchlist' : 'Add to watchlist'}</button>}
+                <Icon name="Watchlist" />{watched.includes(current) ? 'Remove from watchlist' : 'Add to watchlist'}</button>}
             </div>
             {markets.value && !current && <p role="alert">Market unavailable for this account.</p>}
             {current && !detail.value && !detail.error && <p>Loading market…</p>}
@@ -331,11 +355,16 @@ function OrderStatus({ marketId, sequence, portfolio }: { marketId: string; sequ
 }
 
 function BalanceSummary({ portfolio, overview }: { portfolio: Portfolio; overview: boolean }) {
-  return <dl className="balance" aria-label="Credit balances">
-    <div><dt>{overview ? 'Available' : 'Available credits'}</dt><dd data-testid="available">{number.format(portfolio.available)}</dd></div>
-    <div><dt>{overview ? 'Reserved' : 'Reserved credits'}</dt><dd data-testid="reserved">{number.format(portfolio.reserved)}</dd></div>
-    {overview && <div><dt>Total credits</dt><dd>{number.format(BigInt(portfolio.available) + BigInt(portfolio.reserved))}</dd></div>}
-  </dl>;
+  const total = BigInt(portfolio.available) + BigInt(portfolio.reserved);
+  return <div className="balance-wrap"><dl className="balance" aria-label="Credit balances">
+    <div><dt>{overview ? 'Available' : 'Available credits'}</dt><dd key={portfolio.available} data-testid="available">{number.format(portfolio.available)}</dd></div>
+    <div><dt>{overview ? 'Reserved' : 'Reserved credits'}</dt><dd key={portfolio.reserved} data-testid="reserved">{number.format(portfolio.reserved)}</dd></div>
+    {overview && <div><dt>Total credits</dt><dd>{number.format(total)}</dd></div>}
+  </dl>
+    {overview && total > 0n && <div className="allocation" aria-hidden="true">
+      <span style={{ width: Number(BigInt(portfolio.available) * 10000n / total) / 100 + '%' }} />
+    </div>}
+  </div>;
 }
 
 function MarketPanel({ detail, submit, disabled, portfolio }: {
@@ -464,6 +493,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
 
   return <div className="stack">
     <section className="card market-heading">
+      {artwork(market) && <img className="market-art" src={'/images/' + artwork(market) + '.webp'} alt="" />}
       <div className="market-meta"><span>{market.category}</span><span className={closed ? 'tag' : 'tag open'}>{closed ? 'Closed' : 'Open'}</span></div>
       <h2>{market.question}</h2>
       <div className="market-times">
