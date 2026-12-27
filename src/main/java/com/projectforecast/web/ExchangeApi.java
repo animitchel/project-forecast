@@ -24,12 +24,14 @@ import com.projectforecast.TradingEngine;
 @Profile("local-web")
 @RequestMapping("/api")
 class ExchangeApi {
+    private final LiveUpdates live;
     private final ExchangeReadModel reads;
     private final LiquidityDashboard liquidity;
     private final TradingEngine trading;
     private final PilotSessionWrites sessionWrites;
 
-    ExchangeApi(ExchangeReadModel reads, TradingEngine trading, PilotSessionWrites sessionWrites, LiquidityDashboard liquidity) {
+    ExchangeApi(ExchangeReadModel reads, TradingEngine trading, PilotSessionWrites sessionWrites, LiquidityDashboard liquidity, LiveUpdates live) {
+        this.live = live;
         this.liquidity = liquidity;
         this.reads = reads;
         this.trading = trading;
@@ -39,6 +41,11 @@ class ExchangeApi {
     @GetMapping("/staff/market-liquidity")
     MarketLiquidity.Snapshot liquidity() {
         return liquidity.snapshot();
+    }
+
+    @GetMapping("/live/prints")
+    List<ExchangeReadModel.Execution> prints(Principal user) {
+        return reads.executions(user.getName());
     }
 
     @GetMapping("/markets")
@@ -92,7 +99,11 @@ class ExchangeApi {
     }
 
     private Result execute(Authentication user, TradeCommand command) {
-        return new Result(sessionWrites.execute(user, () -> trading.execute(command)));
+        long result = sessionWrites.execute(user, () -> trading.execute(command));
+        if (command.operation() == TradeCommand.Operation.ORDER || command.operation() == TradeCommand.Operation.CANCEL) {
+            live.changed(user.getPrincipal() instanceof LocalSecurity.PilotUser);
+        }
+        return new Result(result);
     }
 
     @ExceptionHandler(TradeCommand.RejectedCommand.class)

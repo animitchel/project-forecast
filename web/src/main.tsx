@@ -1,3 +1,4 @@
+import { AlertCentre, useAlerts, useLive } from './Live';
 import { DepthEstimate, estimateDepth, QuoteStrip } from './Liquidity';
 import { Account, Guide, Updates, usePreferences } from './Participant';
 import { createRoot } from 'react-dom/client';
@@ -226,6 +227,11 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const requested = route.startsWith('#market/') ? route.slice(8) : '';
   const title = nigeria ? 'Nigeria' : view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
   usePageTitle(title);
+  const connection = useLive();
+  const alerts = useAlerts(markets.error ? undefined : markets.value, !!markets.error && !!markets.transient, preferences.value?.watched,
+    !!preferences.value?.settings.tradeUpdates, view === 'updates' && route !== '#scores');
+  const newest = alerts.unread && !markets.error ? alerts.items[0] : undefined;
+  const status = connection !== 'Offline' && !nigeria && markets.error ? 'Retrying' : connection;
   const watched = preferences.value?.watched ?? [];
   const savedOnly = filter.get('saved') === 'yes';
   function browse(saved: boolean) {
@@ -284,7 +290,9 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
           {(['Portfolio', 'Updates', 'Account', 'Support'] as const).map(name => {
             const target = name.toLowerCase();
             if (target === 'support' && !pilotAccount) return null;
-            return <button key={name} aria-current={view === target ? 'page' : undefined}
+            return <button key={name} data-unread={name === 'Updates' && !!newest}
+              aria-describedby={name === 'Updates' && newest ? 'unread-alert' : undefined}
+              aria-current={view === target ? 'page' : undefined}
               onClick={() => setView(target)}><Icon name={name} />{name}</button>;
           })}
         </nav>
@@ -292,9 +300,17 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     <main className="shell" id="main-content" tabIndex={-1}>
       <div className={view === 'portfolio' ? 'page-heading wallet' : requested ? 'page-heading compact-title' : 'page-heading'}>
         <div><span className="mode">{nigeria ? 'Local simulation · Practice only' : (pilotAccount ? 'Pilot rehearsal' : 'Local simulation') + ' · Virtual credits'}</span>
-          <h1 ref={heading} tabIndex={-1}>{title}</h1></div>
+          <div className="live-title"><h1 ref={heading} tabIndex={-1}>{title}</h1>
+            <span className="live-state" data-on={status === 'Live'}>{status}</span></div></div>
         {!nigeria && preferences.value?.settings.showBalances && currentPortfolio && <BalanceSummary portfolio={currentPortfolio} overview={view === 'portfolio'} />}
       </div>
+      <span className="visually-hidden" id="unread-alert" aria-live="polite">
+        {newest && 'New watchlist activity in Updates'}
+      </span>
+      {newest && view === 'markets' && !requested && !nigeria && <div className="live-notice">
+        <a href="#updates"><Icon name="Pulse" /><span><span className="notice-question">{newest.market.question}</span><strong>{newest.message}</strong></span></a>
+        <button onClick={() => { alerts.dismiss(); heading.current?.focus({ preventScroll: true }); }} aria-label="Dismiss notification">×</button>
+      </div>}
       {portfolio.error && <p className="notice error" role="alert">
         {view === 'portfolio' && snapshot ? 'Showing the last loaded portfolio. Balances and orders may have changed.'
           : 'Current portfolio unavailable.'} {portfolio.error} Retrying automatically.
@@ -305,7 +321,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       {preferences.error && <p role="alert" className="error">{preferences.error}
         <button onClick={preferences.reload}>Reload preferences</button></p>}
       {view === 'account' ? (preferences.value ? <Account preferences={preferences} username={session.username} />
-        : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <div className="stack">
+        : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <div className="stack inbox-layout">
+          {route !== '#scores' && <AlertCentre alerts={alerts} />}
           <ActivityFeed markets={markets.error ? undefined : markets.value} watched={watched}
             history={history} scores={route === '#scores'} />
           <Updates />

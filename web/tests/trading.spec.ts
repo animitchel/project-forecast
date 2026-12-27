@@ -16,9 +16,19 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
   const bobSession = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const alice = await aliceSession.newPage();
   const bob = await bobSession.newPage();
+  const frames: string[] = [];
+  bob.on('websocket', socket => {
+    if (socket.url().endsWith('/api/live')) socket.on('framereceived', frame => frames.push(String(frame.payload)));
+  });
   try {
     await login(alice, 'alice');
     await login(bob, 'bob');
+    await expect(bob.locator('.live-state')).toHaveText('Live');
+    expect(frames).toContain('ready');
+    const foreign = await bob.request.get('/api/live', {
+      headers: { Origin: 'https://other.invalid', Upgrade: 'websocket', Connection: 'Upgrade' },
+    });
+    expect(foreign.status()).toBe(403);
     // Keep the failing action visible in CI instead of exhausting the scenario deadline.
     alice.setDefaultTimeout(12_000);
     bob.setDefaultTimeout(12_000);
@@ -73,6 +83,7 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(alice.getByText(/Order #\d+ accepted/)).toHaveCount(0);
     await expect(sell.getByRole('button', { name: /Cancel order/ })).toHaveAccessibleName(/release up to 1 YES share$/);
     await expect(bob.getByRole('row').filter({ hasText: 'SELL' })).toContainText('60');
+    await expect.poll(() => frames).toContain('market');
     await clickAboveDock(bob.getByRole('button', { name: 'Use YES SELL quote at 60' }));
     await expect(bob.getByRole('dialog', { name: 'Limit order' })).toBeVisible();
     await expect(bob.getByLabel('Price (credits)')).toBeFocused();
@@ -88,6 +99,9 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByTestId('reserved')).toHaveText('70');
     await expect(bob.getByText('1 share traded · Synthetic activity')).toBeVisible();
     await expect(bob.getByText(/Last 60 credits/)).toBeVisible();
+    const tape = await bob.request.get('/api/live/prints');
+    expect((await tape.json())[0]).toEqual({ marketId: expect.any(String), acceptedAt: expect.any(String),
+      outcome: 'YES', quantity: 1, price: 60 });
     await bob.getByRole('button', { name: 'Portfolio' }).click();
     const shortcuts = bob.getByRole('navigation', { name: 'Portfolio shortcuts' });
     const open = bob.getByRole('region', { name: 'Open orders', exact: true });

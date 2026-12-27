@@ -259,3 +259,11 @@ The [story catalogue](../web/src/NigeriaStories.ts) is maintained by hand. Sourc
 - [NGX weekly report, 24 December 2026](https://doclib.ngxgroup.com/market_data-site/other-market-information-site/Week%20Market%20Report/Weekly%20Market%20Report%20for%20the%20Week%20Ended%2024-12-2026.pdf#page=2) and [CBN meeting calendar for 2027](https://www.cbn.gov.ng/MonetaryPolicy/calendar.html).
 - [Recording Academy nominee profiles, 22 December 2026](https://www.grammy.com/news/2027-grammys-nominations-best-african-music-performance-nominees/).
 - [INEC election calendar for 2027](https://www.inecnigeria.org/elections/calendar/).
+
+### Live experience acceptance criteria
+
+- A committed exchange order or cancellation prompts connected traders in the same simulation to refresh authorized snapshots without reloading or losing a draft. Keep polling through interruptions, show connection state and resync after reconnect.
+- On new practice picks, refresh local Nigeria counts after commit. Keep answers private and omit all practice signals from the pilot.
+- Show recent anonymous executions with time, side of the binary outcome, quantity and price. Animate changes to recorded price history, respect reduced motion and leave quiet markets honest.
+- Let participants select watchlist price sensitivity and closing reminders. Keep a bounded, readable session inbox with unread indication, links and dismissal. Suppress duplicate alerts and remove inaccessible or unwatched items.
+- Verify real socket delivery, recovery, alert behavior and phone and desktop usability. Preserve separate practice and pilot boundaries.

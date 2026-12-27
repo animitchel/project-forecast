@@ -69,6 +69,7 @@ class LocalSecurity {
                 .authenticationManager(new ProviderManager(new StaffAuthentication(users, passwords, db, clock, limits)))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/live", "/api/live/prints").hasAnyRole("TRADER", "PILOT_TRADER")
                         .requestMatchers("/api/session/csrf", "/api/session/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/pilot").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/pilot/enroll", "/api/pilot/reset").permitAll()

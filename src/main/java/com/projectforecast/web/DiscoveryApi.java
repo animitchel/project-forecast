@@ -4,6 +4,7 @@ import java.security.Principal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,7 +25,11 @@ import org.springframework.web.server.ResponseStatusException;
 class DiscoveryApi {
     private final JdbcClient db;
 
-    DiscoveryApi(JdbcClient db) {
+    record PickSaved() {}
+    private final ApplicationEventPublisher events;
+
+    DiscoveryApi(JdbcClient db, ApplicationEventPublisher events) {
+        this.events = events;
         this.db = db;
     }
 
@@ -90,7 +95,9 @@ class DiscoveryApi {
                 where id=:event and published_at <= statement_timestamp() and cutoff > statement_timestamp()
                 on conflict do nothing
                 """).param("id", id).param("event", event).param("answer", value(choice)).update();
-        if (inserted == 0) {
+        if (inserted == 1) {
+            events.publishEvent(new PickSaved());
+        } else {
             boolean replay = db.sql("""
                     select exists(select 1 from discovery_pick where trader_id=:id and event_id=:event and answer=:answer)
                     """).param("id", id).param("event", event).param("answer", value(choice)).query(Boolean.class).single();

@@ -86,3 +86,7 @@ Use Enter to toggle For you and verify pressed states for topics, a visible rank
 ### Nigeria practice questions
 
 Test [Nigeria discovery](INTERNAL_PRODUCT.md#nigeria-discovery-acceptance-criteria) at 320px, tablet and desktop widths. Tab across the horizontally scrollable view selector, check selected controls in both themes and verify the question, context, linked source and absolute WAT cutoff remain readable. Confirm that a choice requires a separate confirmation and Cancel permits a new choice. The countdown is outside live regions. Verify the daily progress message, private picks, empty activity and opt-in controls. Check reduced motion and manual screen-reader navigation independently on physical devices.
+
+### Live experience checks
+
+Check [watchlist alerts](INTERNAL_PRODUCT.md#live-experience-acceptance-criteria) with and without a saved market. At 320px, dismiss a reminder, then open Updates and expand Alert settings with the keyboard. Verify both lists scroll independently, their links are reachable and a quote change leaves focus in an open ticket. Check the connection text with the socket interrupted. Reconnect without repeating a reminder. Inspect executions with the arrow keys and verify reduced motion disables the status pulse and chart animation. Check announcements manually with a screen reader on physical devices.

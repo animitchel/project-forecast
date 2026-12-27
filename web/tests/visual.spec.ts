@@ -265,11 +265,16 @@ test('mobile watchlist shows observed changes only and resets after a failed rea
   await expect(page.locator('.event')).toHaveCount(1);
   await expect(page.locator('.movement')).toHaveCount(0);
   await expect(page.locator('.countdown')).toContainText('Closes in');
+  await expect(page.locator('.live-notice')).toContainText('Closes soon');
+  await page.getByRole('button', { name: 'Dismiss notification' }).click();
   market.yesAsk = 48;
   market.volume = 2;
   await expect(page.locator('.movement')).toContainText('YES ask 45 → 48 · 2 shares traded', { timeout: 10_000 });
   await assertReflow(page);
   await page.getByRole('button', { name: 'Updates' }).click();
+  await expect(page.locator('.alert-centre li')).toHaveCount(2);
+  await page.getByText('Alert settings · this tab').click();
+  await page.getByLabel('Ask change per update').selectOption('5');
   await expect(page.locator('.catch-up a')).toHaveAttribute('href', '#market/sample');
   const entries = page.locator('.activity-stream li');
   await expect(entries).toHaveCount(2);
@@ -379,6 +384,10 @@ test('Nigeria picks are private, final, time-bound and independent of trading', 
   const db = testDatabase(true);
   await db.connect();
   const bob = await browser.newPage();
+  const signals: string[] = [];
+  page.on('websocket', socket => {
+    if (socket.url().endsWith('/api/live')) socket.on('framereceived', frame => signals.push(String(frame.payload)));
+  });
   try {
     // Keep this journey valid after the editorial dates have passed.
     await db.query("update discovery_event set cutoff=now()+interval '3 days', published_at=now()-interval '1 day'");
@@ -408,6 +417,7 @@ test('Nigeria picks are private, final, time-bound and independent of trading', 
     await first.getByRole('button', { name: 'No', exact: true }).click();
     await first.getByRole('button', { name: 'Confirm No' }).click();
     await expect(first).toContainText('You picked No');
+    await expect.poll(() => signals).toContain('practice');
     await expect(page.locator('.ng-goal')).toContainText('1 / 3');
     const headers = await csrf(page.request);
     const send = (path: string, value: boolean) => page.request.post('/api/discovery/' + path, { headers, data: { value } });
@@ -443,4 +453,66 @@ test('Nigeria picks are private, final, time-bound and independent of trading', 
     await bob.close();
     await db.end();
   }
+});
+
+test('reconnect resyncs watched prices and keeps reminders unique', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const market = { id: 'pulse', question: 'Will the fictional final start?', category: 'SPORTS',
+    status: 'OPEN', automatic: true, volume: 0, yesAsk: 42, noAsk: null,
+    closesAt: new Date(Date.now() + 30 * 60000).toISOString() };
+  await page.route('**/api/markets', route => route.fulfill({ json: [market] }));
+  await page.route('**/api/portfolio/preferences', route => route.fulfill({ json: {
+    watched: ['pulse'], settings: { showBalances: true, showGuide: false, tradeUpdates: true, resolutionUpdates: true },
+  } }));
+  let drop: () => void;
+  let refresh: () => void;
+  await page.routeWebSocket('**/api/live', socket => {
+    drop = () => void socket.close();
+    refresh = () => socket.send('market');
+    socket.send('ready');
+  });
+  await openCatalogue(page);
+  await expect(page.locator('.live-state')).toHaveText('Live');
+  await expect(page.locator('.live-notice')).toContainText('Closes soon');
+  await page.getByRole('button', { name: 'Updates' }).click();
+  await page.getByText('Alert settings · this tab').click();
+  await page.getByLabel('Ask change per update').selectOption('5');
+  market.yesAsk = 44;
+  refresh!();
+  await expect(page.locator('.activity-stream')).toContainText('42 → 44');
+  await expect(page.locator('.alert-centre li')).toHaveCount(1);
+  drop!();
+  await expect(page.locator('.live-state')).toHaveText('Polling');
+  market.yesAsk = 52;
+  await expect(page.locator('.live-state')).toHaveText('Live');
+  await expect(page.locator('.alert-centre li')).toHaveCount(2);
+  await expect(page.locator('.alert-centre li').first()).toContainText('44 → 52');
+  await page.getByRole('button', { name: 'Clear alerts' }).click();
+  await expect(page.locator('.alert-centre li')).toHaveCount(0);
+});
+
+test('phone chart zoom keeps full history and lets the keyboard inspect actual fills', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const path = '**/api/markets/fictional-final';
+  const now = Date.now();
+  await page.route(path, async route => {
+    const response = await route.fetch();
+    const detail = await response.json();
+    const prints = Array.from({ length: 12 }, (_, i) => ({
+      outcome: 'YES', price: 60 - i, quantity: 1, acceptedAt: new Date(now - i * 60000).toISOString(),
+    }));
+    await route.fulfill({ json: { ...detail, market: { ...detail.market, volume: 12 }, prints, lastTrade: prints[0]!.acceptedAt } });
+  });
+  await openCatalogue(page);
+  await page.goto('/#market/fictional-final');
+  const cursor = page.getByRole('slider', { name: /Inspect YES fill/ });
+  await expect(cursor).toHaveAttribute('max', '12');
+  await page.getByRole('button', { name: 'Last 10 YES' }).click();
+  await expect(cursor).toHaveAttribute('max', '10');
+  await cursor.press('Home');
+  await expect(cursor).toHaveAttribute('aria-valuetext', /at 51 credits/);
+  await expect(page.getByText('Trade history (12)')).toBeVisible();
+  await expect(page.locator('.price-strip polyline')).toHaveCSS('animation-name', 'none');
+  await assertReflow(page);
 });

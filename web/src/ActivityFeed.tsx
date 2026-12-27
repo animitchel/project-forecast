@@ -1,3 +1,4 @@
+import { TradeTape } from './Live';
 import { useState } from 'react';
 import type { Market } from './api';
 import { artwork } from './Discovery';
@@ -62,6 +63,7 @@ export function ActivityFeed({ markets, watched, history, scores }: {
               snapshots.map(market =>
                 <FeedRow key={market.id} market={market} watched={watched.includes(market.id)} />)}
           </ol>}
+        <TradeTape catalogue={catalogue} following={following} watched={watched} />
       </>}
     </>}
   </section>;

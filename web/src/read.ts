@@ -15,6 +15,7 @@ export function useRead<T>(path: string | undefined, revision: number, poll = tr
     if (!path) return;
     let cancelled = false;
     let loading = false;
+    let queued = false;
     const controller = new AbortController();
     async function refresh() {
       if (!path || loading) return;
@@ -30,11 +31,31 @@ export function useRead<T>(path: string | undefined, revision: number, poll = tr
           // A later outage must not restore a form hidden by an access denial.
           transient: transient && (previous.path !== path || previous.transient !== false),
         }));
-      } finally { loading = false; }
+      } finally {
+        loading = false;
+        if (queued && !cancelled) {
+          queued = false;
+          void refresh();
+        }
+      }
+    }
+    function invalidate() {
+      if (loading) queued = true;
+      else void refresh();
     }
     void refresh();
+    if (poll && (path.startsWith('/markets') || path === '/portfolio' || path === '/portfolio/updates' || path === '/live/prints')) {
+      window.addEventListener('forecast-refresh', invalidate);
+    }
+    if (poll && path === '/discovery') window.addEventListener('forecast-practice', invalidate);
     const timer = poll ? window.setInterval(refresh, 4000) : undefined;
-    return () => { cancelled = true; controller.abort(); clearInterval(timer); };
+    return () => {
+      window.removeEventListener('forecast-refresh', invalidate);
+      window.removeEventListener('forecast-practice', invalidate);
+      cancelled = true;
+      controller.abort();
+      clearInterval(timer);
+    };
   }, [path, revision, poll]);
   return result.path === path ? result : {};
 }

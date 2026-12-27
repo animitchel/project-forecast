@@ -253,6 +253,21 @@ class ExchangeReadModel {
 
     record Market(String id, String category, String question, OffsetDateTime closesAt, String status,
                   boolean automatic, OffsetDateTime openedAt, long volume, Integer yesAsk, Integer noAsk) {}
+    record Execution(String marketId, OffsetDateTime acceptedAt, String outcome, int price, long quantity) {}
+
+    List<Execution> executions(String actor) {
+        return db.sql("""
+                select m.id as market_id, c.accepted_at, c.outcome, f.price, f.quantity
+                from trade_fill f join trade_command c
+                    on c.market_id = f.market_id and c.sequence = f.taker_sequence
+                join market m on m.id = f.market_id
+                where m.publication_state = 'OPEN' and m.pilot_only = :pilot
+                order by c.accepted_at desc, m.id, f.taker_sequence desc,
+                    case when c.side = 'BUY' then -f.price else f.price end, f.maker_sequence desc
+                limit 20
+                """).param("pilot", pilot.isMember(actor)).query(Execution.class).list();
+    }
+
     record Print(OffsetDateTime acceptedAt, String outcome, int price, long quantity) {}
     record Level(String outcome, String side, int price, long quantity) {}
     record Rule(int version, String evidenceSource, String ruleText) {}
