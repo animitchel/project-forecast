@@ -8,8 +8,13 @@ const illustrations: Record<string, string> = {
   ECONOMICS: 'economics', POLITICS: 'politics', SPORTS: 'sports', ENTERTAINMENT: 'entertainment',
 };
 
+const events = new Map([
+  ['resolution-harbour', 'port'], ['fictional-award', 'film'],
+  ['fictional-final', 'foxes'], ['fictional-election', 'election'],
+]);
+
 export function artwork(market: Market) {
-  return market.id === 'resolution-harbour' ? 'port' : illustrations[market.category];
+  return events.get(market.id) ?? illustrations[market.category];
 }
 
 type Activity = {
@@ -18,8 +23,8 @@ type Activity = {
 };
 type Spotlight = { index: number; count: number; step(direction: number): void };
 
-function MarketStory({ market, spotlight, open, moves, watched, error, watch, saving }: Activity & {
-  market: Market; spotlight?: Spotlight; open(id: string): void;
+function MarketStory({ market, spotlight, reason, open, moves, watched, error, watch, saving }: Activity & {
+  market: Market; reason?: string; spotlight?: Spotlight; open(id: string): void;
 }) {
   const image = artwork(market);
   const active = market.status === 'OPEN';
@@ -52,6 +57,7 @@ function MarketStory({ market, spotlight, open, moves, watched, error, watch, sa
           <span className={active ? 'tag open' : 'tag'}>{market.status}</span>
           {featured && active && !error && <Countdown cutoff={market.closesAt} />}
         </span>
+        {reason && <small className="match-reason">{reason}</small>}
         <strong id={'question-' + market.id}>{market.question}</strong>
         <small className="market-foot">
           <span>{market.volume.toLocaleString('en')} share{market.volume === 1 ? '' : 's'} traded</span>
@@ -83,7 +89,8 @@ function MarketStory({ market, spotlight, open, moves, watched, error, watch, sa
   </div>;
 }
 
-export function Discovery({ markets, error, moves, watched, watch, saving, filter, change, reset, open }: Activity & {
+export function Discovery({ markets, error, moves, watched, watch, saving, filter, change, reset, topics, setTopics, open }: Activity & {
+  topics: string[]; setTopics(topics: string[]): void;
   markets?: Market[]; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
 }) {
   const searchField = useRef<HTMLInputElement>(null);
@@ -100,9 +107,19 @@ export function Discovery({ markets, error, moves, watched, watch, saving, filte
     }
   }, [watched]);
   const activity = { moves, watched, error, saving, watch };
+  const personal = sort === 'you';
+  const followed = new Set(markets?.filter(m => watched.includes(m.id)).map(m => m.category));
+  function rank(m: Market) {
+    if (!personal || m.status !== 'OPEN') return 0;
+    if (topics.includes(m.category)) return 3;
+    if (watched.includes(m.id)) return 2;
+    return followed.has(m.category) ? 1 : 0;
+  }
+  const reasons = ['', 'From a topic on your watchlist', 'On your watchlist', 'One of your chosen topics'];
   const results = markets?.filter(m => (!category || m.category === category) && (!state || m.status === state)
     && (!saved || watched.includes(m.id)) && m.question.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN')
+      || rank(b) - rank(a)
       || (sort === 'moves' ? (moves.get(b.id)?.observed ?? 0) - (moves.get(a.id)?.observed ?? 0) : 0)
       || (sort === 'volume' ? b.volume - a.volume : 0)
       || (sort === 'new' ? Date.parse(b.openedAt ?? '1970') - Date.parse(a.openedAt ?? '1970')
@@ -148,13 +165,31 @@ export function Discovery({ markets, error, moves, watched, watch, saving, filte
           <option value="">All statuses</option><option value="OPEN">Open</option><option value="CLOSED">Closed</option>
         </select></label>
         <label><span>Sort open markets</span><select value={sort} onChange={e => change('sort', e.target.value)}>
-          <option value="close">Closing soon</option><option value="new">Recently opened</option><option value="volume">Most traded</option><option value="moves">Latest changes</option>
+          <option value="close">Closing soon</option><option value="you">For you</option><option value="new">Recently opened</option><option value="volume">Most traded</option><option value="moves">Latest changes</option>
         </select></label>
         <label className="check"><input type="checkbox" checked={saved}
           onChange={e => change('saved', e.target.checked ? 'yes' : '')} />Watchlist only ({watched.length})</label>
       </div>
     </div>
-    {lead && <MarketStory {...activity} market={lead} spotlight={spotlight} open={open} />}
+    <div className="discovery-links">
+      <button aria-pressed={personal} onClick={() => change('sort', personal ? 'close' : 'you')}>
+        <Icon name="Star" />For you
+      </button>
+      <a href="#updates"><Icon name="Pulse" />Activity{changes > 0 && !error ? ' (' + changes + ')' : ''}</a>
+      <a href="#scores"><Icon name="Cup" />Scores</a>
+    </div>
+    {personal && <section className="topics" aria-label="Your interests">
+      <p>Pick topics to see first, followed by your watchlist and related markets. Picks reset on reload.</p>
+      <div>{categories.map(name => {
+        const key = name.toUpperCase();
+        const picked = topics.includes(key);
+        return <button key={key} aria-pressed={picked} onClick={() => {
+          setTopics(picked ? topics.filter(t => t !== key) : [...topics, key]);
+          change('featured', '');
+        }}>{picked ? '✓ ' : '+ '}{name}</button>;
+      })}</div>
+    </section>}
+    {lead && <MarketStory {...activity} reason={reasons[rank(lead)]} market={lead} spotlight={spotlight} open={open} />}
     {!results ? <div className="catalogue-state" role={error ? 'alert' : 'status'}>
       <h2>{error ? 'Markets unavailable' : 'Loading markets…'}</h2>
       {error && <p>{error} The catalogue will retry automatically.</p>}
@@ -173,7 +208,7 @@ export function Discovery({ markets, error, moves, watched, watch, saving, filte
     </div>}
     {!!remaining?.length && <div className="brief">
       <h2>{saved ? 'On your watchlist' : lead ? 'More to explore' : 'Closed markets'}</h2>
-      {remaining.map(m => <MarketStory {...activity} key={m.id} market={m} open={open} />)}
+      {remaining.map(m => <MarketStory {...activity} key={m.id} reason={reasons[rank(m)]} market={m} open={open} />)}
     </div>}
     {!!results?.length && <p className="muted">An ask is the lowest listed selling price. A dash means no offer. All activity is synthetic.</p>}
   </section>;

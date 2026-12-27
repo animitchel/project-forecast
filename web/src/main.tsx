@@ -6,7 +6,8 @@ import type { FormEvent, ReactNode } from 'react';
 import { api, ApiError, errorMessage, post } from './api';
 import type { ActivityPage, Journal, Market, MarketDetail, Outcome, Portfolio, Session, SettlementHistory, Side, Submit } from './api';
 import { Icon } from './Icon';
-import { CatchUp, useMovements } from './MarketMotion';
+import { ActivityFeed } from './ActivityFeed';
+import { useMovements } from './MarketMotion';
 import { artwork, Discovery, MarketPrices } from './Discovery';
 import { date, usePageTitle, useRead } from './read';
 import { TraderResolution } from './ResolutionViews';
@@ -182,9 +183,10 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const preferences = usePreferences();
-  const view = route === '#account' ? 'account' : route === '#updates' ? 'updates'
+  const view = route === '#account' ? 'account' : route === '#updates' || route === '#scores' ? 'updates'
     : route === '#portfolio' ? 'portfolio' : pilotAccount && route === '#support' ? 'support' : 'markets';
   const setView = (next: string) => { location.hash = next; };
+  const [topics, setTopics] = useState<string[]>([]);
   const [filter, setFilter] = useState(new URLSearchParams());
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
@@ -214,7 +216,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     }
   }, [feedback]);
   const markets = useRead<Market[]>('/markets', revision);
-  const moves = useMovements(markets.error ? undefined : markets.value);
+  const { moves, history } = useMovements(markets.error ? undefined : markets.value);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
   const currentPortfolio = portfolio.error ? undefined : portfolio.value;
   const snapshot = portfolio.transient ? portfolio.value : currentPortfolio;
@@ -301,7 +303,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         <button onClick={preferences.reload}>Reload preferences</button></p>}
       {view === 'account' ? (preferences.value ? <Account preferences={preferences} username={session.username} />
         : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <div className="stack">
-          {!markets.error && markets.value && <CatchUp markets={markets.value} watched={watched} moves={moves} />}
+          <ActivityFeed markets={markets.error ? undefined : markets.value} watched={watched}
+            history={history} scores={route === '#scores'} />
           <Updates />
         </div>
         : view === 'support' ? <PilotSupport /> : view === 'markets' ?
@@ -309,7 +312,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
           {markets.error && (requested || markets.value) && <p role="alert" className="error">
             {markets.value ? 'Market information may be stale.' : 'Markets unavailable.'} {markets.error}
           </p>}
-          {!requested ? <Discovery moves={moves} watch={preferences.value ? preferences.watch : undefined}
+          {!requested ? <Discovery topics={topics} setTopics={setTopics} moves={moves} watch={preferences.value ? preferences.watch : undefined}
             saving={preferences.busy} watched={watched} markets={markets.value} error={markets.error} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
             if (key !== 'featured') updated.delete('featured');
