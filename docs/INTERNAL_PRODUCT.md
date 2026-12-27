@@ -234,3 +234,28 @@ The [discovery view](../web/src/Discovery.tsx) maps fixture IDs to generated loc
 The [activity feed](../web/src/ActivityFeed.tsx) retains the last 50 market observations across the catalogue. Multiple changes to one market within a check form one entry. A failed read clears the baseline and history. A market removed from the catalogue loses its history. On quiet visits the feed shows up to three current snapshots with watched markets first. Account notices retain their separate settings.
 
 Scores are a manually reviewed historical selection. To add a result, verify the teams, score, stage, date and any shootout against an official report and add its link to the selection. Sources are CAF’s [26 July 2025 final report](https://www.cafonline.com/caf-womens-africa-cup-of-nations/news/nigeria-produce-stunning-comeback-to-beat-morocco-and-win-10th-wafcon-title/) and [25 July 2025 third-place report](https://www.cafonline.com/caf-womens-africa-cup-of-nations/news/ghana-edge-south-africa-on-penalties-to-clinch-wafcon-bronze/). Live coverage would require an approved data source.
+
+### Nigeria discovery acceptance criteria
+
+- Provide a dedicated Nigeria view for signed-in local simulation traders only. Publish dated, sourced context across sports, politics, entertainment and economics with WAT cutoffs. Keep real events outside orders, wallet, settlement, rewards and pilot flows.
+- Support one private, immutable practice prediction per trader and event before its server cutoff. Track a daily set of up to three questions in Lagos time with no prizes. Keep prior picks visible after closing.
+- Rank trending by local participation in 24 hours, movers by absolute change in participation between successive 24-hour windows, new by publication and closing soon by cutoff. Show counts and quiet states without inventing momentum.
+- Allow following only consenting participants. Explain what is shared before opt-in and stop including their activity on withdrawal. Never publish individual prediction sides.
+- Check links, filters, time boundaries, duplicate submissions, access restrictions, keyboard, reduced motion, dark and light themes and phone reflow. Preserve existing fictional-market journeys.
+
+### Nigeria discovery operations
+
+Open Nigeria from Explore as an eligible local trader. The [discovery API](../src/main/java/com/projectforecast/web/DiscoveryApi.java) uses the [separate practice tables](../src/main/resources/db/migration/V18__nigeria_discovery.sql). Database time controls the cutoff and the client advances the displayed countdown between four-second reads. A retry of the same answer returns success without adding another row. A conflicting answer, an unknown event or a new pick after cutoff is rejected. Existing credit, trading and resolution paths have no dependency on these tables.
+
+The [Nigeria view](../web/src/Nigeria.tsx) measures activity from saved local picks. Trending uses the last 24 hours, movers rank the absolute difference between the last two 24-hour counts and following counts people you follow who picked each question. Zero activity produces an empty state. New covers seven days from publication. Closing soon puts the nearest open cutoff first. Daily progress counts new picks since midnight in Lagos up to three, bounded by remaining questions. Previously answered questions cannot be replayed for progress. Once the catalogue is exhausted, more editorial questions are required.
+
+Joining the circle makes a local username discoverable and lets followers infer participation in particular questions, including prior picks. Only the author receives their answer and timestamp through the API. Leaving removes followers. Aggregate participation is visible regardless of membership.
+
+### Editorial sources checked 27 December 2026
+
+The [story catalogue](../web/src/NigeriaStories.ts) is maintained by hand. Sources provide context, not outcome certification. All thresholds, questions and pick deadlines are editorial choices. Recheck schedules, eligibility and links before adding or extending coverage. Add a fresh event ID by migration and a matching story with local illustrative artwork. Never repurpose an answered ID or rely on a browser countdown to enforce the cutoff.
+
+- [CAF draw and tournament dates, 19 May 2026](https://www.cafonline.com/afcon/news/the-road-to-east-africa-mapped-out-the-qualifier-draw-for-the-totalenergies-caf-africa-cup-of-nations-pamoja-2027-concluded/) and [FIFA Brazil 2027 tournament guide](https://www.fifa.com/en/tournaments/womens/womensworldcup/brazil-2027/articles/everything-you-need-to-know).
+- [NGX weekly report, 24 December 2026](https://doclib.ngxgroup.com/market_data-site/other-market-information-site/Week%20Market%20Report/Weekly%20Market%20Report%20for%20the%20Week%20Ended%2024-12-2026.pdf#page=2) and [CBN meeting calendar for 2027](https://www.cbn.gov.ng/MonetaryPolicy/calendar.html).
+- [Recording Academy nominee profiles, 22 December 2026](https://www.grammy.com/news/2027-grammys-nominations-best-african-music-performance-nominees/).
+- [INEC election calendar for 2027](https://www.inecnigeria.org/elections/calendar/).

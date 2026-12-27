@@ -22,6 +22,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
   const recovery = await recoveryContext.newPage();
   const reviewer = await reviewerContext.newPage();
   try {
+    expect((await trader.request.get('/api/discovery')).status()).toBe(401);
     expect((await trader.request.get('/api/staff/pilot/reconciliation')).status()).toBe(401);
     expect((await trader.request.get('/api/staff/pilot/metrics')).status()).toBe(401);
     expect((await trader.request.get(liquidity)).status()).toBe(401);
@@ -270,6 +271,11 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await trader.getByRole('button', { name: 'Sign in' }).click();
     await expect(trader.getByTestId('available')).toHaveText('1,000');
     await expect(trader.getByRole('main')).toBeFocused();
+    await expect(trader.getByRole('link', { name: 'Nigeria' })).toHaveCount(0);
+    expect((await trader.request.get('/api/discovery')).status()).toBe(403);
+    expect((await operator.request.get('/api/discovery')).status()).toBe(403);
+    expect((await trader.request.post('/api/discovery/pick/afcon-27',
+      { headers: await csrf(trader.request), data: { value: true } })).status()).toBe(403);
     const catalogue = trader.getByRole('region', { name: 'Market catalogue' });
     await expect(catalogue.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
     const permittedMarkets = catalogue.getByRole('button').and(catalogue.locator('.event'));

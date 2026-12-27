@@ -80,6 +80,7 @@ class LocalSecurity {
                         .requestMatchers("/api/staff/pilot/resume").denyAll()
                         .requestMatchers("/api/staff/pilot", "/api/staff/pilot/**").hasRole("PILOT_OPERATOR")
                         .requestMatchers("/api/session/me").authenticated()
+                        .requestMatchers("/api/discovery", "/api/discovery/**").hasRole("TRADER")
                         .requestMatchers("/api/portfolio/preferences", "/api/portfolio/updates")
                         .hasAnyRole("TRADER", "PILOT_TRADER")
                         .requestMatchers("/api/markets/**", "/api/portfolio", "/api/portfolio/activity", "/api/portfolio/history", "/api/portfolio/settlements")
