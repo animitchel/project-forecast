@@ -78,3 +78,7 @@ Inspect a fill by tapping the chart or moving the pointer. Use the range input w
 ### Dark-first discovery
 
 Verify dark mode on initial load and reload, then switch to light using the sun button. Use the previous and next buttons or a horizontal swipe to browse open results. Check that long questions leave the controls in place, and that swiping never opens the order ticket. Use a card’s bookmark without opening the market. Check the pressed state after confirmation and verify that removing the last saved result returns keyboard focus to search. See the [discovery requirements](INTERNAL_PRODUCT.md#dark-first-discovery-refinement).
+
+### Personal discovery checks
+
+Use Enter to toggle For you and verify pressed states for topics, a visible ranking reason and a return to default ordering after reload. At 320px check the three shortcuts, selected control contrast on hover, both team names and the penalty result. In Activity, tab into a long stream and scroll it with the keyboard. Check the empty session, observed changes, watchlist filtering and recovery after a failed read. Confirm reduced motion suppresses topic and scorecard transitions. See the [visual tests](../web/tests/visual.spec.ts).

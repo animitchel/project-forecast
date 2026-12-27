@@ -271,6 +271,15 @@ test('mobile watchlist shows observed changes only and resets after a failed rea
   await assertReflow(page);
   await page.getByRole('button', { name: 'Updates' }).click();
   await expect(page.locator('.catch-up a')).toHaveAttribute('href', '#market/sample');
+  const entries = page.locator('.activity-stream li');
+  await expect(entries).toHaveCount(2);
+  await page.getByRole('checkbox', { name: 'Watchlist only' }).check();
+  await expect(entries).toHaveCount(1);
+  market.volume = 3;
+  await expect(entries).toHaveCount(2, { timeout: 10_000 });
+  await expect(entries.first()).toContainText('1 share traded');
+  await expect(entries.last()).toContainText('YES ask 45 → 48');
+  await assertReflow(page);
   await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
   failed = true;
   await expect(page.getByRole('alert')).toContainText('Market information may be stale', { timeout: 10_000 });
@@ -327,4 +336,40 @@ test('spotlight respects filters and saves only after confirmation', async ({ pa
   await expect(page.getByRole('searchbox')).toBeFocused();
   await expect(page.getByText('Your watchlist is empty')).toBeVisible();
   expect(writes).toEqual([true, true, false]);
+});
+
+test('personal topics reorder open markets and scores stay separate from trading', async ({ page }) => {
+  test.setTimeout(60_000);
+  const base = { automatic: true, status: 'OPEN', volume: 0, yesAsk: null, noAsk: null };
+  await page.route('**/api/markets', route => route.fulfill({ json: [
+    { ...base, id: 'fictional-award', question: 'Film award?', category: 'ENTERTAINMENT', closesAt: '2098-01-01T00:00:00Z' },
+    { ...base, id: 'fictional-final', question: 'Cup final?', category: 'SPORTS', closesAt: '2099-01-01T00:00:00Z' },
+  ] }));
+  await page.route('**/api/portfolio/preferences', route => route.fulfill({ json: {
+    watched: ['fictional-final'], settings: { showBalances: true, showGuide: false },
+  } }));
+  await openCatalogue(page);
+  await resize(page, 320);
+  const lead = page.locator('.lead');
+  const personal = page.getByRole('button', { name: 'For you', exact: true });
+  await expect(lead).toContainText('Film award?');
+  await personal.press('Enter');
+  await expect(lead).toContainText('On your watchlist');
+  await expect(lead.locator('img')).toHaveAttribute('src', '/images/foxes.webp');
+  await page.getByRole('button', { name: '+ Entertainment' }).click();
+  await expect(lead).toContainText('Film award?');
+  await assertReflow(page);
+  await assertAccessible(page, 'selected topic');
+  await page.getByRole('link', { name: 'Scores' }).click();
+  await expect(page.locator('.scoreboard a')).toHaveCount(2);
+  await expect(page.locator('.scoreboard button')).toHaveCount(0);
+  await assertReflow(page);
+  await page.getByRole('button', { name: 'Dark theme' }).click();
+  await assertAccessible(page, 'light scorecards');
+  await page.getByRole('button', { name: 'Markets', exact: true }).click();
+  await personal.click();
+  await expect(lead).toContainText('Film award?');
+  await page.reload();
+  await personal.click();
+  await expect(lead).toContainText('On your watchlist');
 });
