@@ -79,6 +79,16 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fix reported"):
             self.check()
 
+    def test_fix_version_without_fixed_state(self):
+        self.image["matches"][0]["vulnerability"]["fix"]["versions"] = ["2"]
+        with self.assertRaisesRegex(ValueError, "fix reported"):
+            self.check()
+
+    def test_priority_reduction_requires_review(self):
+        self.image["matches"][0]["vulnerability"]["severity"] = "Medium"
+        with self.assertRaisesRegex(ValueError, "inventory changed"):
+            self.check()
+
     def test_same_count_priority_drift(self):
         self.image["matches"][0]["vulnerability"]["severity"] = "Critical"
         with self.assertRaisesRegex(ValueError, "inventory changed"):
