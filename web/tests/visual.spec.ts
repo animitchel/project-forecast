@@ -53,8 +53,8 @@ test('catalogue keeps its layout on hover, keyboard focus and theme changes', as
     }
     // Compare pixels from this browser only. Never attach the page or log its contents.
     await page.mouse.move(0, 0);
-    const light = await filters.screenshot();
-    for (const dark of [false, true]) {
+    const initialDark = await filters.screenshot();
+    for (const dark of [true, false]) {
       await expect(theme).toHaveAttribute('aria-pressed', String(dark));
       await page.mouse.move(0, 0);
       const resting = await layout();
@@ -67,7 +67,7 @@ test('catalogue keeps its layout on hover, keyboard focus and theme changes', as
       await theme.click();
       await page.mouse.move(0, 0);
       await expect(theme).toHaveAttribute('aria-pressed', String(!dark));
-      expect(light.equals(await filters.screenshot()), 'Filter pixels after theme change at ' + width).toBe(dark);
+      expect(initialDark.equals(await filters.screenshot()), 'Filter pixels after theme change at ' + width).toBe(!dark);
     }
   }
 });
@@ -77,7 +77,7 @@ test('participant views reflow in both themes without placing an order', async (
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   const theme = page.getByRole('button', { name: 'Dark theme' });
-  for (const dark of [false, true]) {
+  for (const dark of [true, false]) {
     await expect(theme).toHaveAttribute('aria-pressed', String(dark));
     for (const width of widths) await resize(page, width);
     await theme.click();
@@ -88,8 +88,8 @@ test('participant views reflow in both themes without placing an order', async (
     if (request.method() !== 'GET') writes.push(request.method());
   });
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  for (const dark of [false, true]) {
-    if (dark) await theme.click();
+  for (const dark of [true, false]) {
+    if (!dark) await theme.click();
     await expect(theme).toHaveAttribute('aria-pressed', String(dark));
     for (const [view, ready] of [['Portfolio', '.orders'], ['Updates', 'main .card'], ['Account', '.choices'],
       ['Markets', '.lead']] as const) {
@@ -244,4 +244,87 @@ test('an uncertain order keeps the same explicit retry across navigation', async
   await expect(page.getByRole('alert')).toContainText('Check the submitted fields');
   expect(attempts).toBe(2);
   expect(sameKey).toBe(true);
+});
+
+test('mobile watchlist shows observed changes only and resets after a failed read', async ({ page }) => {
+  test.setTimeout(55_000);
+  await page.setViewportSize({ width: 320, height: 780 });
+  const market = {
+    id: 'sample', question: 'Will the fictional cup finish tonight?', category: 'SPORTS',
+    status: 'OPEN', automatic: true, volume: 0, yesAsk: 45, noAsk: null,
+    closesAt: new Date(Date.now() + 3_600_000).toISOString(),
+  };
+  let failed = false;
+  await page.route('**/api/markets', route => failed ? route.fulfill({ status: 503, json: {} })
+    : route.fulfill({ json: [market, { ...market, id: 'other', question: 'Another market?' }] }));
+  await page.route('**/api/portfolio/preferences', route => route.fulfill({ json: {
+    watched: ['sample'], settings: { showBalances: true, showGuide: true, tradeUpdates: true, resolutionUpdates: true },
+  } }));
+  await openCatalogue(page);
+  await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+  await expect(page.locator('.event')).toHaveCount(1);
+  await expect(page.locator('.movement')).toHaveCount(0);
+  await expect(page.locator('.countdown')).toContainText('Closes in');
+  market.yesAsk = 48;
+  market.volume = 2;
+  await expect(page.locator('.movement')).toContainText('YES ask 45 → 48 · 2 shares traded', { timeout: 10_000 });
+  await assertReflow(page);
+  await page.getByRole('button', { name: 'Updates' }).click();
+  await expect(page.locator('.catch-up a')).toHaveAttribute('href', '#market/sample');
+  await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+  failed = true;
+  await expect(page.getByRole('alert')).toContainText('Market information may be stale', { timeout: 10_000 });
+  await expect(page.locator('.movement, .countdown')).toHaveCount(0);
+  market.yesAsk = 51;
+  failed = false;
+  await expect(page.locator('.quotes')).toContainText('51', { timeout: 10_000 });
+  await expect(page.locator('.movement')).toHaveCount(0);
+});
+
+test('spotlight respects filters and saves only after confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const base = {
+    category: 'SPORTS', automatic: true, volume: 0, yesAsk: null, noAsk: null,
+    closesAt: '2100-01-01T00:00:00Z', status: 'OPEN',
+  };
+  await page.route('**/api/markets', route => route.fulfill({ json: [
+    { ...base, id: 'east', question: 'East cup?' },
+    { ...base, id: 'west', question: 'West cup?' },
+    { ...base, id: 'past', question: 'Past cup?', status: 'CLOSED' },
+  ] }));
+  await page.route('**/api/portfolio/preferences', route => route.fulfill({ json: {
+    watched: [], settings: { showBalances: true, showGuide: true, tradeUpdates: true, resolutionUpdates: true },
+  } }));
+  const writes: boolean[] = [];
+  await page.route('**/api/markets/west/watch', route => {
+    writes.push(route.request().postDataJSON().saved);
+    return route.fulfill({ status: writes.length === 1 ? 503 : 204 });
+  });
+  await openCatalogue(page);
+  const next = page.getByRole('button', { name: 'Next featured market' });
+  const lead = page.locator('.lead');
+  await expect(lead).toContainText('No offers yet');
+  await expect(page.locator('.countdown')).toHaveCount(0);
+  await next.press('Enter');
+  await expect(next).toBeFocused();
+  await expect(lead).toContainText('West cup?');
+  await next.press('Enter');
+  await expect(lead).toContainText('East cup?');
+  await page.getByRole('button', { name: 'Previous featured market' }).click();
+  await expect(lead).toContainText('West cup?');
+  await expect(page.locator('.event')).toHaveCount(3);
+  const save = page.locator('.spotlight .bookmark');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('Reload preferences');
+  await expect(save).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Reload preferences' }).click();
+  await save.click();
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+  await expect(next).toHaveCount(0);
+  await expect(lead).toContainText('West cup?');
+  await save.press('Enter');
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await expect(page.getByText('Your watchlist is empty')).toBeVisible();
+  expect(writes).toEqual([true, true, false]);
 });

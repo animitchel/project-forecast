@@ -68,3 +68,13 @@ Local Vite production builds measured 341.95 kB of initial JavaScript (102.23 kB
 In a synthetic Chromium session on `34dc4a3`, a second Enter in Price attempted to place the order. The walkthrough intercepted the request locally. A failed portfolio refresh left the previous balance visible on market detail without a warning. A past acceptance notice followed the trader into Portfolio. At 375 × 780, the bottom navigation covered part of Save preferences at initial Account entry.
 
 The [walkthrough criteria](INTERNAL_PRODUCT.md#participant-walkthrough-acceptance-criteria) cover the corrections. Exercise Enter, Tab and explicit placement in the [pilot keyboard journey](../web/tests/pilot.spec.ts). Check order feedback in the [trading journey](../web/tests/trading.spec.ts). Check mobile action geometry, interrupted reads, access denial, recovery and an intercepted retry in the [visual suite](../web/tests/visual.spec.ts). Physical devices and assistive technology still require the [separate review](DEVICE_REVIEW.md).
+
+### Participant redesign checks
+
+On narrow screens, activate Filters to reach category, state, sorting and the saved-only checkbox. Check its expanded state, active count and the clear action with a keyboard. The Watchlist navigation button opens the saved-only catalogue directly. Compare the announced cutoff with its UTC text. The relative clock uses device time and does not govern order acceptance.
+
+Inspect a fill by tapping the chart or moving the pointer. Use the range input with arrows, Home and End to verify the same ordered fills. Trade history remains available as text. Under reduced motion, check that zoom, path drawing, balance movement and sheet entry stop while data still refreshes. Confirm movement labels disappear on a failed read and that recovery starts a new comparison. Use the [participant redesign criteria](INTERNAL_PRODUCT.md#participant-redesign-acceptance-criteria) and retain the physical-device review.
+
+### Dark-first discovery
+
+Verify dark mode on initial load and reload, then switch to light using the sun button. Use the previous and next buttons or a horizontal swipe to browse open results. Check that long questions leave the controls in place, and that swiping never opens the order ticket. Use a card’s bookmark without opening the market. Check the pressed state after confirmation and verify that removing the last saved result returns keyboard focus to search. See the [discovery requirements](INTERNAL_PRODUCT.md#dark-first-discovery-refinement).

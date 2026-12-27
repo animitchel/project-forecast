@@ -71,8 +71,8 @@ export function Guide() {
       </fieldset>
       <dl aria-live="polite" aria-atomic="true">
         <div><dt>Cost</dt><dd>80</dd></div>
-        <div><dt>Payout</dt><dd>{payouts[result]}</dd></div>
-        <div><dt>Net change</dt><dd>{net > 0 ? '+' : ''}{net}</dd></div>
+        <div><dt>Payout</dt><dd key={result}>{payouts[result]}</dd></div>
+        <div><dt>Net change</dt><dd key={net}>{net > 0 ? '+' : ''}{net}</dd></div>
       </dl>
       <small>Virtual credits only. This example places no orders.</small>
     </div>
@@ -101,7 +101,7 @@ export function Account({ preferences, username }: { preferences: ReturnType<typ
       if (dirty) setSaved(await preferences.save(draft));
     }}>
       <h2>Preferences for {username}</h2>
-      <p className="muted">These settings affect only this account. Orders and records stay unchanged.</p>
+      <p className="muted">Choose what you see when you visit. These settings apply only to your account.</p>
       {groups.map(([title, options]) => <fieldset key={title} disabled={preferences.busy}>
         <legend>{title}</legend>
         {options.map(([name, label, hint]) => <label className="check" key={name}>
@@ -126,11 +126,11 @@ export function Updates() {
   const { value, error } = useRead<Notice[]>('/portfolio/updates', 0);
   return <section className="card">
     <h2>Recent updates</h2>
-    <p>Up to 25 recent events from your trades, challenges and watched markets. Change what appears here in
-      <a href="#account"> Account</a>. Check each market for the current decision and deadline.</p>
+    <p className="muted">Your last 25 trade, challenge and watchlist updates. Choose what appears in
+      <a href="#account"> Account</a>. Open a market for its current decision and deadline.</p>
     {error && <p role="alert">Updates unavailable. {error}</p>}
     {!error && (!value ? <p>Loading updates…</p> : !value.length ? <p>No updates to show.</p> :
-      <ol className="updates">{value.map((item, i) => <li key={i}>
+      <ol className="updates">{value.map((item, i) => <li key={item.marketId + item.occurredAt + i}>
         <a href={'#market/' + item.marketId}>{item.question}</a>
         <strong>{item.message}</strong><time className="muted" dateTime={item.occurredAt}>{date(item.occurredAt)}</time>
       </li>)}</ol>)}

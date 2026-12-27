@@ -113,3 +113,19 @@ On each architecture the patch removed 77 of 464 pairs and introduced zero. The 
 The [Debian tracker](https://security-tracker.debian.org/tracker/data/json) snapshot retrieved 19 December, SHA-256 `88f16f910de36f8434613e64882a1446d881c80ea86ecc1e69ddb7b13fffa543`, listed all 387 pairs as open for Trixie. The newly flagged embedded database library is installed. No direct references surfaced in application sources, Maven configuration or database setup. Indirect runtime exposure remains unresolved.
 
 Retain all findings as open for internal synthetic verification only. Recheck before pilot review and on advisory or usage changes. Follow the [signed refresh procedure](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) when a fix is available. Independent sign-off remains pending.
+
+## PRs #73 and #74 inventory review
+
+### Acceptance criteria
+
+Require the same pinned base and recipe, both architectures, a single fresh advisory archive, no added pairs, no reported priority fixes and identical inventories. Reconcile the prior fingerprint and verify Debian status before updating the reference. Reject new fixes even if only a version is reported. Continue rejecting drift in either direction.
+
+### Evidence on 27 December 2026
+
+Reproduced the [hosted ARM64 failure](https://github.com/animitchel/project-forecast/actions/runs/52042426396/job/161141132206) privately. Grype 0.122.1 used the 06:18:46 UTC [Anchore archive](https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.11_2026-12-23T00:18:54Z_1798352326.tar.zst), SHA-256 `c44db1129bc754f6cd6534a80e6296f3853c4adb62853f6032b5469856e77a75`. Compared the pinned bases to uncached native ARM64 and cross-built AMD64 images. Both passed config, layer and recipe checks. The original verifier rejected each for priority inventory drift.
+
+On each platform the existing patch removed 77 of 501 package/advisory pairs and introduced zero. The remaining 424 covered 183 IDs. Package names, versions, source names, advisory IDs, severity and fix states agreed across platforms. The priority inventory contained 9 Critical and 114 High pairs across 39 IDs. Removing the nine additional High rows across four IDs reproduced the 19 December fingerprint exactly. No priority fix was reported. Lower-severity changes were not individually reconstructed.
+
+The [Debian security tracker](https://security-tracker.debian.org/tracker/data/json) snapshot retrieved 27 December, SHA-256 `72b9615774b5bfe3e1951b98ce1a6a59b0cd8a550a1dd3b47b1e560b13d9f256`, listed all 424 pairs as open for Trixie. Review of application and database setup found no explicit use of the affected key administration, full-text index, certificate extension or character converter features. Indirect library exposure remains unresolved.
+
+This refresh records open findings for internal synthetic checks only. It grants no risk acceptance or pilot clearance. Keep the [signed refresh procedure](LOCAL_DATABASE_SECURITY.md#refreshing-the-database-image) and repeat verification on fix availability or usage changes. Independent sign-off remains pending.

@@ -205,3 +205,18 @@ On long portfolios, bound the height of secondary tables and keep them keyboard 
 - Test the production build with synthetic accounts, both themes, keyboard, touch emulation, a failed refresh and the full trading and settlement journeys. Keep physical device and screen reader sign-off separate.
 - Clear completed action notices on navigation so a prior market's action does not appear to belong to a different screen. Keep uncertain outcomes and their retry controls available across navigation.
 - At 375 × 780, keep Save preferences and Discard changes fully above the bottom navigation on initial Account entry in both themes. Preserve 44px controls, wrapping and access at narrower widths.
+
+## Participant redesign acceptance criteria
+
+- Give the first open question visual priority. Keep search, category, state, sort and watchlist filters reachable, including on empty results. Give saved markets a direct navigation destination.
+- Compare only successful, consecutive catalogue reads in this signed-in session. Show the latest observed change per visible market, distinguish asks from executions and clear comparisons on failure. Use the returned cutoff for relative time and retain UTC. Never simulate demand.
+- Let participants inspect ordered fills by pointer and keyboard. Keep order review, mobile sheet, cancellation and eligibility unchanged.
+- Show credit allocation from the existing balance snapshot, preserve balance privacy and make recent updates easy to scan. Keep onboarding examples isolated from orders. Retain all sign-in, MFA and preference controls.
+- Check both themes, reduced motion, keyboard access, contrast and reflow from 320 to 1920 pixels. Keep first-screen order actions accessible. Use local art, no new tracking, feeds or persistent browser state.
+
+### Dark-first discovery refinement
+
+- Paint the dark theme before React loads. Light remains selectable for the page lifetime. A reload returns to dark. Check the entry page and all participant screens in both themes.
+- Lead with the first sorted open question until the reader chooses another. Allow previous, next and touch swipes among open filtered results without duplicate cards, automatic rotation or new book requests. Reset that choice on filter changes. Keep closed or unavailable stories out of the lead.
+- Display absolute cutoffs, with a countdown only in the final seven days. Distinguish missing asks from prices and provide a clear path into empty markets.
+- Save or remove a market from its card using the existing authenticated preference command. Show confirmed state only, keep keyboard focus usable after removal and never submit orders from discovery.

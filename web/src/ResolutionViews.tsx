@@ -65,6 +65,9 @@ export function TraderResolution({ marketId, closed }: { marketId: string; close
   const active = proposals[0];
   return <section className="card resolution">
     <h2>Resolution</h2>
+    {!result.error && active?.finalizedAt && <p className="decision" role="status">
+      Final outcome <strong>{active.outcome}</strong>
+    </p>}
     {result.error && <p className="error" role="alert">Resolution could not refresh. Submission is paused
       until the latest proposal is available. {result.error}</p>}
     {!terms ? <p className="muted">This legacy market has no published settlement terms and is excluded from automated settlement.</p>
