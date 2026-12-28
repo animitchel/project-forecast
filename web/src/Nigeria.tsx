@@ -1,23 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, post } from './api';
 import { Icon } from './Icon';
 import { categories, useRead } from './read';
 import { stories, type Story } from './NigeriaStories';
+import { Achievements, BadgeNotice, collection } from './Achievements';
+import { Profiles, SocialDialog, type SocialPanel } from './PracticeSocial';
+import { PracticeNews, type Bulletin, type NewsFeed } from './PracticeNews';
+import { lagosDay } from './intelligence';
 import './nigeria.css';
 
 type Entry = {
   id: string; publishedAt: string; cutoff: string; answer: boolean | null; pickedAt: string | null;
+  outcome: boolean | null; sourceUrl: string | null;
   total: number; recent: number; prior: number; following: number;
 };
+type Score = { name: string; rank: number; points: number; outOf: number };
 type Board = {
+  performance: { current: number; best: number; listed: boolean; accuracy: Score[]; streaks: Score[] };
   now: string; visible: boolean; people: { name: string; followed: boolean }[]; events: Entry[];
 };
 type Card = Entry & Story;
 const day = 86400000;
-const lagosDay = (ms: number) => Math.floor((ms + 3600000) / day);
 const stamp = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' });
 const views = {
   Explore: 'Real events. Practice picks. No stakes or prizes.',
+  'Daily brief': 'Personalised coverage from reviewed sources · Practice only',
+  News: 'Reviewed updates and curated reports. Commentary is separate from reviewed results.',
+  Profiles: 'Meet participants in this local simulation.',
+  Performance: 'All-time practice picks · Local simulation only · No prizes',
   'Trending in Nigeria': 'Most picks in this local simulation over the past 24 hours.',
   'Closing soon': 'Open questions in order of cutoff. All times are West Africa Time.',
   'Biggest movers': 'Change in local pick counts over the last 24 hours compared with the previous 24.',
@@ -54,7 +64,9 @@ function remaining(ms: number) {
     .map(value => String(value).padStart(2, '0')).join(':') + ' left';
 }
 
-function Question({ item, now, view, busy, save }: {
+function Question({ item, now, view, busy, save, open, latest }: {
+  latest?: Bulletin;
+  open(panel: SocialPanel): void;
   item: Card; now: number; view: View; busy: boolean; save(path: string, value: boolean): Promise<void>;
 }) {
   const [choice, choose] = useState<boolean>();
@@ -74,9 +86,17 @@ function Question({ item, now, view, busy, save }: {
       <h2 id={'ng-' + item.id}>{item.title}</h2>
       <p>{item.context}</p>
       <a className="ng-source" href={item.url} target="_blank" rel="noreferrer">{item.source} ↗</a>
+      {latest && <details className="ng-latest">
+        <summary>{latest.breaking ? 'Breaking' : latest.unread ? 'New update' : 'Latest update'} · {latest.headline}</summary>
+        <p>{latest.summary}</p><p>{latest.insight}</p>
+        <a href={latest.url} target="_blank" rel="noreferrer">{latest.publisher} · {latest.sourceDate} ↗</a>
+      </details>}
       <div className="ng-cutoff"><time dateTime={item.cutoff}>Cutoff {stamp.format(cutoff(item))} WAT</time>
         <b className={left > 0 && left < 7 * day ? 'ng-soon' : ''}>{remaining(left)}</b></div>
-      {item.answer !== null ? <div className="ng-saved">✓ You picked {item.answer ? 'Yes' : 'No'}</div> :
+      {item.answer !== null ? <div className="ng-saved">✓ You picked {item.answer ? 'Yes' : 'No'}
+        {item.id === 'falcons-27' ? ' · Withdrawn' : item.outcome === null ? ' · Pending' : <> · {item.answer === item.outcome ? 'Correct' : 'Incorrect'}
+          <br /><a href={item.sourceUrl!} target="_blank" rel="noreferrer">Result · {item.outcome ? 'Yes' : 'No'} ↗</a></>}
+      </div> :
         left > 0 && <div className="ng-choices" role="group" aria-label={item.title}>
           {choice === undefined ? <>
             <button disabled={busy} onClick={() => choose(true)}>Yes</button>
@@ -88,14 +108,78 @@ function Question({ item, now, view, busy, save }: {
             <button disabled={busy} onClick={() => choose(undefined)}>Cancel</button>
           </>}
         </div>}
+      <div className="ng-actions">
+        <button onClick={() => open({ item, share: false })}>Discuss</button>
+        {item.answer !== null && <button onClick={() => open({ item, share: true })}>Share card</button>}
+      </div>
     </div>
   </article>;
 }
 
-export default function Nigeria() {
+const days = (n: number) => n + (n === 1 ? ' day' : ' days');
+const rate = (correct: number, total: number) => total ? Math.round(correct * 1000 / total) / 10 + '%' : '—';
+
+function personalStats(board: Board) {
+  const picks = board.events.filter(e => e.answer !== null);
+  const pending = picks.filter(e => e.outcome === null && e.id !== 'falcons-27').length;
+  const scored = picks.filter(e => e.outcome !== null);
+  const correct = scored.filter(e => e.answer === e.outcome).length;
+  return { picks, pending, scored, correct, awards: collection({ picks: picks.length, correct, best: board.performance.best }) };
+}
+
+function Performance({ board, stats, busy, toggle, history }: {
+  stats: ReturnType<typeof personalStats>;
+  board: Board; busy: boolean; toggle(): void; history(): void;
+}) {
+  const { current, best, listed, accuracy, streaks } = board.performance;
+  const { picks, scored, correct, awards } = stats;
+  return <>
+    <section className="card ng-stats">
+      <h2>Your performance</h2>
+      <dl>
+        <div><dt>Current streak</dt><dd>{days(current)}</dd></div>
+        <div><dt>Best streak</dt><dd>{days(best)}</dd></div>
+        <div><dt>Accuracy</dt><dd>{rate(correct, scored.length)}</dd></div>
+        <div><dt>Correct</dt><dd>{correct} / {scored.length}</dd></div>
+        <div><dt>Pending</dt><dd>{stats.pending}</dd></div>
+      </dl>
+      <p>One pick a day keeps your streak going. Missing a full Lagos day resets it.
+        Only reviewed results count towards accuracy.</p>
+      <button onClick={history}>Review my picks ({picks.length})</button>
+    </section>
+    <Achievements {...awards} />
+    <section className="card ng-stats">
+      <h2>Leaderboards</h2>
+      <p>Joining shares your username, current streak and accuracy counts with local traders.
+        Score changes may reveal individual answers. You can leave both lists at any time.</p>
+      <button disabled={busy} onClick={toggle}>{listed ? 'Leave leaderboards' : 'Join leaderboards'}</button>
+      <div className="ng-ranks">
+        {(['Accuracy', 'Current streak'] as const).map(label => {
+          const byRate = label === 'Accuracy';
+          const rows = byRate ? accuracy : streaks;
+          return <div key={label}>
+            <h3>{label}</h3>
+            <p>{byRate ? 'At least 3 reviewed picks' : 'Picked today or yesterday'}</p>
+            {rows.length ? <ol>{rows.map(row => <li key={row.name}>
+              <strong>#{row.rank}</strong><span>{row.name}</span>
+              <b>{byRate ? rate(row.points, row.outOf) + ' · ' + row.points + '/' + row.outOf : days(row.points)}</b>
+            </li>)}</ol> : <p>No qualifying traders yet.</p>}
+          </div>;
+        })}
+      </div>
+    </section>
+  </>;
+}
+
+export default function Nigeria({ topics, setTopics, feed, initialNews, refreshNews, failed }: {
+  topics: string[]; setTopics(topics: string[]): void;
+  feed?: NewsFeed; initialNews: boolean; refreshNews(): void; failed: boolean;
+}) {
   const [revision, reload] = useState(0);
   const { value, error } = useRead<Board>('/discovery', revision);
-  const [view, select] = useState<View>('Explore');
+  const stats = useMemo(() => value && personalStats(value), [value]);
+  const [panel, open] = useState<SocialPanel>();
+  const [view, select] = useState<View>(initialNews ? 'News' : 'Explore');
   const [category, filter] = useState('');
   const [query, search] = useState('');
   const [busy, setBusy] = useState(false);
@@ -117,7 +201,10 @@ export default function Nigeria() {
     setFailure('');
     setNotice('');
     try {
-      await post('/discovery/' + path, { value: answer });
+      const read = path.startsWith('news/read/');
+      await post('/discovery/' + path, read ? undefined : { value: answer });
+      if (path.startsWith('news/')) refreshNews();
+      if (read) { setNotice('Marked as read.'); return; }
       setNotice(path.startsWith('pick/') ? 'Saved your ' + (answer ? 'Yes' : 'No') + ' pick.' : 'Preferences saved.');
     } catch (e) {
       setFailure(errorMessage(e));
@@ -128,7 +215,7 @@ export default function Nigeria() {
     }
   }
   if (error) return <p role="alert">Nigeria is unavailable. {error} Retrying…</p>;
-  if (!value) return <p role="status">Loading Nigeria…</p>;
+  if (!value || !stats) return <p role="status">Loading Nigeria…</p>;
   const now = Date.parse(value.now) + (clock.server === value.now ? clock.elapsed : 0);
   const entries = Array.from(stories).flatMap(([id, story]) => {
     const entry = value.events.find(m => m.id === id);
@@ -150,12 +237,12 @@ export default function Nigeria() {
   return <section className="ng" aria-label="Nigeria discovery">
     <div className="ng-toolbar">
       <a href="#markets"><Icon name="Back" /> Exchange</a>
-      <label><Icon name="Search" /><input type="search" placeholder="Search Nigeria" aria-label="Search Nigeria"
+      {view !== 'Performance' && view !== 'Profiles' && view !== 'Daily brief' && <><label><Icon name="Search" /><input type="search" placeholder="Search Nigeria" aria-label="Search Nigeria"
         value={query} onChange={e => search(e.target.value)} /></label>
       <select aria-label="Filter by topic" value={category} onChange={e => filter(e.target.value)}>
         <option value="">All topics</option>
         {categories.map(c => <option key={c}>{c}</option>)}
-      </select>
+      </select></>}
       <button className="ng-goal" aria-pressed={view === 'Daily challenge'} onClick={() => switchTo('Daily challenge')}>
         <Icon name="Cup" /> Daily challenge
         <strong key={today}>{!goal ? 'All picked' : today >= goal ? 'Complete' : today + ' / ' + goal}</strong>
@@ -172,6 +259,7 @@ export default function Nigeria() {
       <div>
         <h2>{!goal ? 'You’re all caught up' : today >= goal ? 'Challenge complete' :
           today === 0 ? 'What’s your first call today?' : goal - today === 1 ? 'One more pick to go' : 'Keep going'}</h2>
+        <b>Current streak · {days(value.performance.current)}</b>
         <p>{!goal ? 'Check back when new questions open.' : views[view]}</p>
       </div>
       {goal > 0 && <div>
@@ -192,10 +280,20 @@ export default function Nigeria() {
           void save('follow/' + encodeURIComponent(person.name), !person.followed)}>
           {person.followed ? 'Unfollow' : 'Follow'}</button></div>)}
     </section>}
+    {failed && <p role="alert">Scheduled updates and alerts unavailable. Retrying…</p>}
+    {view !== 'News' && feed?.updates.some(u => u.unread) && <button className="ng-news-alert"
+      onClick={() => switchTo('News')}>Unread news alerts ({feed.updates.filter(u => u.unread).length})</button>}
     {failure && <p role="alert" className="error">{failure}</p>}
     <div className="ng-notice" role="status">{notice}</div>
-    {shown.length ? <div className="ng-grid">
-      {shown.map(item => <Question key={view + item.id} item={item} view={view} now={now} busy={busy} save={save} />)}
+    <BadgeNotice {...stats.awards} />
+    {panel && <SocialDialog panel={panel} close={() => open(undefined)} />}
+    {view === 'News' || view === 'Daily brief' ? <PracticeNews key={view} brief={view === 'Daily brief'}
+      topics={topics} setTopics={setTopics} manage={() => switchTo('News')} feed={feed} save={save} busy={busy} entries={entries} now={now} category={category} query={query}
+      open={title => { switchTo('Explore'); search(title); tabs.current?.scrollIntoView({ block: 'center' }); }} />
+      : view === 'Profiles' ? <Profiles /> : view === 'Performance' ? <Performance board={value} stats={stats} busy={busy}
+      toggle={() => void save('ranking', !value.performance.listed)} history={() => switchTo('My picks')} />
+      : shown.length ? <div className="ng-grid">
+      {shown.map(item => <Question key={view + item.id} item={item} latest={feed?.updates.find(u => u.eventId === item.id && u.breaking) ?? feed?.updates.find(u => u.eventId === item.id)} open={open} view={view} now={now} busy={busy} save={save} />)}
     </div> : <div className="card ng-empty">
       <h2>{query || category ? 'No matches' : view === 'My picks' ? 'Your first pick starts here' :
         view === 'Biggest movers' ? 'No change in pick counts yet' : view === 'Following' ? 'No picks from your circle yet' :

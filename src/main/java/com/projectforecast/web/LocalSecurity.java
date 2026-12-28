@@ -84,6 +84,7 @@ class LocalSecurity {
                         .requestMatchers("/api/discovery", "/api/discovery/**").hasRole("TRADER")
                         .requestMatchers("/api/portfolio/preferences", "/api/portfolio/updates")
                         .hasAnyRole("TRADER", "PILOT_TRADER")
+                        .requestMatchers("/api/markets/*/trends", "/api/markets/*/alerts").hasRole("TRADER")
                         .requestMatchers("/api/markets/**", "/api/portfolio", "/api/portfolio/activity", "/api/portfolio/history", "/api/portfolio/settlements")
                         .hasAnyRole("TRADER", "PILOT_TRADER")
                         .requestMatchers(HttpMethod.GET, "/api/staff/liquidity-alerts").hasRole("PILOT_OPERATOR")
@@ -93,6 +94,8 @@ class LocalSecurity {
                         .hasRole("PILOT_OPERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/staff/market-liquidity", "/api/staff/market-liquidity/history",
                                 "/api/staff/market-liquidity/execution", "/api/staff/market-liquidity/sampling").hasRole("PILOT_OPERATOR")
+                        .requestMatchers("/api/staff/news", "/api/staff/news/**").hasRole("MARKET_REVIEWER")
+                        .requestMatchers("/api/staff/discussions", "/api/staff/discussions/**").hasRole("MARKET_REVIEWER")
                         .requestMatchers(HttpMethod.GET, "/api/staff/markets").hasAnyRole("MARKET_AUTHOR", "MARKET_REVIEWER")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets").hasRole("MARKET_AUTHOR")
                         .requestMatchers(HttpMethod.POST, "/api/staff/markets/*/review", "/api/staff/markets/*/open")

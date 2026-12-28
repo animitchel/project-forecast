@@ -52,6 +52,20 @@ npm run dev
 
 Open [the local exchange](http://127.0.0.1:5173/). Local setup generates separate passwords for `alice` and `bob` in the private, ignored `.forecast-local/secure-accounts.properties` file. Use separate browser profiles for the two traders. The server and browser tooling bind to loopback. Use `FORECAST_API_PORT` in both terminals if port 8080 is occupied. A fresh database or schema gives both traders 1,000 virtual credits.
 
+Open **Nigeria → Performance** to track practice picks and streaks or join the [local leaderboards](docs/INTERNAL_PRODUCT.md#phase-3-performance-acceptance-criteria). The [achievement collection](docs/INTERNAL_PRODUCT.md#phase-32-achievement-acceptance-criteria) awards private badges and titles. Accuracy needs reviewed results. Portfolio reports realised virtual credits separately.
+
+In Nigeria, open **Profiles** to list or hide a profile. Select **Share card** on a saved pick for a local PNG, or **Discuss** to submit a comment. The market reviewer handles [discussion review](docs/INTERNAL_PRODUCT.md#practice-discussion-review).
+
+Open **Nigeria → News** for curated reports and related questions. In a local exchange market, expand **Historical trends and depth** for 7 or 30 days of [trading analytics](docs/INTERNAL_PRODUCT.md#market-intelligence-operations).
+
+Open **Nigeria → Daily brief** for [personalised highlights](docs/INTERNAL_PRODUCT.md#daily-brief-and-market-sentiment). In the exchange, market detail links to related open markets. Expand **Historical trends and depth** to see buyer- and seller-initiated share volume.
+
+Save an exchange market, then open **Lists and alerts for this market** to set price and cutoff alerts. Filter saved markets in **Watchlist** and review live notifications under **Updates → [Notification centre](docs/INTERNAL_PRODUCT.md#custom-watchlists-and-notification-centre)**. Lists and rules persist across sign-ins. Live notifications last for the current tab session.
+
+The [editorial inbox](docs/INTERNAL_PRODUCT.md#news-inbox-and-publication) scans local JSON every minute. The MFA market reviewer can schedule updates in **Staff markets → News review**. Follow questions under **Nigeria → News → Manage followed questions** for private in-app alerts.
+
+**News review** also shows automatic question suggestions, breaking labels and editorial analytics. The [NewsAPI connector](docs/INTERNAL_PRODUCT.md#newsapi-operations) is disabled by default. No provider key is needed for the local inbox.
+
 For an internal phone or keyboard review, follow the [device setup and moderated tasks](docs/DEVICE_REVIEW.md). The optional `npm run review:device` command in `web` uses a separate loopback preview and requires the ordinary application with the pilot disabled.
 
 For a two-trader order book exercise, follow the [repeatable liquidity drill](docs/INTERNAL_PRODUCT.md#repeatable-liquidity-drill). The automated version runs only in the isolated browser suite.

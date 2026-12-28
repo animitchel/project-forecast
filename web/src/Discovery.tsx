@@ -1,3 +1,4 @@
+import { lists, type Rules } from './WatchRules';
 import { useEffect, useRef, useState } from 'react';
 import { Countdown, Movement, type Movements } from './MarketMotion';
 import { Icon } from './Icon';
@@ -89,9 +90,9 @@ function MarketStory({ market, spotlight, reason, open, moves, watched, error, w
   </div>;
 }
 
-export function Discovery({ markets, error, moves, watched, watch, saving, filter, change, reset, nigeria, topics, setTopics, open }: Activity & {
+export function Discovery({ markets, rules, error, moves, watched, watch, saving, filter, change, reset, nigeria, topics, setTopics, open }: Activity & {
   nigeria: boolean; topics: string[]; setTopics(topics: string[]): void;
-  markets?: Market[]; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
+  markets?: Market[]; rules?: Rules; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
 }) {
   const searchField = useRef<HTMLInputElement>(null);
   const lastBookmark = useRef<HTMLButtonElement | null>(null);
@@ -99,6 +100,9 @@ export function Discovery({ markets, error, moves, watched, watch, saving, filte
   const category = filter.get('category') ?? '';
   const state = filter.get('state') ?? '';
   const sort = filter.get('sort') ?? 'close';
+  const names = lists(rules);
+  const selected = filter.get('list') ?? '';
+  const list = names.includes(selected) ? selected : '';
   const saved = filter.get('saved') === 'yes';
   useEffect(() => {
     if (lastBookmark.current && !lastBookmark.current.isConnected && document.activeElement === document.body) {
@@ -117,7 +121,7 @@ export function Discovery({ markets, error, moves, watched, watch, saving, filte
   }
   const reasons = ['', 'From a topic on your watchlist', 'On your watchlist', 'One of your chosen topics'];
   const results = markets?.filter(m => (!category || m.category === category) && (!state || m.status === state)
-    && (!saved || watched.includes(m.id)) && m.question.toLowerCase().includes(search.trim().toLowerCase()))
+    && (!saved || (watched.includes(m.id) && (!list || rules?.[m.id]?.listNames.split(',').includes(list)))) && m.question.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => Number(b.status === 'OPEN') - Number(a.status === 'OPEN')
       || rank(b) - rank(a)
       || (sort === 'moves' ? (moves.get(b.id)?.observed ?? 0) - (moves.get(a.id)?.observed ?? 0) : 0)
@@ -189,6 +193,12 @@ export function Discovery({ markets, error, moves, watched, watch, saving, filte
           change('featured', '');
         }}>{picked ? '✓ ' : '+ '}{name}</button>;
       })}</div>
+    </section>}
+    {saved && nigeria && <section className="card" aria-label="Custom watchlists">
+      <h2>Custom watchlists</h2>
+      <p className="muted">Open a saved market and choose Lists and alerts to organise it.</p>
+      {!!names.length && <div className="list-pills">{['', ...names].map(name =>
+        <button key={name} aria-pressed={name === list} onClick={() => change('list', name)}>{name || 'All saved'}</button>)}</div>}
     </section>}
     {lead && <MarketStory {...activity} reason={reasons[rank(lead)]} market={lead} spotlight={spotlight} open={open} />}
     {!results ? <div className="catalogue-state" role={error ? 'alert' : 'status'}>

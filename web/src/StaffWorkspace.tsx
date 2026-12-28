@@ -1,3 +1,5 @@
+import { Editorial } from './Editorial';
+import { stories } from './NigeriaStories';
 import { StaffHeading, StaffQueue } from './StaffTools';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -7,6 +9,7 @@ import { categories, date, useRead } from './read';
 type Market = { id: string; category: string; question: string; closesAt: string; closed: boolean;
   state: 'DRAFT' | 'REVIEWED' | 'OPEN'; author: string; version: number; evidenceSource: string; ruleText: string;
   fallbackSource: string | null; evidenceDeadline: string | null };
+type Review = { id: string; eventId: string; state: string; body: string; author: string; submittedAt: string };
 type Audit = { marketId: string; state: Market['state']; actor: string; occurredAt: string };
 type Board = { markets: Market[]; audit: Audit[] };
 const labels = { DRAFT: 'Draft', REVIEWED: 'Reviewed', OPEN: 'Open' };
@@ -44,6 +47,7 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
   const [feedback, setFeedback] = useState<{ text: string; bad: boolean }>();
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const reviews = useRead<Review[]>(canAuthor ? undefined : '/staff/discussions', revision);
   const board = useRead<Board>('/staff/markets', revision);
 
   async function mutate(path: string, message: string, body?: unknown) {
@@ -151,5 +155,22 @@ export function StaffWorkspace({ canAuthor }: { canAuthor: boolean }) {
         })} />}
       </section>
     </div>
+    {!canAuthor && <Editorial />}
+    {!canAuthor && <section className="card" aria-label="Discussion review">
+      <h2>Discussion review</h2>
+      <p>Approve relevant, civil comments. Decline abuse, personal details, links and promotions.
+        Remove published comments that violate these rules.</p>
+      {reviews.error ? <p role="alert">{reviews.error}</p> : reviews.value?.length === 0 ?
+        <p>No comments to review.</p> : reviews.value?.map(entry => <article key={entry.id}>
+          <h3>{stories.get(entry.eventId)?.title ?? entry.eventId}</h3>
+          <strong>{entry.author} · {entry.state.toLowerCase()} · {date(entry.submittedAt)}</strong>
+          <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{entry.body}</p>
+          <div className="pager">
+            {(entry.state === 'PENDING' ? [['APPROVED', 'Approve'], ['DECLINED', 'Decline']] : [['REMOVED', 'Remove']])
+              .map(([action, label]) => <button key={action} disabled={busy} onClick={() =>
+                void mutate('/staff/discussions/' + entry.id, 'Discussion updated.', { action })}>{label} comment</button>)}
+          </div>
+        </article>)}
+    </section>}
   </section>;
 }

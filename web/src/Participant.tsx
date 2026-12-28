@@ -1,9 +1,10 @@
+import type { Rule, Rules } from './WatchRules';
 import { useEffect, useState } from 'react';
 import { api, errorMessage, post } from './api';
 import { date, useRead } from './read';
 
 type Settings = { showBalances: boolean; showGuide: boolean; tradeUpdates: boolean; resolutionUpdates: boolean };
-type Preferences = { settings: Settings; watched: string[] };
+type Preferences = { settings: Settings; watched: string[]; rules?: Rules };
 type Notice = { marketId: string; question: string; occurredAt: string; message: string };
 
 export function usePreferences() {
@@ -35,8 +36,12 @@ export function usePreferences() {
     value, busy, error,
     reload() { setError(''); setValue(undefined); setRetry(n => n + 1); },
     save: (settings: Settings) => change('/portfolio/preferences', settings, previous => ({ ...previous, settings })),
+    configure: (id: string, rule: Rule) => change('/markets/' + id + '/alerts', rule, previous => ({
+      ...previous, rules: { ...previous.rules, [id]: rule },
+    })),
     watch: (id: string, saved: boolean) => change('/markets/' + id + '/watch', { saved }, previous => ({
-      ...previous, watched: saved ? [...new Set([...previous.watched, id])] : previous.watched.filter(m => m !== id),
+      ...previous, rules: saved ? previous.rules : Object.fromEntries(Object.entries(previous.rules ?? {}).filter(([key]) => key !== id)),
+      watched: saved ? [...new Set([...previous.watched, id])] : previous.watched.filter(m => m !== id),
     })),
   };
 }

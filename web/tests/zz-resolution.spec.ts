@@ -190,6 +190,11 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await measureJourney(participant, 'receipt', winning.getByRole('cell').last());
     await assertAccessible(participant, 'mobile settlement receipts');
     for (const [page, net] of [[participant, '+40'], [alice!, '-40']] as const) {
+      const { performance } = await (await page.request.get('/api/portfolio')).json();
+      const total = performance.reduce((sum: bigint, item: { complete: boolean; net: number }) =>
+        item.complete ? sum + BigInt(item.net) : sum, 0n);
+      const formatted = total.toLocaleString('en', { signDisplay: 'exceptZero' });
+      await expect(page.getByText('Realised net · ' + formatted + ' virtual credits')).toBeVisible();
       const result = page.getByRole('region', { name: 'Performance by market' }).getByRole('row').filter({ hasText: question });
       await expect(result.getByRole('cell')).toHaveText([question, net, 'Realised result']);
     }

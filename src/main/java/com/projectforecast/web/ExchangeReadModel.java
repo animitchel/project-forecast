@@ -1,6 +1,8 @@
 package com.projectforecast.web;
 
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -45,6 +47,32 @@ class ExchangeReadModel {
         return db.sql(MARKETS + " order by category, id").param("now", OffsetDateTime.now(clock))
                 .param("pilot", pilot.isMember(actor))
                 .query(Market.class).list();
+    }
+
+    record Daily(LocalDate day, String outcome, long fills, String shares, String buyShares, String turnover, int low, int high) {}
+    record Trends(OffsetDateTime asOf, List<Daily> days) {}
+
+    public Trends trends(String id, String actor) {
+        boolean available = db.sql("""
+                select exists(select 1 from market m, trader t join web_account w on w.trader_id=t.id
+                    where t.id=:actor and t.eligible and w.role='TRADER'
+                      and m.id=:id and m.publication_state='OPEN' and not m.pilot_only)
+                """).param("id", id).param("actor", actor).query(Boolean.class).single();
+        if (!available) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var start = now.toLocalDate().minusDays(29).atStartOfDay().atOffset(ZoneOffset.UTC);
+        var days = db.sql("""
+                select (c.accepted_at at time zone 'UTC')::date as day, c.outcome,
+                       count(*) as fills, sum(f.quantity)::text as shares,
+                       coalesce(sum(f.quantity) filter (where c.side='BUY'),0)::text as buy_shares,
+                       sum(f.price::numeric * f.quantity)::text as turnover,
+                       min(f.price) as low, max(f.price) as high
+                from trade_fill f join trade_command c
+                  on c.market_id=f.market_id and c.sequence=f.taker_sequence
+                where f.market_id=:id and c.accepted_at between :start and :now
+                group by 1,2 order by 1,2
+                """).param("id", id).param("start", start).param("now", now).query(Daily.class).list();
+        return new Trends(now, days);
     }
 
     public MarketDetail market(String id, String actor) {

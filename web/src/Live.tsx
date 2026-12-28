@@ -1,3 +1,4 @@
+import { defaults, priceChanges, type Rules } from './WatchRules';
 import { useEffect, useRef, useState } from 'react';
 import type { Market, MarketDetail } from './api';
 import { date, useRead } from './read';
@@ -69,13 +70,13 @@ export function useLive() {
   return state;
 }
 
-type Notice = { market: Market; message: string; at: number };
+type Notice = { market: Market; message: string; at: number; read: boolean; kinds: string[] };
 
-export function useAlerts(markets: Market[] | undefined, stale: boolean, watched: string[] | undefined, trades: boolean, reading: boolean) {
+export function useAlerts(markets: Market[] | undefined, stale: boolean, watched: string[] | undefined, trades: boolean, rules: Rules | undefined, reading: boolean) {
   const [threshold, setThreshold] = useState(1);
   const [minutes, setMinutes] = useState(60);
   const [items, setItems] = useState<Notice[]>([]);
-  const [unread, setUnread] = useState(false);
+
   const previous = useRef(new Map<string, Market>());
   const reminded = useRef(new Map<string, string>());
   useEffect(() => {
@@ -90,43 +91,63 @@ export function useAlerts(markets: Market[] | undefined, stale: boolean, watched
       const { id, closesAt, status } = market;
       if (!watched?.includes(id)) continue;
       next.set(id, market);
+      const rule = rules?.[id] ?? defaults;
+      if (rule.muted) continue;
+      const reminder = rule.reminder < 0 ? minutes : rule.reminder;
+      const kinds: string[] = [];
       const before = previous.current.get(id);
       const changes: string[] = [];
       const left = Date.parse(closesAt) - now;
       if (status === 'OPEN' && left > 0) {
-        if (before && threshold) {
-          for (const key of ['yesAsk', 'noAsk'] as const) {
-            const from = before[key], to = market[key];
-            if (from === to || (from !== null && to !== null && Math.abs(from - to) < threshold)) continue;
-            if (threshold > 1 && (from === null || to === null)) continue;
-            changes.push((key === 'yesAsk' ? 'YES' : 'NO') + ' ask ' + (from ?? '—') + ' → ' + (to ?? '—'));
-          }
-        }
-        if (left <= minutes * 60000 && reminded.current.get(id) !== closesAt) {
+        if (before) changes.push(...priceChanges(before, market, rule, threshold));
+        if (changes.length) kinds.push('Prices');
+        if (left <= reminder * 60000 && reminded.current.get(id) !== closesAt) {
           reminded.current.set(id, closesAt);
+          kinds.push('Closing');
           changes.push('Closes soon · ' + date(closesAt));
         }
-      } else if (minutes && before?.status === 'OPEN' && status === 'CLOSED') changes.push('Market closed');
+      } else if (reminder && before?.status === 'OPEN' && status === 'CLOSED') {
+        kinds.push('Closing');
+        changes.push('Market closed');
+      }
       if (before && trades && market.volume > before.volume) {
+        kinds.push('Trades');
         const count = market.volume - before.volume;
         changes.push(count.toLocaleString('en') + (count === 1 ? ' share traded' : ' shares traded'));
       }
-      if (changes.length) fresh.push({ market, message: changes.join(' · '), at: now });
+      if (changes.length) fresh.push({ market, kinds, read: reading, message: changes.join(' · '), at: now });
     }
     previous.current = next;
     for (const id of reminded.current.keys()) if (!next.has(id)) reminded.current.delete(id);
-    setItems(old => [...fresh, ...old.filter(n => next.has(n.market.id))].slice(0, 30));
-    if (reading || !next.size) setUnread(false);
-    else if (fresh.length) setUnread(true);
-  }, [markets, watched, trades, threshold, minutes, reading, stale]);
-  return { items: stale ? [] : items, threshold, minutes, setThreshold, setMinutes, unread: unread && items.length > 0,
-    dismiss: () => setUnread(false), clear: () => { setUnread(false); setItems([]); } };
+    setItems(old => [...fresh, ...old.filter(n => next.has(n.market.id))
+      .map(n => reading ? { ...n, read: true } : n)].slice(0, 30));
+  }, [markets, watched, trades, threshold, minutes, reading, stale, rules]);
+  const visible = stale ? [] : items;
+  return { items: visible, threshold, minutes, setThreshold, setMinutes,
+    unread: visible.filter(n => !n.read),
+    mark: (notice: Notice, read: boolean) => setItems(old => old.map(n => n === notice ? { ...n, read } : n)),
+    markAll: () => setItems(old => old.map(n => ({ ...n, read: true }))),
+    remove: (notice: Notice) => setItems(old => old.filter(n => n !== notice)),
+    clear: () => setItems([]) };
 }
 
-export function AlertCentre({ alerts }: { alerts: ReturnType<typeof useAlerts> }) {
+export function AlertCentre({ alerts, pilot, news }: { alerts: ReturnType<typeof useAlerts>; pilot: boolean; news: number }) {
+  const [filter, setFilter] = useState('All');
+  const rows = alerts.items.filter(n => filter === 'All' || (filter === 'Unread' ? !n.read : n.kinds.includes(filter)));
   return <section className="card alert-centre">
-    <div className="feed-title"><h2>Watchlist alerts</h2>
+    <div className="feed-title"><h2>{pilot ? 'Watchlist alerts' : 'Notification centre'}</h2>
       {!!alerts.items.length && <button onClick={alerts.clear} aria-label="Clear alerts">Clear</button>}</div>
+    {!pilot && <>
+      <p className="muted" role="status">{alerts.unread.length} unread · Last 30 watchlist alerts in this tab</p>
+      <div className="list-pills">
+        <a href="#nigeria/news">News alerts ({news} unread)</a>
+        {!!alerts.unread.length && <button onClick={alerts.markAll}>Mark all as read</button>}
+      </div>
+      <div className="alert-options"><label>Show notifications<select value={filter} onChange={e => setFilter(e.target.value)}>
+        {['All', 'Unread', 'Prices', 'Closing', 'Trades'].map(kind => <option key={kind}>{kind}</option>)}
+      </select></label></div>
+      {!rows.length && <p>{alerts.items.length ? 'No matching notifications.' : 'No alerts yet. Save a market to follow its activity.'}</p>}
+    </>}
     <details className="alert-controls">
       <summary>Alert settings · this tab</summary>
       <p className="muted">Save a market to follow it here. Trade alerts follow your Account settings.</p>
@@ -141,10 +162,15 @@ export function AlertCentre({ alerts }: { alerts: ReturnType<typeof useAlerts> }
         </select></label>
       </div>
     </details>
-    {alerts.items.length > 0 && <ol className="live-list" tabIndex={0} aria-label="Recent watchlist alerts">
-      {alerts.items.map(({ market, at, message }) => <li key={market.id + at}>
-        <a href={'#market/' + market.id}><span>{market.question}<strong>{message}</strong></span>
-          <time>{new Date(at).toISOString().slice(11, 19)} UTC</time></a>
+    {rows.length > 0 && <ol className="live-list" tabIndex={0} aria-label="Recent watchlist alerts">
+      {rows.map(n => <li key={n.market.id + n.at}>
+        <a href={'#market/' + n.market.id} onClick={() => alerts.mark(n, true)}>
+          <span>{!pilot && !n.read && <b>Unread · </b>}{n.market.question}<strong>{n.message}</strong></span>
+          <time>{new Date(n.at).toISOString().slice(11, 19)} UTC</time></a>
+        {!pilot && <div className="list-pills">
+          <button onClick={() => alerts.mark(n, !n.read)}>{n.read ? 'Mark unread' : 'Mark read'}</button>
+          <button onClick={() => alerts.remove(n)}>Dismiss</button>
+        </div>}
       </li>)}
     </ol>}
   </section>;

@@ -50,8 +50,8 @@ export const stories = new Map<string, Story>([
   }],
   ['falcons-27', {
     category: 'Sports', topic: 'Brazil 2027', title: 'Will the Super Falcons reach the Women’s World Cup quarter-finals?',
-    context: 'FIFA lists Nigeria among the teams qualified for Brazil 2027. The tournament is scheduled to begin on 24 June.',
-    source: 'FIFA · checked 27 Dec 2026', image: 'sports',
-    url: 'https://www.fifa.com/en/tournaments/womens/womensworldcup/brazil-2027/articles/everything-you-need-to-know',
+    context: 'Withdrawn from practice. CAF’s draw report omits Nigeria from both the confirmed teams and the African playoff contenders. Earlier picks remain unscored.',
+    source: 'CAF · 11 Dec 2026', image: 'sports',
+    url: 'https://www.cafonline.com/womens-football/news/african-teams-learn-their-fate-in-draw-for-fifa-women-s-world-cup-brazil-2027/',
   }],
 ]);

@@ -1,0 +1,66 @@
+[
+  {
+    "publisher": "Nigerian Exchange",
+    "date": "2026-12-24",
+    "events": ["ngx-26"],
+    "headline": "NGX closes the week at 233,915.52",
+    "summary": "The All-Share Index gained 3.59% over the week to 24 December.",
+    "insight": "The close was 1,084.48 points below 235,000. The question depends on the last published close of the year, so an intraday crossing would be insufficient.",
+    "url": "https://doclib.ngxgroup.com/market_data-site/other-market-information-site/Week%20Market%20Report/Weekly%20Market%20Report%20for%20the%20Week%20Ended%2024-12-2026.pdf#page=2"
+  },
+  {
+    "publisher": "Recording Academy",
+    "date": "2026-12-22",
+    "events": ["asake-27", "ayra-27"],
+    "headline": "Asake and the Ayra Starr collaboration compete in the same category",
+    "summary": "The Academy profiles five nominees for Best African Music Performance, including “Gratitude” and “Aye Kan (Are You Coming Back?)”.",
+    "insight": "Check the winning recording in this category. A nomination or a win for the same artist in a different category would leave these questions unanswered.",
+    "url": "https://www.grammy.com/news/2027-grammys-nominations-best-african-music-performance-nominees/"
+  },
+  {
+    "publisher": "CAF",
+    "date": "2026-12-11",
+    "events": ["falcons-27"],
+    "headline": "Brazil 2027 draw prompts a correction",
+    "summary": "CAF lists Cameroon, Morocco, Algeria and Malawi as confirmed African teams. Ghana and South Africa are the two playoff contenders it names.",
+    "insight": "Our earlier question assumed Nigeria had qualified. We closed it to new picks and left previous picks unscored.",
+    "url": "https://www.cafonline.com/womens-football/news/african-teams-learn-their-fate-in-draw-for-fifa-women-s-world-cup-brazil-2027/"
+  },
+  {
+    "publisher": "CBN",
+    "date": "2026-11-24",
+    "events": ["mpc-309"],
+    "headline": "Monetary Policy Committee holds its policy stance in November",
+    "summary": "At meeting 308 the committee discussed easing inflation and continuing pressure on prices. It chose to maintain its policy stance.",
+    "insight": "For the February question, compare the new policy rate with the rate immediately before the meeting. A change to reserve requirements alone would not qualify.",
+    "url": "https://www.cbn.gov.ng/Out/2026/CCD/MPC%20Communique%20No%20165%20of%20November%202026.pdf#page=1"
+  },
+  {
+    "publisher": "CAF",
+    "date": "2026-11-15",
+    "events": ["afcon-27"],
+    "headline": "Nigeria’s qualifying campaign heads to Tanzania",
+    "summary": "CAF’s matchday four preview listed Tanzania against Nigeria in Group L for 17 November.",
+    "insight": "This preview establishes a qualifying fixture. The practice question concerns the eventual tournament champion, which requires a separate final result.",
+    "url": "https://www.cafonline.com/afcon/news/nine-nations-eye-early-qualification-as-decisive-totalenergies-caf-afcon-pamoja-2027-matchday-4-approaches/"
+  },
+  {
+    "publisher": "CAF",
+    "date": "2026-05-19",
+    "events": ["afcon-27"],
+    "headline": "CAF sets the 2027 tournament window",
+    "summary": "The draw announcement scheduled the finals in East Africa from 19 June to 17 July 2027.",
+    "insight": "The practice cutoff precedes the scheduled opening match. The tournament can continue for weeks after picks close.",
+    "url": "https://www.cafonline.com/afcon/news/the-road-to-east-africa-mapped-out-the-qualifier-draw-for-the-totalenergies-caf-africa-cup-of-nations-pamoja-2027-concluded/"
+  },
+  {
+    "publisher": "INEC",
+    "date": "2026-12-27",
+    "checked": true,
+    "events": ["president-27", "governors-27"],
+    "headline": "INEC calendar separates federal and state voting dates",
+    "summary": "The calendar lists 16 January 2027 for presidential and National Assembly elections and 6 February for governorship and state assembly voting in participating states.",
+    "insight": "These are scheduled dates. The practice questions ask when voting actually starts, so a calendar entry cannot settle either question.",
+    "url": "https://www.inecnigeria.org/elections/calendar/"
+  }
+]

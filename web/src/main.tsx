@@ -1,3 +1,5 @@
+import { WatchRules } from './WatchRules';
+import type { NewsFeed } from './PracticeNews';
 import { AlertCentre, useAlerts, useLive } from './Live';
 import { DepthEstimate, estimateDepth, QuoteStrip } from './Liquidity';
 import { Account, Guide, Updates, usePreferences } from './Participant';
@@ -9,6 +11,7 @@ import type { ActivityPage, Journal, Market, MarketDetail, Outcome, Portfolio, S
 import { Icon } from './Icon';
 import { ActivityFeed } from './ActivityFeed';
 import { useMovements } from './MarketMotion';
+import { MarketTrends, RelatedMarkets } from './MarketTrends';
 import { artwork, Discovery, MarketPrices } from './Discovery';
 import { date, usePageTitle, useRead } from './read';
 import { TraderResolution } from './ResolutionViews';
@@ -186,7 +189,11 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const preferences = usePreferences();
-  const nigeria = !pilotAccount && route === '#nigeria';
+  const nigeria = !pilotAccount && (route === '#nigeria' || route === '#nigeria/news');
+  const [newsRevision, refreshNews] = useState(0);
+  const news = useRead<NewsFeed>(pilotAccount ? undefined : '/discovery/news', newsRevision);
+  const feed = news.error ? undefined : news.value;
+  const unreadNews = feed?.updates.filter(update => update.unread).length ?? 0;
   const view = route === '#account' ? 'account' : route === '#updates' || route === '#scores' ? 'updates'
     : route === '#portfolio' ? 'portfolio' : pilotAccount && route === '#support' ? 'support' : 'markets';
   const setView = (next: string) => { location.hash = next; };
@@ -229,8 +236,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   usePageTitle(title);
   const connection = useLive();
   const alerts = useAlerts(markets.error ? undefined : markets.value, !!markets.error && !!markets.transient, preferences.value?.watched,
-    !!preferences.value?.settings.tradeUpdates, view === 'updates' && route !== '#scores');
-  const newest = alerts.unread && !markets.error ? alerts.items[0] : undefined;
+    !!preferences.value?.settings.tradeUpdates, pilotAccount ? undefined : preferences.value?.rules, pilotAccount && view === 'updates' && route !== '#scores');
+  const newest = !markets.error ? alerts.unread[0] : undefined;
   const status = connection !== 'Offline' && !nigeria && markets.error ? 'Retrying' : connection;
   const watched = preferences.value?.watched ?? [];
   const savedOnly = filter.get('saved') === 'yes';
@@ -309,8 +316,11 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       </span>
       {newest && view === 'markets' && !requested && !nigeria && <div className="live-notice">
         <a href="#updates"><Icon name="Pulse" /><span><span className="notice-question">{newest.market.question}</span><strong>{newest.message}</strong></span></a>
-        <button onClick={() => { alerts.dismiss(); heading.current?.focus({ preventScroll: true }); }} aria-label="Dismiss notification">×</button>
+        <button onClick={() => { alerts.mark(newest, true); heading.current?.focus({ preventScroll: true }); }} aria-label="Dismiss notification">×</button>
       </div>}
+      {unreadNews > 0 && !nigeria && !requested && <p className="notice" aria-live="polite">
+        <a href="#nigeria/news">Unread news alerts ({unreadNews})</a>
+      </p>}
       {portfolio.error && <p className="notice error" role="alert">
         {view === 'portfolio' && snapshot ? 'Showing the last loaded portfolio. Balances and orders may have changed.'
           : 'Current portfolio unavailable.'} {portfolio.error} Retrying automatically.
@@ -322,18 +332,19 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         <button onClick={preferences.reload}>Reload preferences</button></p>}
       {view === 'account' ? (preferences.value ? <Account preferences={preferences} username={session.username} />
         : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <div className="stack inbox-layout">
-          {route !== '#scores' && <AlertCentre alerts={alerts} />}
+          {route !== '#scores' && <AlertCentre alerts={alerts} pilot={pilotAccount} news={unreadNews} />}
           <ActivityFeed markets={markets.error ? undefined : markets.value} watched={watched}
             history={history} scores={route === '#scores'} />
           <Updates />
         </div>
-        : nigeria ? <Suspense fallback={<p>Loading Nigeria…</p>}><Nigeria /></Suspense>
+        : nigeria ? <Suspense fallback={<p>Loading Nigeria…</p>}><Nigeria topics={topics} setTopics={setTopics} feed={feed} failed={!!news.error}
+          initialNews={route === '#nigeria/news'} refreshNews={() => refreshNews(n => n + 1)} /></Suspense>
         : view === 'support' ? <PilotSupport /> : view === 'markets' ?
         <div className="stack">
           {markets.error && (requested || markets.value) && <p role="alert" className="error">
             {markets.value ? 'Market information may be stale.' : 'Markets unavailable.'} {markets.error}
           </p>}
-          {!requested ? <Discovery nigeria={!pilotAccount} topics={topics} setTopics={setTopics} moves={moves} watch={preferences.value ? preferences.watch : undefined}
+          {!requested ? <Discovery rules={pilotAccount ? undefined : preferences.value?.rules} nigeria={!pilotAccount} topics={topics} setTopics={setTopics} moves={moves} watch={preferences.value ? preferences.watch : undefined}
             saving={preferences.busy} watched={watched} markets={markets.value} error={markets.error} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
             if (key !== 'featured') updated.delete('featured');
@@ -346,18 +357,22 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
                 aria-pressed={watched.includes(current)} onClick={() => void preferences.watch(current, !watched.includes(current))}>
                 <Icon name="Watchlist" />{watched.includes(current) ? 'Remove from watchlist' : 'Add to watchlist'}</button>}
             </div>
+            {!pilotAccount && current && watched.includes(current) &&
+              <WatchRules key={current} id={current} preferences={preferences} />}
             {markets.value && !current && <p role="alert">Market unavailable for this account.</p>}
             {current && !detail.value && !detail.error && <p>Loading market…</p>}
             {detail.error && <p role="alert" className="error">Quotes may be stale. {detail.error}</p>}
-            {detail.value && <MarketPanel key={detail.value.market.id} detail={detail.value} submit={submit}
+            {detail.value && <MarketPanel trends={!pilotAccount && !detail.error && !markets.error} key={detail.value.market.id} detail={detail.value} submit={submit}
               portfolio={currentPortfolio}
               disabled={busy || Boolean(pending) || Boolean(detail.error || markets.error)} />}
+            {!pilotAccount && !markets.error && !detail.error && markets.value && detail.value &&
+              <RelatedMarkets current={detail.value.market} markets={markets.value} watched={watched} />}
           </div>}
           {!requested && preferences.value?.settings.showGuide && <Guide />}
         </div>
         : <section className="portfolio-view" aria-label="Positions and orders">
           {!portfolio.error && !snapshot && <p role="status">Loading portfolio…</p>}
-          {snapshot && <PortfolioView portfolio={snapshot} submit={submit}
+          {snapshot && <PortfolioView local={!pilotAccount} portfolio={snapshot} submit={submit}
             disabled={busy || Boolean(pending)} revision={revision} />}
         </section>
       }
@@ -391,7 +406,8 @@ function BalanceSummary({ portfolio, overview }: { portfolio: Portfolio; overvie
   </div>;
 }
 
-function MarketPanel({ detail, submit, disabled, portfolio }: {
+function MarketPanel({ detail, submit, disabled, portfolio, trends }: {
+  trends: boolean;
   detail: MarketDetail; submit: Submit; disabled: boolean; portfolio: Portfolio | undefined;
 }) {
   const { market, levels, rule, lastTrade } = detail;
@@ -556,6 +572,7 @@ function MarketPanel({ detail, submit, disabled, portfolio }: {
     </div>}
     <TraderResolution marketId={market.id} closed={closed} />
     {closed && <MarketPrices detail={detail} />}
+    {trends && <MarketTrends detail={detail} />}
     {!closed && <>
       <details className="card">
         <summary>How to make your first prediction</summary>
@@ -620,8 +637,9 @@ function focusSection(id: string) {
   target?.scrollIntoView({ block: 'start' });
 }
 
-function MarketResults({ results }: { results: Portfolio['performance'] }) {
+function MarketResults({ results, local }: { local: boolean; results: Portfolio['performance'] }) {
   const [scope, setScope] = useState('all');
+  const completed = results.filter(item => item.complete);
   const peak = results.reduce((max, item) => Math.max(max, Math.abs(item.net)), 1);
   const visible = results.filter(item => scope === 'all' || item.complete === (scope === 'realised'));
   return <section className="card" aria-labelledby="net-title">
@@ -635,6 +653,9 @@ function MarketResults({ results }: { results: Portfolio['performance'] }) {
         </select>
       </label>}
     </div>
+    {local && completed.length > 0 && <p><strong>Realised net · {signed.format(completed.reduce(
+      (total, item) => total + BigInt(item.net), 0n))} virtual credits</strong> across {completed.length} completed
+      {completed.length === 1 ? ' market' : ' markets'}</p>}
     <p className="muted">Net credits include purchases, sales, pair backing and settlement.
       Reserve transfers cancel out. Starting grants are excluded.</p>
     {visible.length ? <Table headings={['Market', 'Net credits', 'Interpretation']}
@@ -684,8 +705,8 @@ function Positions({ positions }: { positions: Portfolio['positions'] }) {
   </section>;
 }
 
-function PortfolioView({ portfolio, submit, disabled, revision }: {
-  portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
+function PortfolioView({ local, portfolio, submit, disabled, revision }: {
+  local: boolean; portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
 }) {
   const [expanded, setExpanded] = useState(false);
   const activity = useRef<HTMLDetailsElement>(null);
@@ -728,7 +749,7 @@ function PortfolioView({ portfolio, submit, disabled, revision }: {
         : <p className="muted">No open orders.</p>}
     </section>
     <PersonalSettlementHistory revision={revision} />
-    <MarketResults results={portfolio.performance} />
+    <MarketResults local={local} results={portfolio.performance} />
     <Positions positions={portfolio.positions} />
     <section className="card" aria-labelledby="closed-orders">
       <h2 id="closed-orders">Recent closed orders</h2>

@@ -103,3 +103,94 @@
 @media(prefers-reduced-motion:no-preference) {
   .ng-steps span { transition:background .3s; }
 }
+.ng-stats dl, .ng-ranks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.75rem; }
+.ng-stats dl div { background:var(--positive-bg); padding:1rem; border-radius:1rem; }
+.ng-stats dt, .ng-stats p { color:var(--muted); font-size:.92rem; }
+.ng-stats dd { margin:.4rem 0 0; font:650 1.65rem/1.15 var(--serif); }
+.ng-ranks { grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:1.5rem; }
+.ng-ranks h3 { margin-bottom:0; }
+.ng-ranks ol { padding:0; }
+.ng-ranks li { display:flex; flex-wrap:wrap; gap:.6rem; padding:.85rem 0; border-top:1px solid var(--line); }
+.ng-ranks strong { color:var(--link); }
+.ng-ranks b { margin-left:auto; font-variant-numeric:tabular-nums; }
+
+.ng-title {
+  display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap;
+  background:radial-gradient(ellipse at 80% 140%,#246844,transparent 70%),#072f28;
+  color:white; padding:1.25rem; border-radius:1rem;
+}
+.ng-title strong { display:block; font:650 2rem/1.2 var(--serif); color:#deff72; }
+.ng-title span { display:block; margin-top:.25rem; font-size:.9rem; }
+.ng-awards ul {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));
+  list-style:none; gap:.8rem; margin:0; padding:0;
+}
+.ng-awards li {
+  display:grid; grid-template-columns:auto 1fr; gap:.7rem; align-items:center;
+  border:1px solid var(--line); padding:1rem; border-radius:1rem;
+}
+.ng-awards h3 { font-size:1rem; margin:0 0 .2rem; }
+.ng-awards li span, .ng-awards li b { font-size:.85rem; color:var(--muted); }
+.ng-medal {
+  display:grid; place-items:center; width:2.7rem; height:2.7rem; border-radius:50%;
+  border:3px double var(--line); color:var(--muted);
+}
+.ng-awards [data-earned=true] .ng-medal { background:#deff72; border-color:#176043; color:#09382f; }
+.ng-awards [data-earned=true] b { color:var(--yes); }
+.ng-awards li b, .ng-meter { grid-column:1/-1; }
+.ng-meter { border-radius:1rem; overflow:hidden; background:var(--line); }
+.ng-meter i { display:block; height:.35rem; background:var(--yes); }
+
+.ng-actions, .ng-fields, .ng-identity { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; }
+.ng-fields label { flex:1 1 12rem; min-width:0; }
+.ng-identity { font-weight:650; }
+.ng-identity svg { width:2.7rem; height:2.7rem; padding:.6rem; background:#deff72; color:#072f28; border-radius:50%; }
+.ng-story .ng-actions button { color:var(--ink); background:transparent; border-color:var(--line); flex:1 auto; }
+.ng-story .ng-actions button:hover:enabled { background:var(--positive-bg); color:var(--yes); }
+.ng-dialog {
+  background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:1.25rem;
+  width:min(38rem,94vw); max-height:90dvh; padding:clamp(1rem,3vw,1.6rem); overscroll-behavior:contain;
+}
+.ng-dialog::backdrop { background:#021b19b8; }
+.ng-dialog .ng-actions { justify-content:space-between; margin-bottom:1rem; }
+.ng-dialog h2 { margin:0; }
+.ng-dialog canvas { width:100%; height:auto; border-radius:1rem; }
+.ng-comment { border-top:1px solid var(--line); padding-top:.8rem; }
+.ng-comment p { overflow-wrap:anywhere; white-space:pre-wrap; margin-top:.3rem; }
+
+.ng-news { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap:1rem; }
+.ng-report { display:flex; flex-direction:column; align-items:start; gap:.8rem; }
+.ng-report .ng-meta, .ng-report button { width:100%; text-align:left; }
+.ng-report h2 { font:650 1.8rem/1.1 var(--serif); text-wrap:balance; }
+.ng-report :is(h2,p) { margin:0; }
+.ng-report aside { margin-top:auto; padding:.9rem; background:var(--positive-bg); border-radius:.9rem; }
+.ng-report aside strong { display:block; margin-bottom:.35rem; color:var(--yes); }
+
+.ng .news-follow { display:flex; align-items:center; gap:.7rem; padding:.65rem 0; border-top:1px solid var(--line); }
+.ng .news-follow input { width:1.25rem; height:1.25rem; flex:none; }
+.ng details summary { cursor:pointer; font-weight:650; padding:.55rem 0; }
+.ng-latest { border-top:1px solid var(--line); font-size:.9rem; }
+.ng-latest p { padding-bottom:.65rem; }
+.ng-news-alert { justify-self:start; }
+.ng-report .news-breaking { color:#fff; background:#992937; padding:.3rem .75rem; border-radius:2rem; font-size:.85rem; }
+
+.brief { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+.brief header {
+  border-radius:1.25rem; padding:clamp(1.25rem,4vw,2.5rem); background:#09382f; color:white;
+  background-image:radial-gradient(ellipse at 95% 100%,#206046,transparent 65%);
+}
+.brief header span { color:#deff72; font-weight:650; }
+.brief header h2 { font:650 clamp(2rem,5vw,3.4rem)/1.12 var(--serif); margin:.65rem 0; }
+.brief header button { margin:.3rem .5rem 0 0; }
+.brief article h3 { font:650 1.65rem/1.2 var(--serif); margin:.65rem 0; }
+.brief .ng-actions button[aria-pressed=true] { color:#092f27; background:#deff72; border-color:#789841; }
+.brief .news-breaking { color:white; background:#992937; border-radius:1rem; padding:.25rem .7rem; }
+.brief-note { margin:1rem 0; }
+.brief-note a { display:flex; align-items:center; min-height:44px; overflow-wrap:anywhere; font-size:.9rem; font-weight:650; }
+.brief-links { display:grid; gap:.5rem; border-top:1px solid var(--line); padding-top:.85rem; }
+.brief-links button { text-align:left; }
+.brief-links small { display:block; margin-top:.3rem; font-weight:500; }
+@media(min-width:58rem) {
+  .brief { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .brief > :is(header,section,p) { grid-column:1/-1; }
+}
