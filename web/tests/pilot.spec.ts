@@ -274,6 +274,10 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByRole('link', { name: 'Nigeria' })).toHaveCount(0);
     expect((await trader.request.get('/api/discovery')).status()).toBe(403);
     expect((await operator.request.get('/api/discovery')).status()).toBe(403);
+    for (const path of ['/api/discovery/news', '/api/staff/news', '/api/markets/fictional-final/trends', '/api/discovery/profiles', '/api/discovery/discussion/afcon-27', '/api/staff/discussions']) {
+      expect((await trader.request.get(path)).status()).toBe(403);
+      expect((await operator.request.get(path)).status()).toBe(403);
+    }
     expect((await trader.request.post('/api/discovery/pick/afcon-27',
       { headers: await csrf(trader.request), data: { value: true } })).status()).toBe(403);
     const catalogue = trader.getByRole('region', { name: 'Market catalogue' });
@@ -289,6 +293,9 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByLabel('Price (credits)')).toBeVisible();
     await assertAccessible(trader, 'mobile pilot market and order preview');
     expect((await trader.request.get('/api/markets/fictional-award')).status()).toBe(404);
+    expect((await trader.request.post('/api/markets/pilot-rehearsal-award/alerts', {
+      data: {}, headers: await csrf(trader.request),
+    })).status()).toBe(403);
     expect((await trader.request.post('/api/markets/fictional-award/watch', {
       data: { saved: true }, headers: await csrf(trader.request),
     })).status()).toBe(404);

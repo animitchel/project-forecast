@@ -58,6 +58,11 @@ class ExchangeApi {
         return reads.market(id, user.getName());
     }
 
+    @GetMapping("/markets/{id}/trends")
+    ExchangeReadModel.Trends trends(@PathVariable String id, Principal user) {
+        return reads.trends(id, user.getName());
+    }
+
     @GetMapping("/portfolio")
     ExchangeReadModel.Portfolio portfolio(Principal user) {
         return reads.portfolio(user.getName());

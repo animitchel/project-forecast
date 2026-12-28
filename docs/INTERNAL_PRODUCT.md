@@ -255,7 +255,7 @@ Joining the circle makes a local username discoverable and lets followers infer 
 
 The [story catalogue](../web/src/NigeriaStories.ts) is maintained by hand. Sources provide context, not outcome certification. All thresholds, questions and pick deadlines are editorial choices. Recheck schedules, eligibility and links before adding or extending coverage. Add a fresh event ID by migration and a matching story with local illustrative artwork. Never repurpose an answered ID or rely on a browser countdown to enforce the cutoff.
 
-- [CAF draw and tournament dates, 19 May 2026](https://www.cafonline.com/afcon/news/the-road-to-east-africa-mapped-out-the-qualifier-draw-for-the-totalenergies-caf-africa-cup-of-nations-pamoja-2027-concluded/) and [FIFA Brazil 2027 tournament guide](https://www.fifa.com/en/tournaments/womens/womensworldcup/brazil-2027/articles/everything-you-need-to-know).
+- [CAF draw and tournament dates, 19 May 2026](https://www.cafonline.com/afcon/news/the-road-to-east-africa-mapped-out-the-qualifier-draw-for-the-totalenergies-caf-africa-cup-of-nations-pamoja-2027-concluded/) and [CAF Brazil 2027 draw correction source, 11 December 2026](https://www.cafonline.com/womens-football/news/african-teams-learn-their-fate-in-draw-for-fifa-women-s-world-cup-brazil-2027/).
 - [NGX weekly report, 24 December 2026](https://doclib.ngxgroup.com/market_data-site/other-market-information-site/Week%20Market%20Report/Weekly%20Market%20Report%20for%20the%20Week%20Ended%2024-12-2026.pdf#page=2) and [CBN meeting calendar for 2027](https://www.cbn.gov.ng/MonetaryPolicy/calendar.html).
 - [Recording Academy nominee profiles, 22 December 2026](https://www.grammy.com/news/2027-grammys-nominations-best-african-music-performance-nominees/).
 - [INEC election calendar for 2027](https://www.inecnigeria.org/elections/calendar/).
@@ -267,3 +267,121 @@ The [story catalogue](../web/src/NigeriaStories.ts) is maintained by hand. Sourc
 - Show recent anonymous executions with time, side of the binary outcome, quantity and price. Animate changes to recorded price history, respect reduced motion and leave quiet markets honest.
 - Let participants select watchlist price sensitivity and closing reminders. Keep a bounded, readable session inbox with unread indication, links and dismissal. Suppress duplicate alerts and remove inaccessible or unwatched items.
 - Verify real socket delivery, recovery, alert behavior and phone and desktop usability. Preserve separate practice and pilot boundaries.
+
+### Phase 3 performance acceptance criteria
+
+- In Nigeria, show all-time personal picks, pending results, correct answers and accuracy. Show each saved pick with its result in My picks. Only score closed questions with a reviewed result. Keep accuracy blank until scored. In Portfolio, total realised virtual credits over completed markets only.
+- Count distinct Lagos pick dates from database time. Show current and best consecutive days. Yesterday keeps a streak active through today. A missed calendar day breaks it even if questions run out.
+- Offer separate local accuracy and current streak rankings. Require explicit leaderboard opt-in independent of Following. Include eligible local traders only. Hide zero streaks and require three scored picks for accuracy. Equal scores share rank, then sort by username. Explain sample size and inference risk before joining. Leaving removes both listings on refresh.
+- Verify day boundaries, gaps, ties, result gating, privacy, withdrawal, narrow screens and unchanged balances. Keep all features internal with no prizes, pilot exposure or exchange side effects.
+
+### Reviewing practice results
+
+The [practice performance migration](../src/main/resources/db/migration/V19__practice_performance.sql) starts with no results. After cutoff, verify the exact question against dated primary evidence and record the review in a new migration with the event ID, boolean outcome, HTTPS source URL and review timestamp. Leave ambiguous or cancelled questions pending. A review before cutoff or dated in the future is excluded. The runtime can read results but cannot publish them.
+
+Participants can review sources under **Nigeria → My picks**. The [scoring code](../src/main/java/com/projectforecast/web/PracticePerformance.java) compares fractions before display rounding. The rankings share only username, rank and the qualifying score for each list. In small groups these counts can reveal answers by inference. Joining or leaving has no effect on the circle, stored picks or private history.
+
+### Phase 3.2 achievement acceptance criteria
+
+- Show a private badge collection in Nigeria → Performance. Count saved practice picks (1 and 5), best consecutive Lagos days (2 and 3) and correct reviewed picks (1 and 3). Pending or incorrect picks never count as correct. Show each goal and capped progress in text.
+- Automatically award the highest cosmetic title at 1 (Rookie), 3 (Scout), 5 (Analyst) and 6 (All-star) badges. Show the next milestone or collection completion. Announce new badges once per change while Nigeria stays open. Restore earned badges from account history without replaying announcements on first load.
+- Keep achievements independent of circle and ranking consent, trading, credits and prizes. Check empty, partial and complete collections, repeated reads, mobile reflow, accessibility and unchanged balances.
+
+### Phase 3.3 social acceptance criteria
+
+- In Nigeria, let a participant preview and download a PNG of a saved practice prediction. Include the question, topic, Yes or No and a simulation label. Exclude account data, balances, timestamps and links. Warn before export. Never send or upload the card automatically.
+- Provide a Profiles directory with an editable symbol and favourite topic from fixed choices. Only eligible local traders can opt in to displaying their username and these fields. Hide on withdrawal. Keep profiles independent of following, badges, leaderboard consent and discussions.
+- Attach a plain-text thread to each published practice question. Limit each trader to three distinct comments of up to 400 characters per question. Show their own pending and declined states. Only approved comments from eligible local traders may appear for others, without author names. Explain that staff see authors.
+- Give only MFA market reviewers a queue for approving, declining and removing comments. Preserve an append-only record of reviewer, action and time. Reject invalid transitions and duplicate publication. Verify privacy, permissions, retries, mobile accessibility, export and moderation in the isolated browser suite. Keep pilot, trading and credit flows separate.
+
+### Practice discussion review
+
+Run the local migration before starting the browser exchange. Use fictional accounts and text only. In **Nigeria**, open **Discuss** on a question. Once submitted, the text is final. An identical trimmed submission reuses the previous comment, including after rejection or removal. The three-comment allowance includes all states. Participants should avoid identifying information because wording can reveal identity even without an author label.
+
+Sign in as the MFA market reviewer. In **Staff markets → Discussion review**, read the question and comment. Approve civil, relevant contributions. Decline personal information, abusive content, links, promotions or unrelated messages. Remove previously approved comments if a concern emerges. Decisions are final. The [review endpoint](../src/main/java/com/projectforecast/web/DiscussionReview.java) appends actions to the [local moderation history](../src/main/resources/db/migration/V20__practice_social.sql). The app retains submitted text for review. Removal hides it from other traders on refresh. The author can still see the text and status.
+
+The [profile and sharing controls](../web/src/PracticeSocial.tsx) never publish a pick to the discussion. A PNG contains the chosen answer, so keep test downloads within the team. Hiding a profile cannot recall a downloaded image or change separate leaderboard and circle choices.
+
+### Phase 4 intelligence acceptance criteria
+
+- Add a searchable, topic-filtered News view in Nigeria. Group related practice questions under reviewed reports, show dated publisher links and distinguish reported facts from editorial interpretation. Open the associated question without placing a pick. Keep links user-initiated and never infer a result from a report.
+- Correct the Super Falcons context and close new picks for the disputed premise while keeping history and leaving the question ungraded.
+- Offer on-demand 7 and 30 UTC calendar day exchange trends by outcome. Read all matching persisted fills independently of the 100-print chart. Show daily volume, fill count, range, volume-weighted mean price and movement between observed days. Leave gaps visible. Include current resting bid and ask depth separately. Keep calculations exact until display.
+- Limit the read to eligible local participants and published non-pilot markets. Test dated source links, question navigation, withdrawal, access controls, empty and sparse data, weighted prices, mobile reflow and accessibility. No balances, order commands or settlement rules change.
+
+### Market intelligence operations
+
+The [News view](../web/src/PracticeNews.tsx) loads a [curated JSON feed](../web/public/practice-news.json) from the local site on entry. It uses public editorial text only. Review the publisher, HTTPS link, dates and question IDs before adding a report and rebuilding the site. Use a unique source URL per entry and set `checked` for calendar access dates. Published reports sort newest first, then calendars. Unavailable or invalid feeds offer a retry. New publishers require an explicit hostname mapping. No live syndication provider is connected.
+
+Alongside the discovery sources above, the feed references the [CAF qualifier preview of 15 November 2026](https://www.cafonline.com/afcon/news/nine-nations-eye-early-qualification-as-decisive-totalenergies-caf-afcon-pamoja-2027-matchday-4-approaches/) and [CBN meeting 308 communiqué of 24 November 2026](https://www.cbn.gov.ng/Out/2026/CCD/MPC%20Communique%20No%20165%20of%20November%202026.pdf#page=1). The [cutoff migration](../src/main/resources/db/migration/V21__close_disputed_practice_question.sql) closes the Super Falcons question. Existing picks count as participation, excluded from pending and scored totals.
+
+The [history read](../src/main/java/com/projectforecast/web/ExchangeReadModel.java) groups fills by taker acceptance date and outcome, with no actor data. The [analytics panel](../web/src/MarketTrends.tsx) uses the response timestamp to select calendar days including the current partial day. Daily bars scale to the period peak. Select Daily breakdown for values. Price movement compares the first and last active daily weighted means before rounding. A single active day has no comparison. Depth sums outstanding shares at every displayed price on each side of the current book, including the participant’s orders. It does not predict executable quantity at a particular price.
+
+### Phase 4.1 editorial acceptance criteria
+
+- In local web mode automatically ingest a bounded JSON inbox on startup and every minute. Use a bundled example when no local inbox exists. Validate publisher and HTTPS host, date, question and text. Reject malformed batches without partial imports, deduplicate retries and expose ingestion health without raw errors. No unapproved network provider.
+- Give MFA market reviewers a queue with source links, linked questions, required editorial context, approve now, schedule, decline and withdraw. Record immutable decisions. Only approved, due, unwithdrawn updates for published practice questions can appear on the question and in News. Use database time and survive restarts without repeated delivery.
+- Give eligible local traders opt-in alerts per practice question. Store follows and individual read receipts per account. Show unread updates published after subscribing across sessions, with no backlog on resubscription. Keep all delivery in-app. Keep existing curated reports available.
+- Test invalid input, automatic ingestion, duplicates, reviewer separation, publication timing, alerts, withdrawal and pilot isolation. Keep trading, cutoffs, settlement, balances and public release unchanged.
+
+### News inbox and publication
+
+Run the local migration before starting the updated web server. The [importer](../src/main/java/com/projectforecast/web/NewsImport.java) reads `incoming-news.json` beside the configured accounts file (normally `.forecast-local/incoming-news.json`). If absent, it scans the [bundled example](../src/main/resources/news-inbox.json) based on the [CBN calendar checked 27 December 2026](https://www.cbn.gov.ng/MonetaryPolicy/calendar.html). Use an empty JSON array for an idle inbox. External feeds default to off. Emails, browser notifications and social posting are disabled.
+
+An approved local producer can replace the file atomically. Use the example's array format with up to 100 items and 256 KiB per batch. Each item needs a publisher, unique HTTPS URL, UTC source or verification date, headline (180 characters) and summary (800 characters). Supply an existing practice event ID or omit eventId for automatic matching. Use the exact publisher and host pairs in the importer. One invalid entry rolls back the batch. Existing URLs retain their first accepted contents. Rescanning never reinstates a rejected or withdrawn item. Do not put personal data or credentials in the file.
+
+The [review dashboard](../web/src/Editorial.tsx) shows the last scan and candidate states. Select **Scan inbox** for immediate retry. Verify the source and related question and supply a short explanation. Leave the time blank to approve now or enter a future local time. The browser sends an absolute timestamp. The [database view](../src/main/resources/db/migration/V22__practice_editorial.sql) makes approved items visible when due, including after a restart. Staff can withdraw scheduled and live items. The runtime cannot rewrite the review history. Previously downloaded or copied information cannot be recalled.
+
+Breaking updates take priority in News and on the related question. Otherwise new reports appear first. Existing static reports remain separately maintained. A live update with the same URL takes precedence while published. Follow questions privately to receive unread indicators for subsequent publications. Mark individual reports read, or stop following to clear the corresponding alerts. The four-second read refreshes open sessions. Publication does not create orders or resolve questions.
+
+### Phase 4.2 provider acceptance criteria
+
+- Integrate NewsAPI on the server behind a default-off setting and private key. Fetch only a fixed HTTPS endpoint, use header authentication, cap response size and time, refuse redirects and validate each publisher host. Keep failures isolated from the local inbox and trading scheduler. Show scan status without credentials or raw errors.
+- Suggest one Nigeria practice question from headline and summary terms when the best match is unambiguous. Preserve explicit local mappings. Show the reason and allow MFA reviewers to assign or correct the question on approval. Unmatched articles require a selection. Never automatically publish or change an exchange market.
+- Let reviewers flag timely reports as breaking. Show the label only while live, for up to one hour from publication and within 24 hours of the source time. For date-only inputs use UTC midnight. Hide it on withdrawal. Keep news alert preferences intact.
+- Show review volume, approval rate, turnaround, pending age, source distribution and match coverage without participant data. Test provider parsing and failures offline, matching, overrides, scheduled visibility, expiry, privacy and analytics.
+
+### NewsAPI operations
+
+The [connector](../src/main/java/com/projectforecast/web/NewsProvider.java) implements the [NewsAPI Everything endpoint](https://newsapi.org/docs/endpoints/everything) and [header authentication](https://newsapi.org/docs/authentication), reviewed 28 December 2026. This is a proposed provider, with no agreement or live access verified. Before enabling, record approval of the provider, publisher coverage, allowed retention, display rights, freshness and request budget for this internal use. Review the [provider plan](https://newsapi.org/pricing) separately. A successful scan cannot establish complete or real-time coverage.
+
+After approval, put the authorised API key alone in a private regular file named `newsapi.key` beside the accounts file (normally `.forecast-local/newsapi.key`, mode 0600). Keep it out of source control, browser variables and logs. Set `FORECAST_NEWSAPI_ENABLED=true` only for the local web process and restart. To stop polling, unset the flag and restart. The separate **Scan inbox** control only reads the local file. To exercise matching offline, omit the event ID from a local inbox item.
+
+The worker requests up to 50 recent English-language items at startup and every 15 minutes. Queries are fixed and include no trader data. The domain filter covers Punch, Premium Times, Channels TV, BusinessDay and The Guardian. Coverage depends on the feed. Only HTTPS article URLs on the configured domains or their www variants are admitted. No article pages or images are fetched. Redirects, oversized payloads and failed responses do not publish anything. Check **Source health** for the last result, received, imported and invalid counts. A valid URL already in the inbox is skipped. There is no backfill beyond the current page. Failed requests wait for the next cycle.
+
+The [matcher](../src/main/java/com/projectforecast/web/NewsMatch.java) compares distinct terms against the headline (two points each) and summary (one point if absent in the headline). A unique highest score suggests a practice question. Broad matches can be wrong. Verify the question and source before approving. No match or a tie leaves the selection blank. The [review history](../src/main/resources/db/migration/V23__editorial_matching.sql) keeps the suggested and final question separate. Breaking status requires explicit reviewer selection and expires at the earlier of one hour after publication or 24 hours after the source timestamp. Local date-only inputs use midnight UTC. Participants see the change on refresh.
+
+**Editorial analytics** uses the whole queue, independent of the status filter. Review time runs from intake to the first decision. Approval rate includes later withdrawals in the original approvals. Automatic coverage counts unique suggestions among articles without supplied IDs, including suggestions subsequently corrected. Publisher counts include all states. Metrics do not measure readership, accuracy or trading demand.
+
+### Phase 4.3 briefing acceptance criteria
+
+- Provide a daily in-app briefing in Nigeria, dated by the existing Lagos practice clock. Use followed questions and session interests to explain the ranking. Separate today's updates from dated background, group related coverage, show closing times and preserve reviewed source links and full context. Recompute on refresh and hide withdrawn live reports.
+- Generate concise extractive summaries locally by selecting intact sentences from reviewed summaries. Never summarize unreviewed provider material, send reading history externally, imply a recommendation or invent missing news.
+- Show exchange market sentiment as a limited measure of executed order flow per outcome in the existing 7 and 30 day windows. Compare buyer-initiated and seller-initiated shares with integer arithmetic. Show sample size and both sides. Withhold direction below five fills. Above that threshold, label a side only when it exceeds 60% of shares. Exclude resting orders and practice answers.
+- Recommend distinct accessible open questions and exchange markets, keeping the two catalogues separate. Explain topic links, honour the current account's watchlist and exclude self, expired or unavailable items. Never submit a pick or order through a recommendation.
+- Check summary selection, quiet periods, Lagos rollover, personal ranking, sparse flow, direction thresholds, navigation, narrow screens, accessibility and pilot isolation.
+
+### Daily brief and market sentiment
+
+**Nigeria → Daily brief** builds an in-app edition on demand. The [briefing](../web/src/DailyBrief.tsx) uses the server-based Nigeria clock and changes day at midnight in Lagos. It shows remaining cutoffs today, then up to four topics with an option to expand. Breaking reports lead, then privately followed questions, chosen Explore categories, same-day updates and recent coverage. Choose categories in either screen for this session. Follow individual questions in News to retain preferences across sessions. Reading the briefing does not mark an alert as read. No email or push delivery is enabled.
+
+The [local selection rules](../web/src/intelligence.ts) group coverage by practice topic and collapse repeated source URLs. Each topic shows up to two highlights. For each report the app favours complete sentences with terms shared with its headline and topic, numerical details and the opening sentence. Adjacent qualifications starting with “but”, “however”, “instead” or “yet” stay attached. Summaries can omit nuance. **Report and context** retains the complete reviewed summary and editorial interpretation alongside a link to the publisher. Calendar verification alone never counts as a fresh report.
+
+Exchange detail recommends at most three other open markets in the same category from the current authorised catalogue. Watched markets rank first, then earlier cutoffs. Practice links stay in the separate Nigeria experience.
+
+**Historical trends and depth** reports buyer- and seller-initiated shares per selected outcome and UTC window. The [read model](../src/main/java/com/projectforecast/web/ExchangeReadModel.java) uses the incoming order’s side for every matched fill. The [sentiment panel](../web/src/MarketTrends.tsx) labels a direction only at five or more fills and strictly over 60% share volume. A fill can be one of several from a single order. The measure cannot establish how many people hold an opinion, their intentions or an event probability. No direction is inferred for a quiet market.
+
+### Phase 4.4 notification acceptance criteria
+
+- Let non-pilot traders organise saved exchange markets into private named lists, filter the Watchlist by list and remove memberships without losing the original bookmark. Persist each market's memberships and rules across sign-ins. Removing a bookmark clears its rules and memberships.
+- Support market overrides for the minimum ask movement in virtual credits, YES or NO or both, rises or falls or either, closing reminder and mute. Preserve tab defaults and the Account trade preference. Compare consecutive successful snapshots only. Missing asks are never zero. No inferred moves after failed reads or duplicate reminders.
+- Make Updates the notification centre with unread count, individual read status, mark all read, filters, dismissal, market links and access to private news alerts. Keep at most 30 exchange notifications per signed-in tab. No external delivery or offline replay.
+- Verify access boundaries, input limits, persistence, movement thresholds, stale data, mobile accessibility and existing pilot behaviour. Keep trading, settlement and staff alerts unchanged.
+
+### Custom watchlists and notification centre
+
+Apply [migration V24](../src/main/resources/db/migration/V24__market_alert_preferences.sql) before starting the updated local server. Open a saved market and expand **Lists and alerts for this market**. Enter up to six comma-separated names per market or select existing names. Each case-sensitive name can have up to 32 letters, digits, spaces, underscores or hyphens and must begin with a letter or digit. Save to apply. Select a list in **Watchlist** alongside the existing catalogue filters. Removing a bookmark forgets its memberships and rules. Reload other signed-in tabs to pick up saved changes.
+
+[Market settings](../web/src/WatchRules.tsx) override the current tab's defaults. A minimum of 1–99 virtual credits applies to each change in YES or NO ask independently. At one credit with either direction selected, the arrival or disappearance of an offer is shown with a dash. Directional alerts require two numeric asks. Muting suppresses new live notifications for that market. A closing reminder runs once per observed cutoff, subject to the tab being open and refreshing. Refresh delays can hide intermediate moves.
+
+**Updates → Notification centre** keeps up to 30 [live notifications](../web/src/Live.tsx) in memory. One update can appear in more than one filter. Opening an alert marks it read. Dismissing the catalogue banner marks that entry read, while dismissing a row removes it. Clear removes all live entries, including filtered ones. Reloading or signing out clears this history. News alerts retain their own read controls. Account activity and trade receipts remain separate.

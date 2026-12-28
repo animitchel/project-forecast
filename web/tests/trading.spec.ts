@@ -99,6 +99,13 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await expect(bob.getByTestId('reserved')).toHaveText('70');
     await expect(bob.getByText('1 share traded · Synthetic activity')).toBeVisible();
     await expect(bob.getByText(/Last 60 credits/)).toBeVisible();
+    const analytics = bob.getByRole('region', { name: 'Market analytics' });
+    await clickAboveDock(analytics.getByRole('button'));
+    await expect(analytics.locator('dd')).toHaveText(['1', '1', '60–60', '60.00 cr']);
+    await expect(analytics).toContainText('Bid depth 1 · Ask depth 0');
+    await expect(analytics).toContainText('Buyer-initiated 1 · Seller-initiated 0');
+    await expect(analytics).toContainText('Too few fills for a direction');
+    expect((await bob.request.get('/api/markets/pilot-rehearsal-award/trends')).status()).toBe(404);
     const tape = await bob.request.get('/api/live/prints');
     expect((await tape.json())[0]).toEqual({ marketId: expect.any(String), acceptedAt: expect.any(String),
       outcome: 'YES', quantity: 1, price: 60 });
@@ -403,6 +410,22 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await bob.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: 'Add to watchlist' }).click();
     await expect(bob.getByRole('button', { name: 'Remove from watchlist' })).toBeVisible();
+    await bob.getByText('Lists and alerts for this market').click();
+    await bob.getByLabel('Custom watchlists').fill('Finals, Weekend');
+    await bob.getByLabel('Ask movement').selectOption('1');
+    await bob.getByLabel('Minimum credits').selectOption('4');
+    await bob.getByLabel('Ask outcome').selectOption('YES');
+    await bob.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('Rise');
+    await bob.getByRole('button', { name: 'Save lists and alerts' }).click();
+    await expect(bob.getByText('Lists and alerts saved.')).toBeVisible();
+    await assertAccessible(bob, 'custom market rules');
+    await assertReflow(bob);
+    const path = '/api/markets/fictional-final/alerts';
+    const rule = { listNames: 'Finals,Weekend', movement: 4, outcome: 'YES', direction: 'Rise', reminder: -1, muted: false };
+    expect((await bob.request.post(path, { data: rule })).status()).toBe(403);
+    expect((await bob.request.post(path, { headers, data: { ...rule, movement: 100 } })).status()).toBe(400);
+    expect((await bob.request.post(path, { headers, data: { ...rule, listNames: 'One,One' } })).status()).toBe(400);
+    expect((await alice.request.post(path, { headers: await csrf(alice.request), data: rule })).status()).toBe(404);
     expect((await bob.request.post(watch, { headers, data: { saved: true } })).ok()).toBe(true);
     await bob.getByRole('button', { name: 'Updates' }).click();
     await expect(bob.getByRole('heading', { name: 'Recent updates' })).toBeVisible();
@@ -433,6 +456,10 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await expect(bob.getByTestId('available')).toHaveCount(0);
     await expect(bob.getByText('New here? Learn the basics')).toHaveCount(0);
     await filter.check();
+    await bob.getByRole('button', { name: 'Weekend', exact: true }).click();
+    await expect(bob.getByRole('button', { name: 'Weekend', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect((await (await bob.request.get(preferences)).json()).rules['fictional-final']).toEqual(rule);
+    expect((await (await alice.request.get(preferences)).json()).rules).toEqual({});
     await expect(bob.locator('.event')).toHaveCount(1);
     await expect(alice.getByRole('checkbox', { name: /Watchlist only/ })).toHaveAccessibleName(/Watchlist only \(0\)/);
     await expect(alice.getByTestId('available')).toBeVisible();
@@ -440,6 +467,12 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await bob.getByRole('button', { name: market }).click();
     await bob.getByRole('button', { name: 'Remove from watchlist' }).click();
     await expect(bob.getByRole('button', { name: 'Add to watchlist' })).toBeVisible();
+    const currentHeaders = await csrf(bob.request);
+    expect((await bob.request.post(watch, { headers: currentHeaders, data: { saved: true } })).ok()).toBe(true);
+    expect((await (await bob.request.get(preferences)).json()).rules['fictional-final']).toMatchObject({
+      listNames: '', movement: -1, outcome: 'Both', direction: 'Either',
+    });
+    expect((await bob.request.post(watch, { headers: currentHeaders, data: { saved: false } })).ok()).toBe(true);
     await bob.getByRole('button', { name: '← All markets' }).press('Enter');
     await expect(bob.getByRole('heading', { name: 'Explore', exact: true })).toBeFocused();
     await expect(bob.getByText(/Your watchlist is empty/)).toBeVisible();

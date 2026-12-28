@@ -1,3 +1,5 @@
+import { writeFile, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { assertAccessible, assertReflow } from './accessibility';
 import type { APIRequestContext } from '@playwright/test';
@@ -15,7 +17,7 @@ async function directLogin(request: APIRequestContext, username: string, code?: 
 }
 
 test('staff MFA and independent review govern publication and preserve the audit trail', async ({ browser }) => {
-  test.setTimeout(75_000);
+  test.setTimeout(105_000);
   const authorContext = await browser.newContext({ timezoneId: 'UTC' });
   const reviewerContext = await browser.newContext();
   const traderContext = await browser.newContext();
@@ -107,9 +109,181 @@ test('staff MFA and independent review govern publication and preserve the audit
     await trader.getByRole('button', { name: 'Submit pair action' }).click();
     await expect(trader.getByRole('status')).toHaveText('1 pair minted.');
 
+    const queue = '/api/staff/discussions';
+    const thread = '/api/discovery/discussion/falcons-27';
+    expect((await trader.request.get(queue)).status()).toBe(403);
+    expect((await author.request.get(queue)).status()).toBe(403);
+    expect((await reviewer.request.get(thread)).status()).toBe(403);
+    const commentHeaders = await csrf(trader.request);
+    const comment = (body: string) => trader.request.post(thread, { headers: commentHeaders, data: { body } });
+    expect((await comment('   ')).status()).toBe(400);
+    expect((await comment('x'.repeat(401))).status()).toBe(400);
+    const body = 'Their midfield looks strong.';
+    expect((await comment(body)).status()).toBe(204);
+    expect((await comment(body)).status()).toBe(204);
+    const responses = await Promise.all(['Question A', 'Question B', 'Question C'].map(comment));
+    expect(responses.map(r => r.status()).sort()).toEqual([204, 204, 409]);
+    const posts = await (await trader.request.get(thread)).json();
+    expect(posts).toHaveLength(3);
+    const post = posts.find((p: { body: string }) => p.body === body);
+    const decide = async (action: string) => reviewer.request.post(queue + '/' + post.id,
+      { headers: await csrf(reviewer.request), data: { action } });
+    expect((await decide('REMOVED')).status()).toBe(409);
+    expect((await trader.request.post(queue + '/' + post.id,
+      { headers: commentHeaders, data: { action: 'APPROVED' } })).status()).toBe(403);
+    expect((await directLogin(deniedContext.request, 'alice')).ok()).toBeTruthy();
+    const peerThread = async () => (await deniedContext.request.get(thread)).json();
+    expect(await peerThread()).toEqual([]);
+    const reviews = reviewer.getByRole('region', { name: 'Discussion review' });
+    const item = reviews.getByRole('article').filter({ hasText: body });
+    await item.getByRole('button', { name: 'Approve comment' }).click();
+    await expect(item.getByRole('button', { name: 'Remove comment' })).toBeVisible();
+    expect((await decide('DECLINED')).status()).toBe(409);
+    const status = async () => (await (await trader.request.get(thread)).json())
+      .find((p: { id: string }) => p.id === post.id).state;
+    expect(await status()).toBe('APPROVED');
+    expect(await peerThread()).toEqual([{ id: post.id, body, mine: false, state: 'APPROVED' }]);
+    await item.getByRole('button', { name: 'Remove comment' }).click();
+    await expect(item).toHaveCount(0);
+    expect(await status()).toBe('REMOVED');
+    expect(await peerThread()).toEqual([]);
+    await reviews.getByRole('article').filter({ hasText: 'Question ' }).first()
+      .getByRole('button', { name: 'Decline comment' }).click();
+    await expect.poll(async () => (await (await trader.request.get(thread)).json())
+      .some((c: { state: string }) => c.state === 'DECLINED')).toBeTruthy();
+    const editorial = reviewer.getByRole('region', { name: 'News review' });
+    const feedPath = '/api/discovery/news';
+    const news = async () => (await trader.request.get(feedPath)).json();
+    const newsEndpoint = '/api/staff/news';
+    expect((await author.request.get(newsEndpoint)).status()).toBe(403);
+    expect((await trader.request.get(newsEndpoint)).status()).toBe(403);
+    const scan = async () => reviewer.request.post(newsEndpoint + '/scan', { headers: await csrf(reviewer.request) });
+    const inspect = async () => (await reviewer.request.get(newsEndpoint)).json();
+    const initial = await inspect();
+    expect(initial.provider.status).toBe('Disabled');
+    await expect(editorial.getByRole('region', { name: 'Editorial analytics' })).toBeVisible();
+    expect(initial.health.status).toBe('Bundled example');
+    expect(initial.stories).toHaveLength(1);
+    const candidate = initial.stories[0];
+    expect(candidate.state).toBe('PENDING');
+    expect((await news()).updates).toEqual([]);
+    await scan();
+    expect((await inspect()).health.imported).toBe(0);
+    const inbox = join(process.env.FORECAST_E2E_DIR!, 'incoming-news.json');
+    const example = { publisher: 'CBN', date: '2026-12-01',
+      headline: 'Synthetic NGX test item', summary: 'For rejection only.', url: 'https://www.cbn.gov.ng/test-only' };
+    try {
+      await writeFile(inbox, JSON.stringify([example, { ...example, url: 'https://example.org/test' }]));
+      await scan();
+      expect((await inspect()).health.status).toContain('Scan failed');
+      expect((await inspect()).stories).toHaveLength(1);
+      await writeFile(inbox, JSON.stringify([example, example]));
+      await scan();
+      expect((await inspect()).stories).toHaveLength(2);
+      const testStory = editorial.getByRole('article').filter({ hasText: example.headline });
+      await expect(testStory.getByLabel('Practice question')).toHaveValue('ngx-26', { timeout: 10000 });
+      await expect(testStory.getByRole('checkbox')).toBeDisabled();
+      await testStory.getByRole('button', { name: 'Decline report' }).click();
+      await expect(testStory).toContainText('DECLINED');
+    } finally { await unlink(inbox); }
+    await trader.getByRole('button', { name: 'Markets', exact: true }).click();
+    await trader.getByRole('link', { name: 'Nigeria', exact: true }).click();
+    await trader.getByRole('button', { name: 'News', exact: true }).click();
+    await trader.getByText(/Manage followed questions/).click();
+    const followNews = trader.getByRole('checkbox', { name: /CBN cut/ });
+    await followNews.click();
+    await expect(followNews).toBeChecked();
+    const story = editorial.getByRole('article').filter({ hasText: candidate.headline });
+    await story.getByLabel('Why it matters').fill('Compare the decision with the previous rate.');
+    await assertAccessible(trader, 'News alert preferences');
+    const when = new Date(Date.now() + 8000);
+    const local = new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+    await story.getByLabel(/Publish at/).fill(local);
+    await story.getByRole('button', { name: 'Approve publication' }).click();
+    await expect(story).toContainText('SCHEDULED');
+    expect((await news()).updates).toHaveLength(0);
+    expect((await reviewer.request.post(newsEndpoint + '/' + candidate.id, {
+      headers: await csrf(reviewer.request), data: { action: 'DECLINE' },
+    })).status()).toBe(409);
+    const report = trader.locator('.ng-report').filter({ hasText: candidate.headline });
+    await expect(report.getByRole('button', { name: 'Mark as read' })).toBeVisible({ timeout: 16000 });
+    expect((await news()).updates[0].unread).toBe(true);
+    expect((await (await deniedContext.request.get(feedPath)).json()).updates[0].unread).toBe(false);
+    await report.getByRole('button', { name: 'Mark as read' }).click();
+    await expect.poll(async () => (await news()).updates[0].unread).toBe(false);
+    await trader.reload();
+    await trader.getByRole('button', { name: 'News', exact: true }).click();
+    await expect(report).toBeVisible();
+    await trader.getByRole('button', { name: 'Daily brief', exact: true }).click();
+    const daily = trader.getByRole('region', { name: 'Daily brief' });
+    await expect(daily.getByRole('article').first()).toContainText('Following');
+    await expect(daily.getByRole('article').first()).toContainText('Interest rates');
+    await trader.getByRole('button', { name: 'News', exact: true }).click();
+    await expect(report).toBeVisible();
+    await expect(report.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
+    await trader.getByText(/Manage followed questions/).click();
+    await followNews.click();
+    await expect(followNews).not.toBeChecked();
+    await followNews.click();
+    await expect(followNews).toBeChecked();
+    expect((await news()).updates[0].unread).toBe(false);
+    await story.getByRole('button', { name: 'Withdraw report' }).click();
+    await expect(story).toContainText('WITHDRAWN');
+    await expect(report).toHaveCount(0, { timeout: 9000 });
+    expect((await news()).updates).toEqual([]);
+    const ownerNews = testDatabase(true);
+    await ownerNews.connect();
+    try {
+      // Use exact database timestamps so the expiry check works even near UTC midnight.
+      await ownerNews.query(`insert into news_candidate
+        (origin,match_reason,event_id,publisher,url,source_date,source_time,headline,summary)
+        values ('NewsAPI','Keywords · ngx','ngx-26','Punch','https://punchng.com/test-note',
+        (now() at time zone 'UTC')::date,now()-interval '2 minutes','Synthetic urgent note','Test only')`);
+      const urgent = editorial.getByRole('article').filter({ hasText: 'Synthetic urgent note' });
+      await expect(urgent.getByLabel('Practice question')).toHaveValue('ngx-26', { timeout: 10000 });
+      await urgent.getByLabel('Practice question').selectOption('mpc-309');
+      await urgent.getByLabel('Why it matters').fill('Synthetic context.');
+      await urgent.getByRole('checkbox').check();
+      await urgent.getByRole('button', { name: 'Approve publication' }).click();
+      await expect(urgent).toContainText('Breaking · LIVE');
+      expect((await news()).updates[0]).toMatchObject({ eventId: 'mpc-309', unread: true, breaking: true });
+      const urgentReport = trader.locator('.ng-report').filter({ hasText: 'Synthetic urgent note' });
+      await expect(urgentReport.getByText('Breaking', { exact: true })).toBeVisible({ timeout: 10000 });
+      await expect(editorial.locator('.editorial-metrics dd')).toHaveText(['3 / 3', '67%', /.+/, '—', '2 / 2', '1']);
+      await ownerNews.query(`update news_decision set decided_at=now()-interval '62 minutes',
+        publish_at=now()-interval '61 minutes' where report_id in
+        (select id from news_candidate where headline='Synthetic urgent note') and step=1`);
+      expect((await news()).updates[0].breaking).toBe(false);
+      await ownerNews.query(`update news_decision set publish_at=now()-interval '1 minute' where report_id in
+        (select id from news_candidate where headline='Synthetic urgent note') and step=1`);
+      expect((await news()).updates[0].breaking).toBe(true);
+      await ownerNews.query(`update news_candidate set source_time=now()-interval '25 hours'
+        where headline='Synthetic urgent note'`);
+      expect((await news()).updates[0].breaking).toBe(false);
+      await expect(urgentReport.getByText('Breaking', { exact: true })).toHaveCount(0, { timeout: 10000 });
+      await expect(urgentReport).toBeVisible();
+      await urgent.getByRole('button', { name: 'Withdraw report' }).click();
+      await expect(urgent).toContainText('WITHDRAWN');
+      const unassigned = await ownerNews.query(`insert into news_candidate
+        (origin,match_reason,publisher,url,source_date,headline,summary)
+        values ('NewsAPI','No keywords','Punch','https://punchng.com/test-unmatched',
+        current_date,'Unmatched fixture','Test only') returning id`);
+      const decideNews = async (data: object) => reviewer.request.post(newsEndpoint + '/' + unassigned.rows[0].id,
+        { headers: await csrf(reviewer.request), data });
+      expect((await decideNews({ action: 'APPROVE', insight: 'No assignment' })).status()).toBe(409);
+      expect((await decideNews({ action: 'APPROVE', insight: 'Too late', eventId: 'mpc-309', breaking: true,
+        publishAt: new Date(Date.now() + 48 * 3600000).toISOString() })).status()).toBe(409);
+      expect((await decideNews({ action: 'DECLINE' })).status()).toBe(204);
+    } finally { await ownerNews.end(); }
     const db = testDatabase();
     await db.connect();
     try {
+      expect((await db.query('select action,reviewer from news_decision where report_id=$1 order by step',
+        [candidate.id])).rows).toEqual(['APPROVE', 'WITHDRAW'].map(action => ({ action, reviewer: 'market-reviewer' })));
+      await expect(db.query('delete from news_decision')).rejects.toMatchObject({ code: '42501' });
+      expect((await db.query('select action,reviewer from discovery_moderation where comment_id=$1 order by step',
+        [post.id])).rows).toEqual(['APPROVED', 'REMOVED'].map(action => ({ action, reviewer: 'market-reviewer' })));
+      await expect(db.query('delete from discovery_moderation')).rejects.toMatchObject({ code: '42501' });
       const audit = await db.query(`
         select state, actor from staff_market_audit where market_id = $1
         order by case state when 'DRAFT' then 1 when 'REVIEWED' then 2 else 3 end

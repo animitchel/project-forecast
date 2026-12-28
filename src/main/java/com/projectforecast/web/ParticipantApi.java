@@ -35,7 +35,8 @@ class ParticipantApi {
 
     record Settings(Boolean showBalances, Boolean showGuide, Boolean tradeUpdates, Boolean resolutionUpdates) {}
     record Watch(Boolean saved) {}
-    record Preferences(Settings settings, List<String> watched) {}
+    record Rule(String listNames, Integer movement, String outcome, String direction, Integer reminder, Boolean muted) {}
+    record Preferences(Settings settings, List<String> watched, java.util.Map<String, Rule> rules) {}
     record Notice(String marketId, String question, OffsetDateTime occurredAt, String message) {}
 
     private Settings settings(String actor) {
@@ -46,12 +47,20 @@ class ParticipantApi {
     @GetMapping("/portfolio/preferences")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Preferences preferences(Principal user) {
-        var watched = db.sql("""
-                select m.id from watched_market w join market m on m.id = w.market_id
+        var rules = db.sql("""
+                select m.id, w.list_names, w.movement, w.outcome_filter, w.direction_filter, w.reminder, w.muted
+                from watched_market w join market m on m.id = w.market_id
                 where w.trader_id = :actor and w.saved and m.publication_state = 'OPEN' and m.pilot_only = :pilot
                 order by m.id
-                """).param("actor", user.getName()).param("pilot", pilot.isMember(user.getName())).query(String.class).list();
-        return new Preferences(settings(user.getName()), watched);
+                """).param("actor", user.getName()).param("pilot", pilot.isMember(user.getName())).query(rs -> {
+                    var result = new java.util.LinkedHashMap<String, Rule>();
+                    while (rs.next()) {
+                        result.put(rs.getString(1), new Rule(rs.getString(2), rs.getInt(3), rs.getString(4),
+                                rs.getString(5), rs.getInt(6), rs.getBoolean(7)));
+                    }
+                    return result;
+                });
+        return new Preferences(settings(user.getName()), List.copyOf(rules.keySet()), rules);
     }
 
     @PostMapping("/portfolio/preferences")
@@ -82,12 +91,50 @@ class ParticipantApi {
                     insert into watched_market(trader_id, market_id, saved)
                     select :actor, m.id, :saved from market m
                     where m.id = :market and m.publication_state = 'OPEN' and m.pilot_only = :pilot
-                    on conflict (trader_id, market_id) do update set saved = excluded.saved
+                    on conflict (trader_id, market_id) do update set saved = excluded.saved,
+                        list_names = case when excluded.saved then watched_market.list_names else '' end,
+                        movement = case when excluded.saved then watched_market.movement else -1 end,
+                        outcome_filter = case when excluded.saved then watched_market.outcome_filter else 'Both' end,
+                        direction_filter = case when excluded.saved then watched_market.direction_filter else 'Either' end,
+                        reminder = case when excluded.saved then watched_market.reminder else -1 end,
+                        muted = excluded.saved and watched_market.muted
                     """).param("actor", user.getName()).param("market", id).param("saved", value.saved())
                     .param("pilot", pilot.isMember(user.getName())).update();
             if (changed != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Market unavailable");
             return value;
         });
+    }
+
+    @PostMapping("/markets/{id}/alerts")
+    public Rule configure(Principal user, @PathVariable String id, @RequestBody Rule rule) {
+        if (rule.listNames() == null || rule.listNames().length() > 198
+                || rule.movement() == null || rule.movement() < -1 || rule.movement() > 99
+                || rule.outcome() == null || !List.of("Both", "YES", "NO").contains(rule.outcome())
+                || rule.direction() == null || !List.of("Either", "Rise", "Fall").contains(rule.direction())
+                || rule.reminder() == null || !List.of(-1, 0, 15, 60, 1440).contains(rule.reminder())
+                || rule.muted() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid market alert settings");
+        }
+        if (!rule.listNames().isEmpty()) {
+            var names = rule.listNames().split(",", -1);
+            var unique = new java.util.HashSet<String>();
+            for (String name : names) {
+                if (names.length > 6 || !name.matches("[\\p{L}0-9][\\p{L}0-9 _-]{0,31}") || !name.equals(name.strip())
+                        || !unique.add(name)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid watchlist names");
+                }
+            }
+        }
+        int updated = db.sql("""
+                update watched_market w set list_names = :names, movement = :movement, outcome_filter = :outcome,
+                    direction_filter = :direction, reminder = :reminder, muted = :muted
+                from market m where w.trader_id = :actor and w.saved and w.market_id = :market
+                    and m.id = w.market_id and m.publication_state = 'OPEN' and not m.pilot_only
+                """).param("actor", user.getName()).param("market", id).param("names", rule.listNames())
+                .param("movement", rule.movement()).param("outcome", rule.outcome()).param("direction", rule.direction())
+                .param("reminder", rule.reminder()).param("muted", rule.muted()).update();
+        if (updated != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Saved market unavailable");
+        return rule;
     }
 
     @GetMapping("/portfolio/updates")
