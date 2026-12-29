@@ -1,3 +1,5 @@
+import { AlertGroups, DeliveryMonitor } from './AlertGroups';
+import { NotificationAnalytics, NotificationSettings, useNotifications, type Notice } from './Notifications';
 import { defaults, priceChanges, type Rules } from './WatchRules';
 import { useEffect, useRef, useState } from 'react';
 import type { Market, MarketDetail } from './api';
@@ -70,9 +72,8 @@ export function useLive() {
   return state;
 }
 
-type Notice = { market: Market; message: string; at: number; read: boolean; kinds: string[] };
-
-export function useAlerts(markets: Market[] | undefined, stale: boolean, watched: string[] | undefined, trades: boolean, rules: Rules | undefined, reading: boolean) {
+export function useAlerts(markets: Market[] | undefined, stale: boolean, watched: string[] | undefined, trades: boolean, rules: Rules | undefined, reading: boolean, persistent: boolean) {
+  const remote = useNotifications(persistent, watched);
   const [threshold, setThreshold] = useState(1);
   const [minutes, setMinutes] = useState(60);
   const [items, setItems] = useState<Notice[]>([]);
@@ -80,6 +81,7 @@ export function useAlerts(markets: Market[] | undefined, stale: boolean, watched
   const previous = useRef(new Map<string, Market>());
   const reminded = useRef(new Map<string, string>());
   useEffect(() => {
+    if (persistent) return;
     if (stale) {
       previous.current.clear();
       return;
@@ -121,33 +123,43 @@ export function useAlerts(markets: Market[] | undefined, stale: boolean, watched
     for (const id of reminded.current.keys()) if (!next.has(id)) reminded.current.delete(id);
     setItems(old => [...fresh, ...old.filter(n => next.has(n.market.id))
       .map(n => reading ? { ...n, read: true } : n)].slice(0, 30));
-  }, [markets, watched, trades, threshold, minutes, reading, stale, rules]);
+  }, [markets, watched, trades, threshold, minutes, reading, stale, rules, persistent]);
   const visible = stale ? [] : items;
-  return { items: visible, threshold, minutes, setThreshold, setMinutes,
+  const local = { items: visible,
     unread: visible.filter(n => !n.read),
     mark: (notice: Notice, read: boolean) => setItems(old => old.map(n => n === notice ? { ...n, read } : n)),
     markAll: () => setItems(old => old.map(n => ({ ...n, read: true }))),
     remove: (notice: Notice) => setItems(old => old.filter(n => n !== notice)),
     clear: () => setItems([]) };
+  return { ...(persistent ? remote : local), threshold, minutes, setThreshold, setMinutes, remote: persistent ? remote : undefined };
 }
 
 export function AlertCentre({ alerts, pilot, news }: { alerts: ReturnType<typeof useAlerts>; pilot: boolean; news: number }) {
   const [filter, setFilter] = useState('All');
-  const rows = alerts.items.filter(n => filter === 'All' || (filter === 'Unread' ? !n.read : n.kinds.includes(filter)));
+  const rows = alerts.items.filter(n => {
+    if (filter === 'All') return true;
+    if (filter === 'Unread') return !n.read && !n.until;
+    if (filter === 'Snoozed') return !!n.until;
+    if (filter === 'High priority') return (n.priority ?? 0) >= 2;
+    return n.kinds.includes(filter);
+  });
   return <section className="card alert-centre">
     <div className="feed-title"><h2>{pilot ? 'Watchlist alerts' : 'Notification centre'}</h2>
       {!!alerts.items.length && <button onClick={alerts.clear} aria-label="Clear alerts">Clear</button>}</div>
     {!pilot && <>
-      <p className="muted" role="status">{alerts.unread.length} unread · Last 30 watchlist alerts in this tab</p>
+      <p className="muted" role="status">{alerts.unread.length} unread · Last 30 watchlist alerts {alerts.remote ? 'on your account' : 'in this tab'}</p>
       <div className="list-pills">
         <a href="#nigeria/news">News alerts ({news} unread)</a>
         {!!alerts.unread.length && <button onClick={alerts.markAll}>Mark all as read</button>}
       </div>
       <div className="alert-options"><label>Show notifications<select value={filter} onChange={e => setFilter(e.target.value)}>
-        {['All', 'Unread', 'Prices', 'Closing', 'Trades'].map(kind => <option key={kind}>{kind}</option>)}
+        {['All', 'Unread', 'Prices', 'Closing', 'Trades', ...(alerts.remote ? ['High priority', 'Snoozed'] : [])].map(kind => <option key={kind}>{kind}</option>)}
       </select></label></div>
-      {!rows.length && <p>{alerts.items.length ? 'No matching notifications.' : 'No alerts yet. Save a market to follow its activity.'}</p>}
+      {alerts.remote?.error && <p role="alert">{alerts.remote.error}</p>}
+      {alerts.remote && !alerts.remote.inbox && !alerts.remote.error && <p>Loading notifications…</p>}
+      {(!alerts.remote || alerts.remote.inbox) && !rows.length && <p>{alerts.items.length ? 'No matching notifications.' : 'No alerts yet. Save a market to follow its activity.'}</p>}
     </>}
+    {alerts.remote ? alerts.remote.inbox && <NotificationSettings inbox={alerts.remote.inbox} save={alerts.remote.save} /> :
     <details className="alert-controls">
       <summary>Alert settings · this tab</summary>
       <p className="muted">Save a market to follow it here. Trade alerts follow your Account settings.</p>
@@ -161,12 +173,15 @@ export function AlertCentre({ alerts, pilot, news }: { alerts: ReturnType<typeof
           <option value="1440">1 day before</option><option value="0">Off</option>
         </select></label>
       </div>
-    </details>
-    {rows.length > 0 && <ol className="live-list" tabIndex={0} aria-label="Recent watchlist alerts">
-      {rows.map(n => <li key={n.market.id + n.at}>
+    </details>}
+    {alerts.remote?.inbox && <NotificationAnalytics entries={alerts.remote.inbox.entries} />}
+    {alerts.remote?.inbox && <DeliveryMonitor remote={alerts.remote} />}
+    {alerts.remote ? <AlertGroups remote={alerts.remote} rows={rows} /> : rows.length > 0 && <ol className="live-list" tabIndex={0} aria-label="Recent watchlist alerts">
+      {rows.map(n => <li key={n.id ?? n.market.id + n.at}>
         <a href={'#market/' + n.market.id} onClick={() => alerts.mark(n, true)}>
           <span>{!pilot && !n.read && <b>Unread · </b>}{n.market.question}<strong>{n.message}</strong></span>
-          <time>{new Date(n.at).toISOString().slice(11, 19)} UTC</time></a>
+          <time>{n.id ? date(new Date(n.at).toISOString()) : new Date(n.at).toISOString().slice(11, 19) + ' UTC'}</time>
+          {n.pending && <small>Delivery pending</small>}</a>
         {!pilot && <div className="list-pills">
           <button onClick={() => alerts.mark(n, !n.read)}>{n.read ? 'Mark unread' : 'Mark read'}</button>
           <button onClick={() => alerts.remove(n)}>Dismiss</button>

@@ -19,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Profile("local-web")
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class ExchangeReadModel {
-    private static final String MARKETS = """
+    static final String MARKETS = """
             select m.id, m.category, m.question, m.closes_at,
                 case when m.closed or m.closes_at <= :now then 'CLOSED' else 'OPEN' end as status,
                 exists(select 1 from resolution_terms t where t.market_id = m.id) as automatic,

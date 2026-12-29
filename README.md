@@ -60,7 +60,9 @@ Open **Nigeria → News** for curated reports and related questions. In a local 
 
 Open **Nigeria → Daily brief** for [personalised highlights](docs/INTERNAL_PRODUCT.md#daily-brief-and-market-sentiment). In the exchange, market detail links to related open markets. Expand **Historical trends and depth** to see buyer- and seller-initiated share volume.
 
-Save an exchange market, then open **Lists and alerts for this market** to set price and cutoff alerts. Filter saved markets in **Watchlist** and review live notifications under **Updates → [Notification centre](docs/INTERNAL_PRODUCT.md#custom-watchlists-and-notification-centre)**. Lists and rules persist across sign-ins. Live notifications last for the current tab session.
+Save an exchange market, then open **Lists and alerts for this market** to set price and cutoff alerts. Filter saved markets in **Watchlist** and review live notifications under **Updates → [Notification centre](docs/INTERNAL_PRODUCT.md#custom-watchlists-and-notification-centre)**. Lists, rules and the last 30 watchlist alerts persist across sign-ins for ordinary traders. Expand **Notification preferences** to change account defaults and manage [optional delivery](docs/INTERNAL_PRODUCT.md#notification-delivery). Choose [smart scheduling, quiet hours or a daily digest](docs/INTERNAL_PRODUCT.md#scheduling-and-analytics) in Lagos time. Open **Notification analytics** for private read and delivery counts.
+
+In **Updates**, use [priority groups, snooze and delivery monitoring](docs/INTERNAL_PRODUCT.md#alert-priority-snooze-and-delivery-monitor) to review related alerts, pause a market or check email and push attempts. Synthetic email and browser push are disabled by default. Pilot alerts stay in the current tab.
 
 The [editorial inbox](docs/INTERNAL_PRODUCT.md#news-inbox-and-publication) scans local JSON every minute. The MFA market reviewer can schedule updates in **Staff markets → News review**. Follow questions under **Nigeria → News → Manage followed questions** for private in-app alerts.
 

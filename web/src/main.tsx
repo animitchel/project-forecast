@@ -236,7 +236,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   usePageTitle(title);
   const connection = useLive();
   const alerts = useAlerts(markets.error ? undefined : markets.value, !!markets.error && !!markets.transient, preferences.value?.watched,
-    !!preferences.value?.settings.tradeUpdates, pilotAccount ? undefined : preferences.value?.rules, pilotAccount && view === 'updates' && route !== '#scores');
+    !!preferences.value?.settings.tradeUpdates, pilotAccount ? undefined : preferences.value?.rules, pilotAccount && view === 'updates' && route !== '#scores',
+    !pilotAccount && !!preferences.value?.rules);
   const newest = !markets.error ? alerts.unread[0] : undefined;
   const status = connection !== 'Offline' && !nigeria && markets.error ? 'Retrying' : connection;
   const watched = preferences.value?.watched ?? [];

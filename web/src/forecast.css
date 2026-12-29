@@ -421,3 +421,29 @@
 .list-pills a { color: var(--ink); display: inline-flex; align-items: center; }
 .list-pills button[aria-pressed=true] { background: var(--ink); color: var(--surface); }
 .alert-centre .live-list { max-height: 26rem; }
+
+.delivery-settings fieldset { border: 0; padding: 0; margin: 1rem 0; min-width: 0; }
+.delivery-settings legend { padding: 0; font-weight: 650; }
+.delivery-settings .check { display: flex; align-items: center; gap: .55rem; margin-top: 1rem; }
+.delivery-settings button { min-height: 44px; white-space: normal; max-width: 100%; }
+.delivery-settings h3 { border-top: 1px solid var(--line); padding-top: 1rem; }
+
+.delivery-settings .alert-options { margin: .75rem 0; }
+.delivery-settings input[type=time] { display: block; margin-top: .35rem; width: 100%; min-width: 0; min-height: 44px; }
+.notification-stats dl { margin: 0; }
+.notification-stats dl div { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem;
+  border-top: 1px solid var(--line); padding: .55rem 0; }
+.notification-stats dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.alert-centre .alert-groups { max-height: 36rem; }
+.alert-groups .alert-market { font-weight: 650; }
+.alert-groups .alert-row a { border: 0; padding: .35rem 0; min-height: 44px; }
+.alert-row small[data-urgent=true] { color: var(--link); font-weight: 700; }
+.alert-row { padding: .35rem; }
+.alert-groups li { margin-bottom: .8rem; }
+.alert-groups .list-pills { margin: .35rem 0; }
+.delivery-log, .pause-info { overflow-wrap: anywhere; }
+.delivery-log small, .pause-info small { display: block; color: var(--muted); margin-top: .2rem; }
+.delivery-log details { border-top: 1px solid var(--line); }
+.pause-info { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; justify-content:space-between; padding:.7rem 0; }
+.pause-info button { min-height:44px; }
