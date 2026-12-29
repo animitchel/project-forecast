@@ -688,3 +688,63 @@ test('related market links stay inside the local exchange', async ({ page }) => 
   await expect(related.getByRole('link', { name: /basket index/ })).toBeVisible();
   await expect(related.getByRole('link', { name: /Harbour Gauge/ })).toHaveCount(0);
 });
+
+test('delivery controls require explicit opt-in and handle denied push permission', async ({ page }) => {
+  const inbox = { settings: { movement: 1, reminder: 60, email: false }, emailAvailable: true,
+    publicKey: 'synthetic-test-key', subscribed: false, entries: ['1', '2'].map(id => ({
+      id, marketId: 'fictional-final', question: 'Cup?', message: 'Fixture', kinds: 'Prices,Trades',
+      seen: true, pending: false, occurredAt: '2026-12-28T12:30:00Z', emailBatch: 'daily', pushBatch: id,
+    })) };
+  const endpoints: string[] = [];
+  await page.route('**/api/notifications', route => route.fulfill({ json: inbox }));
+  await page.route('**/api/notifications/settings', route => {
+    inbox.settings = route.request().postDataJSON();
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/notifications/device', route => {
+    const { endpoint } = route.request().postDataJSON();
+    endpoints.push(endpoint);
+    inbox.subscribed = !!endpoint;
+    return route.fulfill({ status: 204 });
+  });
+  await page.addInitScript(() => {
+    let first = true;
+    Object.defineProperty(window, 'Notification', { value: { requestPermission: async () => {
+      if (first) { first = false; return 'denied'; }
+      return 'granted';
+    } } });
+    Object.defineProperty(window, 'PushManager', { value: class {} });
+    Object.defineProperty(navigator, 'serviceWorker', { value: {
+      register: async (path: string) => {
+        if (path !== '/notification-worker.js') throw new Error('Unexpected worker path');
+      },
+      ready: Promise.resolve({ pushManager: { subscribe: async (options: PushSubscriptionOptionsInit) => {
+        if (!options.userVisibleOnly || options.applicationServerKey !== 'synthetic-test-key') throw new Error('Invalid subscription');
+        return { endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic' };
+      } } }),
+    } });
+  });
+  await openCatalogue(page);
+  await page.getByRole('button', { name: 'Updates' }).click();
+  await page.getByText('Notification analytics', { exact: true }).click();
+  const stats = page.locator('.notification-stats');
+  await expect(stats.locator('div').filter({ hasText: 'Emails accepted' }).locator('dd')).toHaveText('1');
+  await expect(stats.locator('div').filter({ hasText: 'Push requests accepted' }).locator('dd')).toHaveText('2');
+  await page.getByText('Notification preferences', { exact: true }).click();
+  expect(endpoints).toEqual([]);
+  await page.getByLabel('Email watchlist alerts').check();
+  expect(inbox.settings.email).toBe(false);
+  await page.getByRole('button', { name: 'Save notification preferences' }).click();
+  await expect.poll(() => inbox.settings.email).toBe(true);
+  const enable = page.getByRole('button', { name: 'Enable push on this browser' });
+  await enable.click();
+  await expect(page.getByText(/Permission was not granted/)).toBeVisible();
+  expect(endpoints).toEqual([]);
+  await enable.click();
+  await page.getByRole('button', { name: 'Disable push' }).click();
+  await expect(enable).toBeVisible();
+  expect(endpoints).toEqual(['https://fcm.googleapis.com/fcm/send/synthetic', '']);
+  await page.getByLabel('Email watchlist alerts').uncheck();
+  await page.getByRole('button', { name: 'Save notification preferences' }).click();
+  await expect.poll(() => inbox.settings.email).toBe(false);
+});

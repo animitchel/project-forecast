@@ -84,6 +84,7 @@ class ParticipantApi {
     }
 
     @PostMapping("/markets/{id}/watch")
+    @Transactional
     public Watch watch(Authentication user, @PathVariable String id, @RequestBody Watch value) {
         if (value.saved() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a saved state");
         return writes.execute(user, () -> {
@@ -97,15 +98,27 @@ class ParticipantApi {
                         outcome_filter = case when excluded.saved then watched_market.outcome_filter else 'Both' end,
                         direction_filter = case when excluded.saved then watched_market.direction_filter else 'Either' end,
                         reminder = case when excluded.saved then watched_market.reminder else -1 end,
-                        muted = excluded.saved and watched_market.muted
+                        muted = excluded.saved and watched_market.muted,
+                        sampled_at = case when excluded.saved then watched_market.sampled_at end,
+                        previous_yes = case when excluded.saved then watched_market.previous_yes end,
+                        previous_no = case when excluded.saved then watched_market.previous_no end,
+                        previous_volume = case when excluded.saved then watched_market.previous_volume end,
+                        previous_open = case when excluded.saved then watched_market.previous_open end,
+                        snoozed_until = case when excluded.saved then watched_market.snoozed_until end,
+                        reminded_for = case when excluded.saved then watched_market.reminded_for end
                     """).param("actor", user.getName()).param("market", id).param("saved", value.saved())
                     .param("pilot", pilot.isMember(user.getName())).update();
+            if (!value.saved()) {
+                db.sql("delete from market_notification where trader_id=:actor and market_id=:id")
+                        .param("actor", user.getName()).param("id", id).update();
+            }
             if (changed != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Market unavailable");
             return value;
         });
     }
 
     @PostMapping("/markets/{id}/alerts")
+    @Transactional
     public Rule configure(Principal user, @PathVariable String id, @RequestBody Rule rule) {
         if (rule.listNames() == null || rule.listNames().length() > 198
                 || rule.movement() == null || rule.movement() < -1 || rule.movement() > 99
@@ -134,6 +147,17 @@ class ParticipantApi {
                 .param("movement", rule.movement()).param("outcome", rule.outcome()).param("direction", rule.direction())
                 .param("reminder", rule.reminder()).param("muted", rule.muted()).update();
         if (updated != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Saved market unavailable");
+        if (rule.muted()) {
+            db.sql("""
+                    update market_notification set email_left=0,push_left=0,
+                        email_state=case when email_left>0 or email_state='Sending' then 'Cancelled' else email_state end,
+                        push_state=case when push_left>0 or push_state='Sending' then 'Cancelled' else push_state end,
+                        email_changed=case when email_left>0 or email_state='Sending' then now() else email_changed end,
+                        push_changed=case when push_left>0 or push_state='Sending' then now() else push_changed end
+                    where trader_id=:actor and market_id=:id
+                    """)
+                    .param("actor", user.getName()).param("id", id).update();
+        }
         return rule;
     }
 

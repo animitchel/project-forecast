@@ -61,7 +61,7 @@ export function WatchRules({ id, preferences }: { id: string; preferences: Retur
         onClick={() => edit({ listNames: (names.includes(name) ? names.filter(n => n !== name) : [...names, name]).join(', ') })}>{name}</button>)}</div>
       <div className="alert-options">
         <label>Ask movement<select value={Math.sign(draft.movement)} onChange={e => edit({ movement: Number(e.target.value) })}>
-          <option value="-1">Use tab setting</option><option value="1">Custom minimum</option><option value="0">Off</option>
+          <option value="-1">Use account setting</option><option value="1">Custom minimum</option><option value="0">Off</option>
         </select></label>
         {draft.movement > 0 && <label>Minimum credits<select value={draft.movement} onChange={e => edit({ movement: Number(e.target.value) })}>
           {Array.from({ length: 99 }, (_, i) => <option key={i}>{i + 1}</option>)}
@@ -73,7 +73,7 @@ export function WatchRules({ id, preferences }: { id: string; preferences: Retur
           <option>Either</option><option>Rise</option><option>Fall</option>
         </select></label>
         <label>Market reminder<select value={draft.reminder} onChange={e => edit({ reminder: Number(e.target.value) })}>
-          <option value="-1">Use tab setting</option><option value="15">15 minutes before</option>
+          <option value="-1">Use account setting</option><option value="15">15 minutes before</option>
           <option value="60">1 hour before</option><option value="1440">1 day before</option><option value="0">Off</option>
         </select></label>
       </div>
