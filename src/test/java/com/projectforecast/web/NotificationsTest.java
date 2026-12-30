@@ -125,9 +125,47 @@ class NotificationsTest {
             sampler.sample();
             assertThat(db.sql("select count(*) from market_notification").query(Integer.class).single()).isEqualTo(30);
             assertThat(api.inbox(() -> "bob").entries().getFirst().message()).isEqualTo("1 share traded");
+
+            db.sql("delete from market_notification").update();
+            var participants = context.getBean(ParticipantApi.class);
+            var target = new ParticipantApi.Target("YES", "Rise", java.math.BigDecimal.valueOf(60));
+            var rule = new ParticipantApi.Rule("", 0, "NO", "Fall", 0, false, target);
+            participants.configure(() -> "bob", market, rule);
+            db.sql("update watched_market set previous_yes=58 where trader_id='bob'").update();
+            sampler.sample();
+            assertThat(api.inbox(() -> "bob").entries()).isEmpty();
+            db.sql("update watched_market set previous_yes=58 where trader_id='bob'").update();
+            participants.configure(() -> "bob", market, rule);
+            sampler.sample();
+            sampler.sample();
+            assertThat(api.inbox(() -> "bob").entries()).singleElement().satisfies(n -> {
+                assertThat(n.kinds()).isEqualTo("Targets");
+                assertThat(n.priority()).isEqualTo(2);
+                assertThat(n.message()).isEqualTo("YES ask 58 → 60 (target ≥ 60 credits)");
+            });
+            participants.configure(() -> "bob", market,
+                    new ParticipantApi.Rule("", 1, "Both", "Either", 0, false, target));
+            db.sql("update watched_market set previous_yes=59 where trader_id='bob'").update();
+            sampler.sample();
+            var combined = api.inbox(() -> "bob").entries();
+            assertThat(combined).hasSize(2);
+            assertThat(combined.getFirst().kinds()).isEqualTo("Prices,Targets");
+            assertThat(combined.getFirst().message()).isEqualTo("YES ask 59 → 60 (target ≥ 60 credits)");
         } finally {
             IsolatedSchemas.close(context, schema);
         }
+    }
+
+    @Test
+    void targetsRequireACrossingFromTheOppositeSide() {
+        assertThat(NotificationSampler.crosses(61, 59, 60, false)).isTrue();
+        assertThat(NotificationSampler.crosses(61, 60, 60, false)).isTrue();
+        assertThat(NotificationSampler.crosses(60, 59, 60, false)).isFalse();
+        assertThat(NotificationSampler.crosses(59, 61, 60, true)).isTrue();
+        assertThat(NotificationSampler.crosses(60, 61, 60, true)).isFalse();
+        assertThat(NotificationSampler.crosses(null, 60, 60, true)).isFalse();
+        assertThat(NotificationSampler.crosses(61, null, 60, false)).isFalse();
+        assertThat(NotificationSampler.priority(List.of("Targets","Closing"), 1, 1)).isEqualTo(3);
     }
 
     @Test

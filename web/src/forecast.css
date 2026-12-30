@@ -447,3 +447,9 @@
 .delivery-log details { border-top: 1px solid var(--line); }
 .pause-info { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; justify-content:space-between; padding:.7rem 0; }
 .pause-info button { min-height:44px; }
+
+.alert-options input[type=search] { display: block; width: 100%; min-width: 0; min-height: 44px; margin-top: .35rem; }
+.catch-up { margin: .8rem 0; border: 1px solid var(--line); border-radius: .9rem; padding: 0 .85rem; overflow-wrap: anywhere; }
+.catch-up > div { border-top: 1px solid var(--line); padding: .8rem 0; }
+.catch-up p { margin: .3rem 0 .7rem; }
+.catch-up button { min-height: 44px; }

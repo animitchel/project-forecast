@@ -33,6 +33,7 @@ class NotificationSampler {
                   Integer yesAsk, Integer noAsk, Integer previousYes, Integer previousNo, Long previousVolume,
                   Boolean previousOpen, OffsetDateTime remindedFor, OffsetDateTime sampledAt,
                   int movement, int reminder, String outcomeFilter, String directionFilter,
+                  String targetOutcome, String targetDirection, Integer targetPrice, boolean targetReady,
                   boolean muted, boolean trades, boolean email, boolean push) {}
 
     @Scheduled(fixedDelayString = "PT4S", initialDelayString = "${forecast.notification-start:PT4S}")
@@ -44,7 +45,8 @@ class NotificationSampler {
                     w.previous_yes, w.previous_no, w.previous_volume, w.previous_open, w.reminded_for, w.sampled_at,
                     coalesce(nullif(w.movement,-1),s.movement,1) as movement,
                     coalesce(nullif(w.reminder,-1),s.reminder,60) as reminder,
-                    w.outcome_filter, w.direction_filter, w.muted, coalesce(p.trade_updates,true) as trades,
+                    w.outcome_filter, w.direction_filter, w.target_outcome, w.target_direction,
+                    w.target_price, w.target_ready, w.muted, coalesce(p.trade_updates,true) as trades,
                     coalesce(s.email,false) as email, s.push_endpoint is not null as push
                 from watched_market w join (
                 """ + ExchangeReadModel.MARKETS + """
@@ -80,6 +82,18 @@ class NotificationSampler {
             largest = price(messages, r, "YES", r.previousYes(), r.yesAsk());
             largest = Math.max(largest, price(messages, r, "NO", r.previousNo(), r.noAsk()));
             if (!messages.isEmpty()) kinds.add("Prices");
+            if (r.targetReady()) {
+                boolean yes = "YES".equals(r.targetOutcome());
+                Integer from = yes ? r.previousYes() : r.previousNo();
+                Integer to = yes ? r.yesAsk() : r.noAsk();
+                boolean rise = "Rise".equals(r.targetDirection());
+                if (crosses(from, to, r.targetPrice(), rise)) {
+                    kinds.add("Targets");
+                    String move = r.targetOutcome() + " ask " + from + " → " + to;
+                    messages.remove(move);
+                    messages.add(move + " (target " + (rise ? "≥ " : "≤ ") + r.targetPrice() + " credits)");
+                }
+            }
         }
         if (remind) {
             kinds.add("Closing");
@@ -96,7 +110,7 @@ class NotificationSampler {
         }
         db.sql("""
                 update watched_market set sampled_at=:now, previous_yes=:yes, previous_no=:no,
-                    previous_volume=:volume, previous_open=:open,
+                    previous_volume=:volume, previous_open=:open, target_ready=target_price is not null,
                     reminded_for=case when :remind then :cutoff else reminded_for end
                 where trader_id=:actor and market_id=:id
                 """).param("now", now).param("yes", r.yesAsk()).param("no", r.noAsk())
@@ -115,9 +129,14 @@ class NotificationSampler {
         return true;
     }
 
+    static boolean crosses(Integer from, Integer to, int target, boolean rise) {
+        if (from == null || to == null) return false;
+        return rise ? from < target && to >= target : from > target && to <= target;
+    }
+
     static int priority(List<String> kinds, int largest, int threshold) {
         if (kinds.contains("Closing")) return 3;
-        if (largest >= Math.max(5, 2 * threshold)) return 2;
+        if (kinds.contains("Targets") || largest >= Math.max(5, 2 * threshold)) return 2;
         return kinds.size() > 1 ? 1 : 0;
     }
 

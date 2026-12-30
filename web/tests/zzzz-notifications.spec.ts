@@ -85,13 +85,46 @@ test('notifications survive sign-out, respect ownership and support persistent s
       data: { ...pause, minutes: 16 } })).status()).toBe(400);
     await db.query(`
       insert into market_notification(trader_id,market_id,kinds,message,email_left,push_left,priority,email_state,email_attempts)
-      values ('alice','notice-test','Prices','Significant movement',0,0,2,'Failed',3),
+      values ('alice','notice-test','Prices,Targets','Significant movement',0,0,2,'Failed',3),
              ('alice','notice-test','Trades','More recent fill',0,0,0,'Off',0)
     `);
     await alice.reload();
     await expect(row).toHaveCount(1);
     await expect(row.getByText('Significant movement')).toBeVisible();
     await expect(row.getByText('More recent fill')).not.toBeVisible();
+    const summary = alice.locator('.catch-up');
+    await summary.locator('summary').press('Enter');
+    await expect(summary).toContainText('2 unread');
+    await expect(summary).toContainText('1 high priority');
+    await expect(summary).toContainText('Significant movement');
+    await summary.getByRole('button', { name: 'View 2 unread for Notification fixture?' }).click();
+    await expect(alice.getByLabel('Show notifications')).toHaveValue('Unread');
+    await alice.getByText(/Advanced filters/).click();
+    await expect(alice.getByLabel('Alert market')).toHaveValue('notice-test');
+    const search = alice.getByRole('searchbox', { name: 'Search notifications' });
+    await search.fill('  fixture  MOVEMENT ');
+    await alice.getByLabel('Show notifications').selectOption('Targets');
+    await alice.getByLabel('Alert priority').selectOption('High');
+    await alice.getByRole('combobox', { name: 'Time range', exact: true }).selectOption('Last 24 hours');
+    await alice.getByLabel('Delivery status').selectOption('Needs attention');
+    await expect(alice.getByText('1 of 2 alerts match')).toBeVisible();
+    await expect(alice.getByRole('button', { name: 'Clear alerts' })).toHaveCount(0);
+    await expect(summary).toContainText('2 unread');
+    await assertAccessible(alice, 'catch-up and advanced filters');
+    await assertReflow(alice);
+    await alice.getByRole('button', { name: 'Mark matches as read' }).click();
+    await expect(summary.locator('summary')).toContainText('1 unread');
+    await row.getByRole('button', { name: 'Mark unread' }).click();
+    await expect(summary.locator('summary')).toContainText('2 unread');
+    await search.fill('absent');
+    await expect(alice.getByText('No matching notifications.')).toBeVisible();
+    await alice.getByRole('button', { name: 'Reset filters' }).click();
+    await expect(search).toHaveValue('');
+    await summary.locator('summary').click();
+    await alice.getByLabel('Show notifications').selectOption('Targets');
+    await expect(row.getByText(/Price target reached/)).toBeVisible();
+    await expect(row.getByText('More alerts (1)')).toHaveCount(0);
+    await alice.getByLabel('Show notifications').selectOption('All');
     await row.getByText('More alerts (1)').click();
     await expect(row.getByText('More recent fill')).toBeVisible();
     await alice.getByLabel('Inbox view').selectOption('time');
@@ -103,6 +136,7 @@ test('notifications survive sign-out, respect ownership and support persistent s
     await expect(alice.locator('.pause-info')).toContainText('Snoozed until');
     await alice.reload();
     await expect(alice.locator('.pause-info')).toContainText('Snoozed until');
+    await expect(summary.locator('summary')).toContainText('All caught up');
     await alice.getByLabel('Show notifications').selectOption('Unread');
     await expect(row).toHaveCount(0);
     await alice.getByLabel('Show notifications').selectOption('Snoozed');

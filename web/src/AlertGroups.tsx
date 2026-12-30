@@ -16,9 +16,13 @@ function ChannelStatus({ name, channel }: { name: string; channel?: Delivery }) 
   </p>;
 }
 
+export function deliveryIssue(n: Notice) {
+  return [n.email, n.push].some(c =>
+    c && ['Failed', 'Unconfirmed', 'Device expired', 'Expired'].includes(c.state));
+}
+
 export function DeliveryMonitor({ remote }: { remote: Remote }) {
-  const failures = remote.items.filter(n => [n.email, n.push].some(c =>
-    c && ['Failed', 'Unconfirmed', 'Device expired', 'Expired'].includes(c.state)));
+  const failures = remote.items.filter(deliveryIssue);
   return <>
     {remote.inbox?.snoozes?.map(s => <div key={s.marketId} className="pause-info">
       <span>{s.question}<small>Snoozed until {wat(s.until)}</small></span>
@@ -40,7 +44,8 @@ export function DeliveryMonitor({ remote }: { remote: Remote }) {
 
 function AlertRow({ item, remote }: { item: Notice; remote: Remote }) {
   return <div className="alert-row">
-    <small data-urgent={(item.priority ?? 0) >= 2}>{!item.read && 'Unread · '}{reasons[item.priority ?? 0]}</small>
+    <small data-urgent={(item.priority ?? 0) >= 2}>{!item.read && 'Unread · '}{item.priority === 2 && item.kinds.includes('Targets')
+      ? 'Price target reached' : reasons[item.priority ?? 0]}</small>
     <a href={'#market/' + item.market.id} onClick={() => remote.mark(item, true)}>
       <strong>{item.message}</strong><time>{wat(item.at)}</time>
     </a>

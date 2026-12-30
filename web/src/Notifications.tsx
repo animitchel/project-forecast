@@ -169,7 +169,7 @@ export function NotificationAnalytics({ entries }: { entries: Entry[] }) {
     {!entries.length ? <p>Save a market to start tracking your alerts.</p> : <>
       <p><strong>{read} of {entries.length} read</strong> · {Math.round(100 * read / entries.length)}%</p>
       <dl>
-        {['Prices', 'Closing', 'Trades'].map(kind =>
+        {['Prices', 'Targets', 'Closing', 'Trades'].map(kind =>
           <div key={kind}><dt>{kind}</dt><dd>{entries.filter(e => e.kinds.split(',').includes(kind)).length}</dd></div>)}
         <div><dt>Pending alerts</dt><dd>{entries.filter(e => e.pending).length}</dd></div>
         <div><dt>Emails accepted</dt><dd>{batches('emailBatch')}</dd></div>

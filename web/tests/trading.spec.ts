@@ -416,12 +416,20 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     await bob.getByLabel('Minimum credits').selectOption('4');
     await bob.getByLabel('Ask outcome').selectOption('YES');
     await bob.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('Rise');
+    await bob.getByLabel('Price target').selectOption('NO');
+    await bob.getByRole('combobox', { name: 'Trigger', exact: true }).selectOption('Fall');
+    await bob.getByLabel('Target credits').selectOption('42');
+    await expect(bob.getByText('NO ask falls to or below 42 credits.')).toBeVisible();
     await bob.getByRole('button', { name: 'Save lists and alerts' }).click();
     await expect(bob.getByText('Lists and alerts saved.')).toBeVisible();
     await assertAccessible(bob, 'custom market rules');
     await assertReflow(bob);
     const path = '/api/markets/fictional-final/alerts';
-    const rule = { listNames: 'Finals,Weekend', movement: 4, outcome: 'YES', direction: 'Rise', reminder: -1, muted: false };
+    const target = { outcome: 'NO', direction: 'Fall', price: 42 };
+    const rule = { listNames: 'Finals,Weekend', movement: 4, outcome: 'YES', direction: 'Rise', reminder: -1, muted: false, target };
+    for (const invalid of [{ price: 0 }, { price: 100 }, { price: 1.5 }, { direction: 'Either' }, { outcome: 'Both' }]) {
+      expect((await bob.request.post(path, { headers, data: { ...rule, target: { ...target, ...invalid } } })).status()).toBe(400);
+    }
     expect((await bob.request.post(path, { data: rule })).status()).toBe(403);
     expect((await bob.request.post(path, { headers, data: { ...rule, movement: 100 } })).status()).toBe(400);
     expect((await bob.request.post(path, { headers, data: { ...rule, listNames: 'One,One' } })).status()).toBe(400);
@@ -470,7 +478,7 @@ test('keeps watchlists, onboarding and update preferences personal across sign-i
     const currentHeaders = await csrf(bob.request);
     expect((await bob.request.post(watch, { headers: currentHeaders, data: { saved: true } })).ok()).toBe(true);
     expect((await (await bob.request.get(preferences)).json()).rules['fictional-final']).toMatchObject({
-      listNames: '', movement: -1, outcome: 'Both', direction: 'Either',
+      listNames: '', movement: -1, outcome: 'Both', direction: 'Either', target: null,
     });
     expect((await bob.request.post(watch, { headers: currentHeaders, data: { saved: false } })).ok()).toBe(true);
     await bob.getByRole('button', { name: '← All markets' }).press('Enter');

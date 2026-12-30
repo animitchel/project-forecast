@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { Market } from './api';
 import type { usePreferences } from './Participant';
 
+type Target = { outcome: 'YES' | 'NO'; direction: 'Rise' | 'Fall'; price: number };
 export type Rule = {
+  target?: Target | null;
   listNames: string; movement: number; outcome: string; direction: string; reminder: number; muted: boolean;
 };
 export type Rules = Record<string, Rule>;
@@ -30,10 +32,26 @@ export function priceChanges(before: Market, market: Market, rule: Rule, thresho
   return changes;
 }
 
-export function WatchRules({ id, preferences }: { id: string; preferences: ReturnType<typeof usePreferences> }) {
+function TargetPreview({ market, target, muted }: { market?: Market; target: Target; muted: boolean }) {
+  const { outcome, direction, price } = target;
+  const ask = outcome === 'YES' ? market?.yesAsk : market?.noAsk;
+  const rise = direction === 'Rise';
+  const closed = market && (market.status !== 'OPEN' || Date.parse(market.closesAt) <= Date.now());
+  const reached = ask != null && (rise ? ask >= price : ask <= price);
+  return <p className="muted" aria-live="polite">
+    <strong>{outcome} ask {rise ? 'rises to or above' : 'falls to or below'} {price} {price === 1 ? 'credit' : 'credits'}.</strong>{' '}
+    {closed ? 'Market closed. Alerts are inactive.' : ask == null
+      ? 'Ask unavailable. The first quote sets the baseline.'
+      : <>Latest ask: {ask}. {reached && <>Already in range. The ask must first move {rise ? 'below' : 'above'} {price} before a new crossing.</>}</>}
+    {muted && ' Alerts are muted for this market.'}
+  </p>;
+}
+
+export function WatchRules({ id, market, preferences }: { id: string; market?: Market; preferences: ReturnType<typeof usePreferences> }) {
   const rules = preferences.value?.rules;
   const [draft, setDraft] = useState(rules?.[id] ?? defaults);
   const [message, setMessage] = useState('');
+  const target = draft.target;
   const names = [...new Set(draft.listNames.split(',').map(n => n.trim()).filter(Boolean))];
   function edit(change: Partial<Rule>) {
     setDraft({ ...draft, ...change });
@@ -77,6 +95,28 @@ export function WatchRules({ id, preferences }: { id: string; preferences: Retur
           <option value="60">1 hour before</option><option value="1440">1 day before</option><option value="0">Off</option>
         </select></label>
       </div>
+      <div className="alert-options">
+        <label>Price target<select value={target?.outcome ?? 'Off'} onChange={e => edit({
+          target: e.target.value === 'Off' ? null : { outcome: e.target.value === 'YES' ? 'YES' : 'NO',
+            direction: target?.direction ?? 'Rise', price: target?.price ?? 50 },
+        })}>
+          <option>Off</option><option value="YES">YES ask</option><option value="NO">NO ask</option>
+        </select></label>
+        {target && <>
+          <label>Trigger<select value={target.direction} onChange={e => edit({
+            target: { ...target, direction: e.target.value === 'Rise' ? 'Rise' : 'Fall' },
+          })}>
+            <option value="Rise">Rises to or above</option><option value="Fall">Falls to or below</option>
+          </select></label>
+          <label>Target credits<select value={target.price} onChange={e => edit({ target: { ...target, price: Number(e.target.value) } })}>
+            {Array.from({ length: 99 }, (_, i) => <option key={i}>{i + 1}</option>)}
+          </select></label>
+        </>}
+      </div>
+      {target && <>
+        <TargetPreview market={market} target={target} muted={draft.muted} />
+        <p className="muted">Targets work even with ask movement off. Only crossings between consecutive samples count. No order is placed.</p>
+      </>}
       <label className="check"><input type="checkbox" checked={draft.muted} onChange={e => edit({ muted: e.target.checked })} />
         Mute live alerts for this market</label>
       <p className="muted">Moves compare consecutive updates. Removing this bookmark clears its lists and rules.</p>
