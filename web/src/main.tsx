@@ -1,3 +1,4 @@
+import { useWatchTrends } from './WatchDashboard';
 import { WatchRules } from './WatchRules';
 import type { NewsFeed } from './PracticeNews';
 import { AlertCentre, useAlerts, useLive } from './Live';
@@ -227,6 +228,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
     }
   }, [feedback]);
   const markets = useRead<Market[]>('/markets', revision);
+  const trends = useWatchTrends(markets.error ? undefined : markets.value, pilotAccount ? undefined : preferences.value?.watched);
   const { moves, history } = useMovements(markets.error ? undefined : markets.value);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
   const currentPortfolio = portfolio.error ? undefined : portfolio.value;
@@ -345,7 +347,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
           {markets.error && (requested || markets.value) && <p role="alert" className="error">
             {markets.value ? 'Market information may be stale.' : 'Markets unavailable.'} {markets.error}
           </p>}
-          {!requested ? <Discovery rules={pilotAccount ? undefined : preferences.value?.rules} nigeria={!pilotAccount} topics={topics} setTopics={setTopics} moves={moves} watch={preferences.value ? preferences.watch : undefined}
+          {!requested ? <Discovery trends={trends} rules={pilotAccount ? undefined : preferences.value?.rules} nigeria={!pilotAccount} topics={topics} setTopics={setTopics} moves={moves} watch={preferences.value ? preferences.watch : undefined}
             saving={preferences.busy} watched={watched} markets={markets.value} error={markets.error} filter={filter} change={(key, value) => {
             const updated = new URLSearchParams(filter);
             if (key !== 'featured') updated.delete('featured');

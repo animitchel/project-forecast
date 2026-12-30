@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Cookie, Page } from '@playwright/test';
 import { assertAccessible, assertReflow } from './accessibility';
@@ -264,12 +265,21 @@ test('mobile watchlist shows observed changes only and resets after a failed rea
   await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
   await expect(page.locator('.event')).toHaveCount(1);
   await expect(page.locator('.movement')).toHaveCount(0);
+  const overview = page.getByRole('region', { name: 'Your watchlist at a glance' });
+  await expect(overview.locator('dd')).toHaveText(['1', '1', '0']);
+  await expect(overview.locator('time')).toContainText('WAT');
+  await expect(overview.locator('.panel-cutoffs a')).toHaveAttribute('href', '#market/sample');
+  await expect(overview.getByRole('link', { name: 'Another market?' })).toHaveAttribute('href', '#market/other');
   await expect(page.locator('.countdown')).toContainText('Closes in');
   await expect(page.locator('.live-notice')).toContainText('Closes soon');
   await page.getByRole('button', { name: 'Dismiss notification' }).click();
   market.yesAsk = 48;
   market.volume = 2;
   await expect(page.locator('.movement')).toContainText('YES ask 45 → 48 · 2 shares traded', { timeout: 10_000 });
+  await expect(overview.locator('dd')).toHaveText(['1', '1', '2']);
+  await expect(overview.locator('.ask-trend').first()).toContainText('+3');
+  await expect(overview.locator('.ask-trend').last()).toContainText('No ask');
+  await assertAccessible(page, 'mobile watchlist dashboard');
   await assertReflow(page);
   await page.getByRole('button', { name: 'Updates' }).click();
   await expect(page.locator('.alert-centre li')).toHaveCount(2);
@@ -289,9 +299,12 @@ test('mobile watchlist shows observed changes only and resets after a failed rea
   failed = true;
   await expect(page.getByRole('alert')).toContainText('Market information may be stale', { timeout: 10_000 });
   await expect(page.locator('.movement, .countdown')).toHaveCount(0);
+  await expect(overview).toHaveCount(0);
   market.yesAsk = 51;
   failed = false;
   await expect(page.locator('.quotes')).toContainText('51', { timeout: 10_000 });
+  await expect(overview.locator('dd')).toHaveText(['1', '1', '0']);
+  await expect(overview.locator('.ask-trend')).toHaveCount(0);
   await expect(page.locator('.movement')).toHaveCount(0);
 });
 
@@ -747,4 +760,78 @@ test('delivery controls require explicit opt-in and handle denied push permissio
   await page.getByLabel('Email watchlist alerts').uncheck();
   await page.getByRole('button', { name: 'Save notification preferences' }).click();
   await expect.poll(() => inbox.settings.email).toBe(false);
+});
+
+test('dashboard follows the custom watchlist and links to the selected market', async ({ page }) => {
+  const market = { category: 'SPORTS', status: 'OPEN', automatic: true, volume: 10, yesAsk: 45, noAsk: null,
+    closesAt: new Date(Date.now() + 3600000).toISOString() };
+  await page.route('**/api/markets', route => route.fulfill({ json: [
+    { ...market, id: 'fictional-final', question: 'Cup final?' },
+    { ...market, id: 'fictional-award', question: 'Award ceremony?' },
+  ] }));
+  await page.route('**/api/portfolio/preferences', route => route.fulfill({ json: {
+    watched: ['fictional-final', 'fictional-award'], settings: { showBalances: true, showGuide: false },
+    rules: { 'fictional-final': { listNames: 'Weekend' }, 'fictional-award': { listNames: 'Awards' } },
+  } }));
+  const now = Date.now();
+  await page.route('**/api/notifications/history?*', route => {
+    const cup = route.request().url().includes('fictional-final');
+    return route.fulfill({ json: [0, 1, 2].map(i => ({
+      at: new Date(now - (2 - i) * 3600000).toISOString(), yes: (cup ? 40 : 55) + i, no: 35 - i,
+      volume: String(100 + i), seriesStart: i === 0,
+    })) });
+  });
+  await openCatalogue(page);
+  const dashboard = page.locator('.watch-dashboard');
+  await expect(dashboard).toHaveCount(0);
+  await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
+  await expect(dashboard.locator('time')).toHaveCount(2);
+  await dashboard.getByRole('combobox', { name: 'Market A', exact: true }).selectOption('fictional-final');
+  await dashboard.getByRole('combobox', { name: 'Compare with' }).selectOption('fictional-award');
+  const reading = dashboard.locator('.watch-reading');
+  await expect(reading).toContainText('YES 42');
+  await expect(reading).toContainText('YES 57');
+  const slider = dashboard.getByRole('slider', { name: 'Inspect observation' });
+  await slider.press('Home');
+  await expect(reading).toContainText('YES 40');
+  await slider.press('ArrowRight');
+  await expect(reading).toContainText('YES 56');
+  await dashboard.getByRole('combobox', { name: 'Chart outcome' }).selectOption('no');
+  await expect(dashboard.locator('.watch-comparison').first()).toContainText('Latest NO ask · 33');
+  await dashboard.locator('.watch-plot svg').click({ position: { x: 8, y: 40 } });
+  await expect(reading).toContainText('NO 35');
+  await resize(page, 320);
+  await dashboard.getByText('Market analytics · NO ask').press('Enter');
+  const performance = dashboard.getByRole('table', { name: 'Performance for Cup final?' });
+  await expect(performance.getByRole('row', { name: /Net change/ })).toContainText('-2');
+  await assertReflow(page);
+  await assertAccessible(page, 'watchlist market comparison');
+  await dashboard.getByRole('combobox', { name: 'Chart period' }).selectOption('1');
+  await expect(slider).toHaveCount(0);
+  await expect(performance.getByRole('columnheader', { name: 'Previous' })).toBeVisible();
+  await page.getByRole('button', { name: 'Weekend', exact: true }).press('Enter');
+  await expect(dashboard.locator('.watch-comparison article')).toHaveCount(1);
+  await expect(dashboard.locator('time')).toHaveCount(1);
+  await expect(dashboard).not.toContainText('Award ceremony?');
+  let fail = true;
+  await page.route('**/api/notifications/report', route => fail ? route.fulfill({ status: 503, json: {} }) :
+    route.fulfill({ json: { 'fictional-final': [{ at: new Date(now).toISOString(), yes: 42, no: 33, volume: '12', seriesStart: true }],
+      'fictional-award': [] } }));
+  await dashboard.getByText('Download watchlist report').click();
+  const download = dashboard.getByRole('button', { name: 'Download CSV' });
+  await download.click();
+  await expect(dashboard.getByText(/Report unavailable/)).toBeVisible();
+  fail = false;
+  await dashboard.getByRole('combobox', { name: 'Report period' }).selectOption('24');
+  const pending = page.waitForEvent('download');
+  await download.click();
+  const file = await pending;
+  const csv = await readFile(await file.path(), 'utf8');
+  expect(csv).toContain('Cup final?');
+  expect(csv).not.toContain('fictional-award');
+  expect(csv).toContain('"42","42","42"');
+  expect(csv.trim().split('\r\n')).toHaveLength(5);
+  await assertReflow(page);
+  await dashboard.getByRole('link', { name: 'Cup final?' }).press('Enter');
+  await expect(page).toHaveURL(/#market\/fictional-final$/);
 });

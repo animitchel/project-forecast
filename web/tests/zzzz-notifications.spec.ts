@@ -32,11 +32,40 @@ test('notifications survive sign-out, respect ownership and support persistent s
     }
     expect((await alice.request.post(root + '/device', { headers, data: { endpoint: 'http://localhost/' } })).status()).toBe(400);
     expect((await alice.request.post(watch, { headers, data: { saved: true } })).ok()).toBe(true);
+    const layout = root + '/layout';
+    const history = root + '/history?market=notice-test';
+    expect((await request.get(root + '/report')).status()).toBe(401);
+    expect((await request.get(history)).status()).toBe(401);
+    expect((await alice.request.post(layout, { data: { panels: ['history'] } })).status()).toBe(403);
+    for (const panels of [[], ['invalid'], ['cutoffs', 'cutoffs']]) {
+      expect((await alice.request.post(layout, { headers, data: { panels } })).status()).toBe(400);
+    }
+    await alice.reload();
+    await alice.getByRole('button', { name: 'Watchlist', exact: true }).click();
+    const dashboard = alice.locator('.watch-dashboard');
+    await dashboard.getByText('Customise dashboard').click();
+    await dashboard.getByRole('checkbox', { name: 'Largest ask changes' }).uncheck();
+    await dashboard.getByRole('button', { name: 'Move up Saved price history' }).click();
+    await expect(dashboard.locator('.watch-columns h3')).toHaveText(['Saved price history', 'Upcoming cutoffs']);
+    await dashboard.getByRole('button', { name: 'Save layout' }).click();
+    await expect(dashboard.getByText('Dashboard layout saved.')).toBeVisible();
+    await assertReflow(alice);
     await alice.getByRole('button', { name: 'Sign out' }).click();
     await expect(alice.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     await expect.poll(async () => (await db.query("select count(*)::int as n from market_notification where market_id='notice-test'")).rows[0].n,
       { timeout: 12_000 }).toBe(1);
     await login(alice, 'alice');
+    expect((await (await alice.request.get(history)).json()).length).toBeGreaterThan(0);
+    expect((await (await alice.request.get(root + '/report')).json())['notice-test'].length).toBeGreaterThan(0);
+    expect(await (await bob.request.get(root + '/report')).json()).not.toHaveProperty('notice-test');
+    expect(await (await bob.request.get(history)).json()).toEqual([]);
+    expect(await (await bob.request.get(layout)).json()).toEqual({ panels: ['movers', 'cutoffs', 'history'] });
+    await alice.getByRole('button', { name: 'Watchlist', exact: true }).click();
+    await expect(dashboard.locator('.watch-columns h3')).toHaveText(['Saved price history', 'Upcoming cutoffs']);
+    await dashboard.getByText('Customise dashboard').click();
+    await dashboard.getByRole('button', { name: 'Restore defaults' }).click();
+    await dashboard.getByRole('button', { name: 'Save layout' }).click();
+    await expect(dashboard.getByText('Dashboard layout saved.')).toBeVisible();
     await alice.getByRole('button', { name: 'Updates' }).click();
     const row = alice.locator('.alert-centre li').filter({ hasText: 'Notification fixture?' });
     await expect(row).toContainText('Closes soon');
@@ -153,6 +182,9 @@ test('notifications survive sign-out, respect ownership and support persistent s
     await assertAccessible(alice, 'market groups and delivery monitoring');
     await assertReflow(alice);
     expect((await alice.request.post(watch, { headers: await csrf(alice.request), data: { saved: false } })).ok()).toBe(true);
+    expect(await (await alice.request.get(history)).json()).toEqual([]);
+    expect(await (await alice.request.get(root + '/report')).json()).not.toHaveProperty('notice-test');
+    expect((await db.query("select count(*)::int as n from watch_observation where market_id='notice-test'")).rows[0].n).toBe(0);
   } finally {
     await Promise.all([owner.close(), other.close(), db.end()]);
   }

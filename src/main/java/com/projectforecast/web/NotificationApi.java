@@ -5,7 +5,10 @@ import java.time.OffsetDateTime;
 import java.time.Instant;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -84,6 +88,66 @@ class NotificationApi {
                 where t.id=:actor and t.eligible and a.role='TRADER'
                 """).param("actor", user.getName()).query(String.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+    }
+
+    record Observation(OffsetDateTime at, Integer yes, Integer no, String volume, boolean seriesStart) {}
+    record Layout(List<String> panels) {}
+    private static final List<String> PANELS = List.of("movers", "cutoffs", "history");
+
+    @GetMapping("/history")
+    @Transactional(readOnly = true)
+    List<Observation> history(Principal user, @RequestParam String market) {
+        return observations(actor(user), market).getOrDefault(market, List.of());
+    }
+
+    @GetMapping("/report")
+    @Transactional(readOnly = true)
+    Map<String, List<Observation>> report(Principal user) {
+        return observations(actor(user), null);
+    }
+
+    private Map<String, List<Observation>> observations(String actor, String market) {
+        return db.sql("""
+                select w.market_id, o.observed_at, o.yes_ask, o.no_ask, o.volume, o.series_start
+                from watched_market w join market m on m.id=w.market_id
+                left join watch_observation o on o.trader_id=w.trader_id and o.market_id=w.market_id
+                where w.trader_id=:actor and w.saved and m.publication_state='OPEN' and not m.pilot_only
+                    and (cast(:market as text) is null or w.market_id=:market)
+                order by w.market_id, o.id
+                """).param("actor", actor).param("market", market).query((ResultSet rows) -> {
+                    Map<String, List<Observation>> result = new LinkedHashMap<>();
+                    while (rows.next()) {
+                        var samples = result.computeIfAbsent(rows.getString("market_id"), key -> new ArrayList<>());
+                        var at = rows.getObject("observed_at", OffsetDateTime.class);
+                        if (at != null) samples.add(new Observation(at, rows.getObject("yes_ask", Integer.class),
+                                rows.getObject("no_ask", Integer.class), rows.getString("volume"),
+                                rows.getBoolean("series_start")));
+                    }
+                    return result;
+                });
+    }
+
+    @GetMapping("/layout")
+    Layout layout(Principal user) {
+        return db.sql("select panels from watch_dashboard where trader_id=:actor")
+                .param("actor", actor(user)).query(String.class).optional()
+                .map(value -> new Layout(List.of(value.split(",")))).orElse(new Layout(PANELS));
+    }
+
+    @PostMapping("/layout")
+    @Transactional
+    Layout saveLayout(Principal user, @RequestBody Layout layout) {
+        var panels = layout.panels();
+        if (panels == null || panels.isEmpty() || panels.size() > PANELS.size()
+                || panels.stream().anyMatch(panel -> panel == null || !PANELS.contains(panel))
+                || panels.stream().distinct().count() != panels.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose distinct dashboard panels");
+        }
+        db.sql("""
+                insert into watch_dashboard(trader_id,panels) values (:actor,:panels)
+                on conflict (trader_id) do update set panels=excluded.panels
+                """).param("actor", actor(user)).param("panels", String.join(",", panels)).update();
+        return layout;
     }
 
     @GetMapping
