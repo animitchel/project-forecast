@@ -1,3 +1,4 @@
+import { CatchUp, InboxSearch, hasFilters, initialFilters, searchAlerts } from './InboxSearch';
 import { AlertGroups, DeliveryMonitor } from './AlertGroups';
 import { NotificationAnalytics, NotificationSettings, useNotifications, type Notice } from './Notifications';
 import { defaults, priceChanges, type Rules } from './WatchRules';
@@ -135,26 +136,27 @@ export function useAlerts(markets: Market[] | undefined, stale: boolean, watched
 }
 
 export function AlertCentre({ alerts, pilot, news }: { alerts: ReturnType<typeof useAlerts>; pilot: boolean; news: number }) {
-  const [filter, setFilter] = useState('All');
-  const rows = alerts.items.filter(n => {
-    if (filter === 'All') return true;
-    if (filter === 'Unread') return !n.read && !n.until;
-    if (filter === 'Snoozed') return !!n.until;
-    if (filter === 'High priority') return (n.priority ?? 0) >= 2;
-    return n.kinds.includes(filter);
-  });
+  const [filters, setFilters] = useState(initialFilters);
+  const filtered = !!alerts.remote && hasFilters(filters);
+  const rows = searchAlerts(alerts.items, filters, Date.now());
+  const matches = rows.filter(n => !n.read && !n.until);
   return <section className="card alert-centre">
     <div className="feed-title"><h2>{pilot ? 'Watchlist alerts' : 'Notification centre'}</h2>
-      {!!alerts.items.length && <button onClick={alerts.clear} aria-label="Clear alerts">Clear</button>}</div>
+      {!!alerts.items.length && !filtered && <button onClick={alerts.clear} aria-label="Clear alerts">Clear</button>}</div>
     {!pilot && <>
       <p className="muted" role="status">{alerts.unread.length} unread · Last 30 watchlist alerts {alerts.remote ? 'on your account' : 'in this tab'}</p>
       <div className="list-pills">
         <a href="#nigeria/news">News alerts ({news} unread)</a>
-        {!!alerts.unread.length && <button onClick={alerts.markAll}>Mark all as read</button>}
+        {filtered ? !!matches.length && <button onClick={() => alerts.remote?.readGroup(matches)}>Mark matches as read</button>
+          : !!alerts.unread.length && <button onClick={alerts.markAll}>Mark all as read</button>}
       </div>
-      <div className="alert-options"><label>Show notifications<select value={filter} onChange={e => setFilter(e.target.value)}>
-        {['All', 'Unread', 'Prices', 'Closing', 'Trades', ...(alerts.remote ? ['High priority', 'Snoozed'] : [])].map(kind => <option key={kind}>{kind}</option>)}
-      </select></label></div>
+      {alerts.remote ? alerts.remote.inbox && <>
+        <CatchUp items={alerts.items} change={setFilters} />
+        <InboxSearch items={alerts.items} filters={filters} change={setFilters} matches={rows.length} />
+      </> : <div className="alert-options"><label>Show notifications<select value={filters.show}
+        onChange={e => setFilters({ ...initialFilters, show: e.target.value })}>
+        {['All', 'Unread', 'Prices', 'Closing', 'Trades'].map(kind => <option key={kind}>{kind}</option>)}
+      </select></label></div>}
       {alerts.remote?.error && <p role="alert">{alerts.remote.error}</p>}
       {alerts.remote && !alerts.remote.inbox && !alerts.remote.error && <p>Loading notifications…</p>}
       {(!alerts.remote || alerts.remote.inbox) && !rows.length && <p>{alerts.items.length ? 'No matching notifications.' : 'No alerts yet. Save a market to follow its activity.'}</p>}

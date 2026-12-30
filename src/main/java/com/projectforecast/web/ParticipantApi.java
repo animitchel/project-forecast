@@ -35,7 +35,16 @@ class ParticipantApi {
 
     record Settings(Boolean showBalances, Boolean showGuide, Boolean tradeUpdates, Boolean resolutionUpdates) {}
     record Watch(Boolean saved) {}
-    record Rule(String listNames, Integer movement, String outcome, String direction, Integer reminder, Boolean muted) {}
+    record Target(String outcome, String direction, java.math.BigDecimal price) {
+        boolean valid() {
+            return ("YES".equals(outcome) || "NO".equals(outcome))
+                    && ("Rise".equals(direction) || "Fall".equals(direction))
+                    && price != null && price.signum() > 0 && price.scale() <= 0
+                    && price.compareTo(java.math.BigDecimal.valueOf(99)) <= 0;
+        }
+    }
+
+    record Rule(String listNames, Integer movement, String outcome, String direction, Integer reminder, Boolean muted, Target target) {}
     record Preferences(Settings settings, List<String> watched, java.util.Map<String, Rule> rules) {}
     record Notice(String marketId, String question, OffsetDateTime occurredAt, String message) {}
 
@@ -48,7 +57,8 @@ class ParticipantApi {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Preferences preferences(Principal user) {
         var rules = db.sql("""
-                select m.id, w.list_names, w.movement, w.outcome_filter, w.direction_filter, w.reminder, w.muted
+                select m.id, w.list_names, w.movement, w.outcome_filter, w.direction_filter, w.reminder, w.muted,
+                    w.target_outcome, w.target_direction, w.target_price
                 from watched_market w join market m on m.id = w.market_id
                 where w.trader_id = :actor and w.saved and m.publication_state = 'OPEN' and m.pilot_only = :pilot
                 order by m.id
@@ -56,7 +66,8 @@ class ParticipantApi {
                     var result = new java.util.LinkedHashMap<String, Rule>();
                     while (rs.next()) {
                         result.put(rs.getString(1), new Rule(rs.getString(2), rs.getInt(3), rs.getString(4),
-                                rs.getString(5), rs.getInt(6), rs.getBoolean(7)));
+                                rs.getString(5), rs.getInt(6), rs.getBoolean(7), rs.getString(8) == null ? null :
+                                        new Target(rs.getString(8), rs.getString(9), rs.getBigDecimal(10))));
                     }
                     return result;
                 });
@@ -99,6 +110,10 @@ class ParticipantApi {
                         direction_filter = case when excluded.saved then watched_market.direction_filter else 'Either' end,
                         reminder = case when excluded.saved then watched_market.reminder else -1 end,
                         muted = excluded.saved and watched_market.muted,
+                        target_outcome = case when excluded.saved then watched_market.target_outcome end,
+                        target_direction = case when excluded.saved then watched_market.target_direction end,
+                        target_price = case when excluded.saved then watched_market.target_price end,
+                        target_ready = excluded.saved and watched_market.target_ready,
                         sampled_at = case when excluded.saved then watched_market.sampled_at end,
                         previous_yes = case when excluded.saved then watched_market.previous_yes end,
                         previous_no = case when excluded.saved then watched_market.previous_no end,
@@ -120,7 +135,8 @@ class ParticipantApi {
     @PostMapping("/markets/{id}/alerts")
     @Transactional
     public Rule configure(Principal user, @PathVariable String id, @RequestBody Rule rule) {
-        if (rule.listNames() == null || rule.listNames().length() > 198
+        var target = rule.target();
+        if ((target != null && !target.valid()) || rule.listNames() == null || rule.listNames().length() > 198
                 || rule.movement() == null || rule.movement() < -1 || rule.movement() > 99
                 || rule.outcome() == null || !List.of("Both", "YES", "NO").contains(rule.outcome())
                 || rule.direction() == null || !List.of("Either", "Rise", "Fall").contains(rule.direction())
@@ -140,11 +156,17 @@ class ParticipantApi {
         }
         int updated = db.sql("""
                 update watched_market w set list_names = :names, movement = :movement, outcome_filter = :outcome,
-                    direction_filter = :direction, reminder = :reminder, muted = :muted
+                    direction_filter = :direction, reminder = :reminder, muted = :muted,
+                    target_ready = target_ready and (target_outcome, target_direction, target_price)
+                        is not distinct from (:side, :crossing, :price),
+                    target_outcome = :side, target_direction = :crossing, target_price = :price
                 from market m where w.trader_id = :actor and w.saved and w.market_id = :market
                     and m.id = w.market_id and m.publication_state = 'OPEN' and not m.pilot_only
                 """).param("actor", user.getName()).param("market", id).param("names", rule.listNames())
                 .param("movement", rule.movement()).param("outcome", rule.outcome()).param("direction", rule.direction())
+                .param("side", target == null ? null : target.outcome())
+                .param("crossing", target == null ? null : target.direction())
+                .param("price", target == null ? null : target.price().intValueExact())
                 .param("reminder", rule.reminder()).param("muted", rule.muted()).update();
         if (updated != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Saved market unavailable");
         if (rule.muted()) {

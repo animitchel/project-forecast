@@ -359,7 +359,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
                 <Icon name="Watchlist" />{watched.includes(current) ? 'Remove from watchlist' : 'Add to watchlist'}</button>}
             </div>
             {!pilotAccount && current && watched.includes(current) &&
-              <WatchRules key={current} id={current} preferences={preferences} />}
+              <WatchRules key={current} id={current} preferences={preferences}
+                market={markets.error ? undefined : markets.value?.find(m => m.id === current)} />}
             {markets.value && !current && <p role="alert">Market unavailable for this account.</p>}
             {current && !detail.value && !detail.error && <p>Loading market…</p>}
             {detail.error && <p role="alert" className="error">Quotes may be stale. {detail.error}</p>}
