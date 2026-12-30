@@ -51,6 +51,14 @@ class NotificationsTest {
             assertThat(api.inbox(() -> "bob").entries()).singleElement().satisfies(n ->
                     assertThat(n.message()).isEqualTo("YES ask — → 60"));
             assertThat(api.inbox(() -> "alice").entries()).isEmpty();
+            var observations = api.history(() -> "bob", market);
+            assertThat(observations).hasSize(2);
+            assertThat(observations.getFirst().seriesStart()).isTrue();
+            assertThat(observations.getFirst().yes()).isNull();
+            assertThat(observations.getLast().yes()).isEqualTo(60);
+            assertThat(api.history(() -> "alice", market)).isEmpty();
+            assertThat(api.report(() -> "alice")).isEmpty();
+            assertThat(api.report(() -> "bob")).containsOnlyKeys(market).containsEntry(market, observations);
             enabled.settings(() -> "bob", new NotificationApi.Settings(5,15,true));
             var localSampler = new NotificationSampler(db, java.time.Clock.systemUTC(), delivery);
             engine.execute(TradeCommand.order(market,"alice","lower",TradeCommand.Outcome.YES,TradeCommand.Side.SELL,55,1));
@@ -151,6 +159,22 @@ class NotificationsTest {
             assertThat(combined).hasSize(2);
             assertThat(combined.getFirst().kinds()).isEqualTo("Prices,Targets");
             assertThat(combined.getFirst().message()).isEqualTo("YES ask 59 → 60 (target ≥ 60 credits)");
+
+            db.sql("""
+                    insert into watch_observation(trader_id,market_id,observed_at,yes_ask,volume,series_start)
+                    select 'bob','fictional-final',now(),19,0,false from generate_series(1,120)
+                    """).update();
+            db.sql("update watched_market set muted=true,sampled_at=now()-interval '20 seconds' where trader_id='bob'").update();
+            sampler.sample();
+            var retained = api.history(() -> "bob", market);
+            assertThat(retained).hasSize(120);
+            assertThat(retained.getFirst().yes()).isEqualTo(19);
+            assertThat(retained.getLast().yes()).isEqualTo(60);
+            assertThat(retained.getLast().seriesStart()).isTrue();
+            db.sql("update watched_market set recorded_at=now()-interval '16 minutes' where trader_id='bob'").update();
+            sampler.sample();
+            assertThat(api.history(() -> "bob", market).getLast().seriesStart()).isFalse();
+            assertThat(api.inbox(() -> "bob").entries()).hasSize(2);
         } finally {
             IsolatedSchemas.close(context, schema);
         }

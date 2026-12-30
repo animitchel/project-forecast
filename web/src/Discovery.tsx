@@ -1,3 +1,4 @@
+import { WatchDashboard, type Trends } from './WatchDashboard';
 import { lists, type Rules } from './WatchRules';
 import { useEffect, useRef, useState } from 'react';
 import { Countdown, Movement, type Movements } from './MarketMotion';
@@ -90,9 +91,9 @@ function MarketStory({ market, spotlight, reason, open, moves, watched, error, w
   </div>;
 }
 
-export function Discovery({ markets, rules, error, moves, watched, watch, saving, filter, change, reset, nigeria, topics, setTopics, open }: Activity & {
+export function Discovery({ markets, trends, rules, error, moves, watched, watch, saving, filter, change, reset, nigeria, topics, setTopics, open }: Activity & {
   nigeria: boolean; topics: string[]; setTopics(topics: string[]): void;
-  markets?: Market[]; rules?: Rules; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
+  trends: Trends; markets?: Market[]; rules?: Rules; filter: URLSearchParams; reset(): void; change(key: string, value: string): void; open(id: string): void;
 }) {
   const searchField = useRef<HTMLInputElement>(null);
   const lastBookmark = useRef<HTMLButtonElement | null>(null);
@@ -200,6 +201,8 @@ export function Discovery({ markets, rules, error, moves, watched, watch, saving
       {!!names.length && <div className="list-pills">{['', ...names].map(name =>
         <button key={name} aria-pressed={name === list} onClick={() => change('list', name)}>{name || 'All saved'}</button>)}</div>}
     </section>}
+    {saved && nigeria && !error && results && markets && <WatchDashboard markets={results} trends={trends}
+      catalogue={markets} watched={watched} topics={topics} />}
     {lead && <MarketStory {...activity} reason={reasons[rank(lead)]} market={lead} spotlight={spotlight} open={open} />}
     {!results ? <div className="catalogue-state" role={error ? 'alert' : 'status'}>
       <h2>{error ? 'Markets unavailable' : 'Loading markets…'}</h2>

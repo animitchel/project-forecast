@@ -31,7 +31,7 @@ class NotificationSampler {
 
     record Sample(String actor, String id, OffsetDateTime closesAt, String status, long volume,
                   Integer yesAsk, Integer noAsk, Integer previousYes, Integer previousNo, Long previousVolume,
-                  Boolean previousOpen, OffsetDateTime remindedFor, OffsetDateTime sampledAt,
+                  Boolean previousOpen, OffsetDateTime remindedFor, OffsetDateTime sampledAt, OffsetDateTime recordedAt,
                   int movement, int reminder, String outcomeFilter, String directionFilter,
                   String targetOutcome, String targetDirection, Integer targetPrice, boolean targetReady,
                   boolean muted, boolean trades, boolean email, boolean push) {}
@@ -42,7 +42,7 @@ class NotificationSampler {
         var now = OffsetDateTime.now(clock);
         var rows = db.sql("""
                 select w.trader_id as actor, m.id, m.closes_at, m.status, m.volume, m.yes_ask, m.no_ask,
-                    w.previous_yes, w.previous_no, w.previous_volume, w.previous_open, w.reminded_for, w.sampled_at,
+                    w.previous_yes, w.previous_no, w.previous_volume, w.previous_open, w.reminded_for, w.sampled_at, w.recorded_at,
                     coalesce(nullif(w.movement,-1),s.movement,1) as movement,
                     coalesce(nullif(w.reminder,-1),s.reminder,60) as reminder,
                     w.outcome_filter, w.direction_filter, w.target_outcome, w.target_direction,
@@ -73,6 +73,11 @@ class NotificationSampler {
         boolean open = r.status().equals("OPEN");
         boolean recent = r.sampledAt() != null && !r.sampledAt().isBefore(now.minusSeconds(15))
                 && !r.sampledAt().isAfter(now);
+        boolean start = !recent || !Boolean.TRUE.equals(r.previousOpen()) || r.recordedAt() == null;
+        boolean record = open && (start || !r.recordedAt().isAfter(now.minusMinutes(15))
+                || !Objects.equals(r.yesAsk(), r.previousYes()) || !Objects.equals(r.noAsk(), r.previousNo())
+                || !Objects.equals(r.previousVolume(), r.volume()));
+        if (record) recordObservation(r, now, start);
         boolean remind = open && r.reminder() > 0 && !r.closesAt().isAfter(now.plusMinutes(r.reminder()))
                 && (r.remindedFor() == null || !r.closesAt().isEqual(r.remindedFor())) && !r.muted();
         var kinds = new ArrayList<String>();
@@ -111,9 +116,10 @@ class NotificationSampler {
         db.sql("""
                 update watched_market set sampled_at=:now, previous_yes=:yes, previous_no=:no,
                     previous_volume=:volume, previous_open=:open, target_ready=target_price is not null,
+                    recorded_at=case when :record then :now else recorded_at end,
                     reminded_for=case when :remind then :cutoff else reminded_for end
                 where trader_id=:actor and market_id=:id
-                """).param("now", now).param("yes", r.yesAsk()).param("no", r.noAsk())
+                """).param("now", now).param("record", record).param("yes", r.yesAsk()).param("no", r.noAsk())
                 .param("volume", r.volume()).param("open", open).param("remind", remind)
                 .param("cutoff", r.closesAt()).param("actor", r.actor()).param("id", r.id()).update();
         if (r.muted() || messages.isEmpty()) return false;
@@ -127,6 +133,20 @@ class NotificationSampler {
                 .param("email", r.email() && delivery.emailAvailable() ? 3 : 0)
                 .param("push", r.push() && delivery.pushAvailable() ? 3 : 0).update();
         return true;
+    }
+
+    private void recordObservation(Sample row, OffsetDateTime now, boolean start) {
+        db.sql("""
+                insert into watch_observation(trader_id,market_id,observed_at,yes_ask,no_ask,volume,series_start)
+                values (:actor,:id,:now,:yes,:no,:volume,:start)
+                """).param("actor", row.actor()).param("id", row.id()).param("now", now)
+                .param("yes", row.yesAsk()).param("no", row.noAsk())
+                .param("volume", row.volume()).param("start", start).update();
+        db.sql("""
+                delete from watch_observation where id in (
+                    select id from watch_observation where trader_id=:actor and market_id=:id
+                    order by id desc offset 120)
+                """).param("actor", row.actor()).param("id", row.id()).update();
     }
 
     static boolean crosses(Integer from, Integer to, int target, boolean rise) {

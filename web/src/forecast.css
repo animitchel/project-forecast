@@ -453,3 +453,64 @@
 .catch-up > div { border-top: 1px solid var(--line); padding: .8rem 0; }
 .catch-up p { margin: .3rem 0 .7rem; }
 .catch-up button { min-height: 44px; }
+
+.watch-dashboard { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.watch-dashboard h2, .watch-dashboard h3 { margin: 0; }
+.watch-dashboard dl, .watch-columns { display: grid; gap: 1rem; }
+.watch-dashboard dl { grid-template-columns: repeat(3, minmax(0,1fr)); padding: 1rem; border-radius: .9rem;
+  background: var(--forest); color: white; }
+.watch-dashboard dl div { display: flex; flex-direction: column-reverse; justify-content: end; gap: .2rem; }
+.watch-dashboard dt { font-size: .84rem; }
+.watch-dashboard dd { color: var(--accent); margin: 0; font-size: 1.65rem; font-weight: 750; }
+.watch-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.5rem; }
+.watch-columns h3 { font-size: 1rem; }
+.watch-columns article { border-top: 1px solid var(--line); margin-top: .6rem; padding-bottom: .4rem; }
+.watch-columns a { display: flex; align-items: center; min-height: 44px; padding: .5rem 0; font-weight: 650; }
+.watch-columns time, .watch-columns strong, .watch-dashboard > p { font-size: .85rem; }
+.watch-columns strong { color: var(--link); display: inline-block; margin-inline-start: .5rem; }
+.ask-trend { display: grid; grid-template-columns: 2.3rem 4.5rem minmax(0,1fr) 2.3rem; gap: .3rem; align-items: center;
+  min-height: 2rem; font-size: .88rem; }
+.ask-trend svg { color: var(--link); max-width: 100%; }
+.ask-trend b { text-align: right; }
+.ask-trend b[data-sign="1"] { color: var(--yes); }
+.ask-trend b[data-sign="-1"] { color: var(--no); }
+@media (max-width: 520px) {
+  .watch-dashboard dl { grid-template-columns: 1fr; gap: .4rem; padding: .8rem; }
+  .watch-dashboard dl div { flex-direction: row; align-items: center; justify-content: space-between; }
+  .watch-dashboard dd { font-size: 1.18rem; }
+}
+
+.watch-layout { margin-bottom: .8rem; }
+.watch-layout fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.watch-layout fieldset > div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
+.watch-layout label { flex: 1 1 14rem; }
+.watch-layout button, .watch-history button { min-height: 44px; }
+.watch-columns > div { min-width: 0; }
+.watch-columns .panel-history { grid-column: 1 / -1; }
+.watch-history .alert-options { margin-top: .8rem; }
+.watch-history .alert-options label { flex-basis: 12rem; }
+.watch-history select { max-width: 100%; text-overflow: ellipsis; }
+.watch-history input[type=range] { display: block; width: 100%; min-height: 44px; accent-color: var(--link); }
+.watch-comparison { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); }
+.watch-comparison article { background: var(--paper); border-radius: .85rem; padding: .85rem; border: 1px solid var(--line); }
+.watch-comparison strong { display: block; margin: 0 0 .4rem; }
+.watch-history [data-track=A] { color: var(--yes); }
+.watch-history [data-track=B] { color: var(--no); }
+.watch-plot { display: grid; grid-template-columns: 2rem minmax(0,1fr); margin-top: 1rem; }
+.watch-plot div { display: flex; flex-direction: column; justify-content: space-between; font-size: .8rem; color: var(--muted); }
+.watch-plot svg { width: 100%; height: 12rem; cursor: crosshair; touch-action: pan-y; }
+.watch-history .trend-ends { gap: 1rem; margin-bottom: 1rem; }
+.watch-reading { border-left: 3px solid var(--link); padding-left: .85rem; margin: .6rem 0; }
+.watch-reading p { margin: .3rem 0; }
+
+.watch-report .alert-options { align-items: end; }
+.watch-report button, .watch-suggestions a { min-height: 44px; }
+.performance-grid, .watch-suggestions > div { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.performance-grid table { table-layout: fixed; min-width: 0; width: 100%; font-size: .86rem; border-collapse: collapse; }
+.performance-grid :is(th,td) { padding: .5rem .2rem; text-align: right; white-space: normal; border-bottom: 1px solid var(--line); }
+.performance-grid tr th:first-child { text-align: left; }
+.performance-grid p { font-size: .82rem; }
+.watch-suggestions { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
+.watch-suggestions article { padding: .85rem; background: var(--paper); border-radius: .8rem; margin-top: .7rem; }
+.watch-suggestions small { color: var(--muted); }
+.watch-suggestions a { display: flex; align-items: center; font-weight: 650; }

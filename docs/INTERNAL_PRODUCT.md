@@ -455,3 +455,25 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Combine search and event type with market, read or snooze status, priority, rolling time window and delivery status. Show counts and a reset even with no results. Filter before grouping or sorting. Hide global dismissal while filtering and limit bulk reads to visible active unread matches.
 - Summarise the participant's whole active unread inbox independently of filters. Count distinct markets, high priority alerts, targets and closing events. Preview the leading alert for up to three markets in server priority order with shortcuts to their unread items. Exclude snoozed and read entries. Opening the summary or filtering never marks alerts read.
 - Verify combined filters, empty states, catch-up ordering, privacy, keyboard accessibility and 320px reflow. Preserve notification preferences, delivery and retention.
+
+### Phase 4.10 personalised dashboard acceptance criteria
+
+- Give ordinary local traders a dashboard in Watchlist. Apply the current custom list, search, status and category before calculating totals or ranking entries. Exclude closed and elapsed markets and hide the dashboard during a failed catalogue read. Preserve existing empty states and pilot views.
+- Show the open count, number closing within 24 hours and shares traded since observation began for those markets. Start volume at zero on the first successful observation. Use the existing catalogue refresh with no extra requests or permanent tracking.
+- Highlight up to three markets by largest absolute net YES or NO ask change. Show both outcomes in virtual credits with accessible text and miniature trend lines. Retain up to 12 successive distinct quotes per outcome in this tab. A missing ask breaks that side's series. Reset on failed reads, unwatch, disappearance or close.
+- List the next three cutoffs in ascending order with Lagos date and time and links to market details. Verify expiry, filtering, baseline recovery, keyboard access and 320px reflow. The dashboard is informational and cannot initiate a trade.
+
+### Phase 4.11 watchlist history acceptance criteria
+
+- For eligible ordinary local traders retain the newest 120 observations per saved market in PostgreSQL across reloads and sign-ins. Capture the first open sample, changes in asks or traded volume, refreshes after sampling gaps and a checkpoint after 15 minutes without changes. Show existing history after close. Removing a bookmark deletes its history. Never backfill missing prices or cross a sampling outage with a continuous chart line.
+- Offer historical YES and NO ask charts in virtual credits for one or two different markets in the filtered watchlist. Use a shared time and price scale, range selection, pointer and keyboard inspection, exact timestamps in Lagos time and an accessible text alternative. Compare latest sampled asks and observed share volume changes. Report missing or sparse data explicitly.
+- Let each trader order and hide dashboard panels, preview edits, save across sign-ins and restore defaults. Require at least one visible panel. Keep the session summary separate from durable samples. No order, notification preference, delivery or pilot behaviour changes.
+- Test ownership, role restrictions, CSRF, invalid layouts, retention, unwatch cleanup, chart gaps, comparison alignment, persistence, mobile reflow and keyboard access.
+
+### Phase 4.12 analytics and watchlist report acceptance criteria
+
+- Show each selected market's quote count, sampled low, median and high, net ask change, largest consecutive move and observed traded shares. Use whole virtual credits for prices and exact integer volume differences. Use the midpoint of the two central quotes for even-sized medians. Never infer a price from a missing ask or compute a move across a gap.
+- For 1 hour, 24 hours and 7 days, compare the selected outcome against the immediately preceding equal window using the same boundaries for both markets. Assign boundary samples once, show actual sample coverage and make unavailable values explicit. All retained uses the available history without an invented prior period. These statistics describe market activity only.
+- Suggest up to three open, unexpired and unsaved markets from the ordinary trader's authorised catalogue. Explain each match using chosen topics and categories represented in the filtered watchlist. Exclude unrelated results. Do not record clicks or create orders.
+- Download a CSV on request for the current filtered watchlist. Recheck saved ownership on the server. Include both outcomes, coverage, timestamps and period metrics. Exclude identifiers for participants, private settings and list names. Handle spreadsheet formulas, quotes and line breaks safely. Do not download partial data after a failed request.
+- Check ownership, pilot denial, comparison boundaries, sparse data, ranking, CSV contents, keyboard navigation and mobile layout.

@@ -114,6 +114,7 @@ class ParticipantApi {
                         target_direction = case when excluded.saved then watched_market.target_direction end,
                         target_price = case when excluded.saved then watched_market.target_price end,
                         target_ready = excluded.saved and watched_market.target_ready,
+                        recorded_at = case when excluded.saved then watched_market.recorded_at end,
                         sampled_at = case when excluded.saved then watched_market.sampled_at end,
                         previous_yes = case when excluded.saved then watched_market.previous_yes end,
                         previous_no = case when excluded.saved then watched_market.previous_no end,
@@ -124,6 +125,8 @@ class ParticipantApi {
                     """).param("actor", user.getName()).param("market", id).param("saved", value.saved())
                     .param("pilot", pilot.isMember(user.getName())).update();
             if (!value.saved()) {
+                db.sql("delete from watch_observation where trader_id=:actor and market_id=:id")
+                        .param("actor", user.getName()).param("id", id).update();
                 db.sql("delete from market_notification where trader_id=:actor and market_id=:id")
                         .param("actor", user.getName()).param("id", id).update();
             }
