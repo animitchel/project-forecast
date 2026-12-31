@@ -1,3 +1,4 @@
+import { BreachAnalytics } from './BreachAnalytics';
 import { useState } from 'react';
 import { post } from './api';
 import { date } from './read';
@@ -7,12 +8,13 @@ export type Breach = {
   id: string; scope: 'TOTAL' | 'CATEGORY' | 'MARKET'; label: string; threshold: number;
   amount: string; total: string; detectedAt: string; acknowledgedAt: string | null;
   endedAt: string | null; reason: 'RECOVERED' | 'DISABLED' | 'CHANGED' | null;
+  notifyBreach: boolean; notifyRecovery: boolean;
   endAmount: string | null; endTotal: string | null; recoveryAckAt: string | null;
 };
 
 export function pendingEvent(b: Breach) {
-  if (!b.endedAt && !b.acknowledgedAt) return 'breach';
-  if (b.reason === 'RECOVERED' && !b.recoveryAckAt) return 'recovery';
+  if (!b.endedAt && b.notifyBreach && !b.acknowledgedAt) return 'breach';
+  if (b.reason === 'RECOVERED' && b.notifyRecovery && !b.recoveryAckAt) return 'recovery';
   return null;
 }
 
@@ -52,7 +54,8 @@ export function BreachHistory({ risk }: { risk: Risk }) {
       setBusy(false);
     }
   }
-  return <details className="alert-controls breach-history">
+  return <>
+  <details className="alert-controls breach-history">
     <summary>Exposure breach history<span aria-live="polite">
       {risk.pending.length > 0 && ' · ' + alertSummary(risk.pending)}</span></summary>
     <p>Checked about every four seconds. Brief changes between checks may be missed.
@@ -70,6 +73,8 @@ export function BreachHistory({ risk }: { risk: Risk }) {
           <p>Limit {b.threshold.toLocaleString('en')}{b.scope === 'TOTAL' ? ' shares' : '%'}
             {' · '}{observation(b, b.amount, b.total)} at detection</p>
           <p>Detected {date(b.detectedAt)}</p>
+          {!b.notifyBreach && <p>Breach notification muted</p>}
+          {b.reason === 'RECOVERED' && !b.notifyRecovery && <p>Recovery notification muted</p>}
           {b.acknowledgedAt && <p>Breach acknowledged {date(b.acknowledgedAt)}</p>}
           {b.endedAt && b.reason && <p>{reasons[b.reason]} {date(b.endedAt)}
             {' · '}{observation(b, b.endAmount!, b.endTotal!)}</p>}
@@ -78,5 +83,7 @@ export function BreachHistory({ risk }: { risk: Risk }) {
             Acknowledge {event}</button>}
         </article>;
       })}
-  </details>;
+  </details>
+  {!risk.breachError && <BreachAnalytics />}
+  </>;
 }

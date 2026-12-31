@@ -1,3 +1,4 @@
+import { downloadCsv } from './downloadCsv';
 import { changesCsv, compareExposure } from './riskChanges';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
@@ -54,15 +55,6 @@ export function StressTest({ markets, draft, saved }: {
       })}
     </> : <p>Choose an available scenario. Saved choices require matching holdings.</p>}
   </details>;
-}
-
-function downloadCsv(csv: string, filename: string) {
-  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function RiskChanges({ days }: { days: RiskDay[] }) {

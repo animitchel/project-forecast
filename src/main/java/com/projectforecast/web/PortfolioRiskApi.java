@@ -47,12 +47,13 @@ class PortfolioRiskApi {
         this.reads = reads;
     }
 
-    record Limits(int marketPercent, int categoryPercent, int totalShares) {}
+    record Limits(int marketPercent, int categoryPercent, int totalShares, List<ExposureMonitor.Rule> rules) {}
+    record RuleInput(String scope, String subject, BigDecimal percentLimit, Boolean notifyBreach, Boolean notifyRecovery) {}
     record LimitInput(BigDecimal marketPercent, BigDecimal categoryPercent, BigDecimal totalShares) {}
     record Draft(String name, Map<String, String> choices) {}
     record Scenario(UUID id, String name, Map<String, String> choices) {}
 
-    private String actor(Principal user) {
+    String actor(Principal user) {
         return db.sql("""
                 select t.id from trader t join web_account a on a.trader_id=t.id
                 where t.id=:actor and t.eligible and a.role='TRADER'
@@ -61,9 +62,74 @@ class PortfolioRiskApi {
     }
 
     @GetMapping
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Limits limits(Principal user) {
-        return db.sql("select market_percent, category_percent, total_shares from exposure_limits where trader_id=:actor")
-                .param("actor", actor(user)).query(Limits.class).optional().orElse(new Limits(0, 0, 0));
+        var actor = actor(user);
+        var settings = settings(actor);
+        return new Limits(settings.marketPercent(), settings.categoryPercent(), settings.totalShares(), monitor.rules(actor));
+    }
+
+    private ExposureMonitor.Settings settings(String actor) {
+        return db.sql("""
+                select trader_id as actor, market_percent, category_percent, total_shares
+                from exposure_limits where trader_id=:actor
+                """).param("actor", actor).query(ExposureMonitor.Settings.class).optional()
+                .orElse(new ExposureMonitor.Settings(actor, 0, 0, 0));
+    }
+
+    @PostMapping("/rules")
+    @Transactional
+    Limits saveRule(Principal user, @RequestBody RuleInput input) {
+        String actor = actor(user);
+        lockSettings(actor);
+        writeRule(actor, input);
+        monitor.check(settings(actor));
+        return limits(user);
+    }
+
+    void writeRule(String actor, RuleInput input) {
+        String scope = input.scope(), subject = input.subject();
+        if (scope == null || subject == null || input.notifyBreach() == null || input.notifyRecovery() == null
+                || !List.of("MARKET", "CATEGORY", "TOTAL").contains(scope)
+                || (subject.isEmpty() && input.percentLimit() != null)
+                || (!subject.isEmpty() && "TOTAL".equals(scope))
+                || ("CATEGORY".equals(scope) && !List.of("", "POLITICS", "ECONOMICS", "ENTERTAINMENT", "SPORTS").contains(subject))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid exposure rule");
+        }
+        if ("MARKET".equals(scope) && !subject.isEmpty() && !db.sql("""
+                select exists(select 1 from market where id=:id and publication_state='OPEN' and not pilot_only)
+                """).param("id", subject).query(Boolean.class).single()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        Integer percent = input.percentLimit() == null ? null : limit(input.percentLimit(), 100);
+        db.sql("""
+                insert into exposure_rule(trader_id,scope,subject,percent_limit,notify_breach,notify_recovery)
+                values (:actor,:scope,:subject,:percent,:breach,:recovery)
+                on conflict (trader_id,scope,subject) do update set percent_limit=excluded.percent_limit,
+                    notify_breach=excluded.notify_breach, notify_recovery=excluded.notify_recovery
+                """).param("actor", actor).param("scope", scope).param("subject", subject)
+                .param("percent", percent, java.sql.Types.INTEGER).param("breach", input.notifyBreach())
+                .param("recovery", input.notifyRecovery()).update();
+    }
+
+    record RuleKey(String scope, String subject) {}
+
+    @PostMapping("/rules/remove")
+    @Transactional
+    Limits removeRule(Principal user, @RequestBody RuleKey key) {
+        var actor = actor(user);
+        lockSettings(actor);
+        db.sql("delete from exposure_rule where trader_id=:actor and scope=:scope and subject=:subject")
+                .param("actor", actor).param("scope", key.scope()).param("subject", key.subject()).update();
+        monitor.check(settings(actor));
+        return limits(user);
+    }
+
+    void lockSettings(String actor) {
+        db.sql("insert into exposure_limits(trader_id) values (:actor) on conflict do nothing")
+                .param("actor", actor).update();
+        db.sql("select trader_id from exposure_limits where trader_id=:actor for update")
+                .param("actor", actor).query(String.class).single();
     }
 
     record MarketNet(String marketId, String question, String category, String net) {}
@@ -154,7 +220,7 @@ class PortfolioRiskApi {
     @Transactional
     Limits saveLimits(Principal user, @RequestBody LimitInput input) {
         String actor = actor(user);
-        var limits = new Limits(limit(input.marketPercent(), 100), limit(input.categoryPercent(), 100),
+        var limits = new ExposureMonitor.Settings(actor, limit(input.marketPercent(), 100), limit(input.categoryPercent(), 100),
                 limit(input.totalShares(), 1_000_000_000));
         db.sql("""
                 insert into exposure_limits(trader_id, market_percent, category_percent, total_shares)
@@ -163,22 +229,69 @@ class PortfolioRiskApi {
                     category_percent=excluded.category_percent, total_shares=excluded.total_shares
                 """).param("actor", actor).param("market", limits.marketPercent())
                 .param("category", limits.categoryPercent()).param("total", limits.totalShares()).update();
-        monitor.check(new ExposureMonitor.Settings(actor, limits.marketPercent(), limits.categoryPercent(), limits.totalShares()));
-        return limits;
+        monitor.check(limits);
+        return limits(user);
     }
 
     record Breach(UUID id, String scope, String label, int threshold, String amount, String total,
                   Instant detectedAt, Instant acknowledgedAt, Instant endedAt, String reason,
-                  String endAmount, String endTotal, Instant recoveryAckAt) {}
+                  String endAmount, String endTotal, Instant recoveryAckAt, boolean notifyBreach, boolean notifyRecovery) {}
+
+    record Metrics(String scope, String label, LocalDate day, long episodes, long active, long recovered,
+                   long changed, long disabled, Long averageSeconds, Long longestSeconds) {}
+    record Analytics(Instant asOf, LocalDate start, LocalDate today, Metrics summary,
+                     List<Metrics> days, List<Metrics> subjects) {}
+
+    @GetMapping("/breaches/analytics/{span}")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    Analytics analytics(Principal user, @PathVariable int span) {
+        String actor = actor(user);
+        if (span != 7 && span != 30) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var zone = ZoneId.of("Africa/Lagos");
+        var now = clock.instant();
+        var today = now.atZone(zone).toLocalDate();
+        var start = today.minusDays(span - 1);
+        var rows = db.sql("""
+                with observed as (
+                    select scope, subject, label, detected_at,
+                           cast(detected_at at time zone 'Africa/Lagos' as date) as day,
+                           case when ended_at <= :now then reason end as status,
+                           case when reason='RECOVERED' and ended_at between detected_at and :now
+                                then extract(epoch from ended_at - detected_at) end as seconds
+                    from exposure_breach
+                    where trader_id=:actor and detected_at between :start and :now
+                )
+                select scope, case when scope is not null then (array_agg(label order by detected_at desc))[1] end as label,
+                       day, count(*) as episodes, count(*) filter(where status is null) as active,
+                       count(*) filter(where status='RECOVERED') as recovered,
+                       count(*) filter(where status='CHANGED') as changed,
+                       count(*) filter(where status='DISABLED') as disabled,
+                       round(avg(seconds))::bigint as average_seconds, round(max(seconds))::bigint as longest_seconds
+                from observed group by grouping sets ((), (day), (scope,subject))
+                order by episodes desc, scope, subject, day
+                """).param("actor", actor).param("start", start.atStartOfDay(zone).toOffsetDateTime())
+                .param("now", now.atZone(zone).toOffsetDateTime()).query(Metrics.class).list();
+        var daily = new HashMap<LocalDate, Metrics>();
+        var subjects = new ArrayList<Metrics>();
+        Metrics summary = null;
+        for (var row : rows) {
+            if (row.scope() != null) subjects.add(row);
+            else if (row.day() != null) daily.put(row.day(), row);
+            else summary = row;
+        }
+        var days = start.datesUntil(today.plusDays(1)).map(day -> daily.getOrDefault(day,
+                new Metrics(null, null, day, 0, 0, 0, 0, 0, null, null))).toList();
+        return new Analytics(now, start, today, summary, days, subjects);
+    }
 
     @GetMapping("/breaches")
     List<Breach> breaches(Principal user) {
         return db.sql("""
                 select id, scope, label, threshold, amount::text, total::text, detected_at, acknowledged_at,
-                       ended_at, reason, end_amount::text, end_total::text, recovery_ack_at
+                       ended_at, reason, end_amount::text, end_total::text, recovery_ack_at, notify_breach, notify_recovery
                 from (select b.*, row_number() over (partition by ended_at is null order by ended_at desc, id) as n
                       from exposure_breach b where trader_id=:actor) history
-                where ended_at is null or n<=50 or (reason='RECOVERED' and recovery_ack_at is null)
+                where ended_at is null or n<=50 or (reason='RECOVERED' and notify_recovery and recovery_ack_at is null)
                 order by ended_at is null desc, coalesce(ended_at,detected_at) desc, id
                 """).param("actor", actor(user)).query(Breach.class).list();
     }
@@ -191,11 +304,11 @@ class PortfolioRiskApi {
         String sql = switch (event) {
             case "breach" -> """
                     update exposure_breach set acknowledged_at=coalesce(acknowledged_at,:now)
-                    where trader_id=:actor and id=:id and (ended_at is null or acknowledged_at is not null)
+                    where trader_id=:actor and id=:id and notify_breach and (ended_at is null or acknowledged_at is not null)
                     """;
             case "recovery" -> """
                     update exposure_breach set recovery_ack_at=coalesce(recovery_ack_at,:now)
-                    where trader_id=:actor and id=:id and reason='RECOVERED'
+                    where trader_id=:actor and id=:id and notify_recovery and reason='RECOVERED'
                     """;
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         };
@@ -235,10 +348,7 @@ class PortfolioRiskApi {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide a valid name and outcomes");
         }
         // Serialise the per-owner quota check without locking the trading accounts.
-        db.sql("insert into exposure_limits(trader_id) values (:actor) on conflict do nothing")
-                .param("actor", actor).update();
-        db.sql("select trader_id from exposure_limits where trader_id=:actor for update")
-                .param("actor", actor).query(String.class).single();
+        lockSettings(actor);
         var names = db.sql("select name from portfolio_scenario where trader_id=:actor")
                 .param("actor", actor).query(String.class).list();
         if (names.size() >= 10 || names.stream().anyMatch(name::equalsIgnoreCase)) {

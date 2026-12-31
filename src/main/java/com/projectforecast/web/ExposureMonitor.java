@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.context.annotation.Profile;
@@ -24,6 +25,19 @@ class ExposureMonitor {
     }
 
     record Settings(String actor, int marketPercent, int categoryPercent, int totalShares) {}
+    record Rule(String scope, String subject, String label, Integer percentLimit, boolean notifyBreach, boolean notifyRecovery) {}
+    private static final Rule STANDARD = new Rule("", "", "", null, true, true);
+
+    List<Rule> rules(String actor) {
+        return db.sql("""
+                select r.scope, r.subject, coalesce(m.question, nullif(r.subject,''), r.scope) as label,
+                       r.percent_limit, r.notify_breach, r.notify_recovery
+                from exposure_rule r left join market m on r.scope='MARKET' and m.id=r.subject
+                    and m.publication_state='OPEN' and not m.pilot_only
+                where r.trader_id=:actor order by r.scope, r.subject
+                """).param("actor", actor).query(Rule.class).list();
+    }
+
     private record Holding(String marketId, String question, String category, BigInteger amount) {}
     private record Open(UUID id, String scope, String subject, int threshold) {}
     private record Key(String scope, String subject) {}
@@ -37,6 +51,7 @@ class ExposureMonitor {
                 from exposure_limits l join trader t on t.id=l.trader_id and t.eligible
                 join web_account a on a.trader_id=t.id and a.role='TRADER'
                 where l.market_percent>0 or l.category_percent>0 or l.total_shares>0
+                   or exists(select 1 from exposure_rule r where r.trader_id=l.trader_id and r.percent_limit>0)
                 order by l.trader_id for update of l skip locked
                 """).query(Settings.class).list().forEach(this::check);
     }
@@ -44,6 +59,8 @@ class ExposureMonitor {
     // Both callers hold the trader's exposure_limits row lock through the entire check.
     void check(Settings settings) {
         var actor = settings.actor();
+        var overrides = new HashMap<Key, Rule>();
+        for (var rule : rules(actor)) overrides.put(new Key(rule.scope(), rule.subject()), rule);
         var holdings = db.sql("""
                 select m.id as market_id, m.question, m.category,
                     abs(sum((case p.outcome when 'YES' then 1 else -1 end) *
@@ -68,7 +85,8 @@ class ExposureMonitor {
                 """).param("actor", actor).query(Open.class).list();
         for (var item : open) {
             var key = new Key(item.scope(), item.subject());
-            int limit = threshold(settings, key);
+            var rule = overrides.getOrDefault(key, overrides.getOrDefault(new Key(key.scope(), ""), STANDARD));
+            int limit = threshold(settings, key, rule);
             var amount = measures.getOrDefault(key, new Measure("", BigInteger.ZERO)).amount();
             if (limit == item.threshold() && reached(key, amount, total, limit)) {
                 measures.remove(key);
@@ -76,27 +94,30 @@ class ExposureMonitor {
             }
             String reason = limit == 0 ? "DISABLED" : limit != item.threshold() ? "CHANGED" : "RECOVERED";
             db.sql("""
-                    update exposure_breach set ended_at=:now, reason=:reason, end_amount=:amount, end_total=:total
+                    update exposure_breach set ended_at=:now, reason=:reason, end_amount=:amount, end_total=:total,
+                        notify_recovery=:notify
                     where id=:id and trader_id=:actor and ended_at is null
-                    """).param("now", now).param("reason", reason).param("amount", new java.math.BigDecimal(amount))
+                    """).param("now", now).param("notify", rule.notifyRecovery()).param("reason", reason).param("amount", new java.math.BigDecimal(amount))
                     .param("total", new java.math.BigDecimal(total)).param("id", item.id()).param("actor", actor).update();
         }
         for (var entry : measures.entrySet()) {
             var key = entry.getKey();
             var value = entry.getValue();
-            int limit = threshold(settings, key);
+            var rule = overrides.getOrDefault(key, overrides.getOrDefault(new Key(key.scope(), ""), STANDARD));
+            int limit = threshold(settings, key, rule);
             if (!reached(key, value.amount(), total, limit)) continue;
             db.sql("""
-                    insert into exposure_breach(id,trader_id,scope,subject,label,threshold,amount,total,detected_at)
-                    values (:id,:actor,:scope,:subject,:label,:limit,:amount,:total,:now)
-                    """).param("id", UUID.randomUUID()).param("actor", actor).param("scope", key.scope())
+                    insert into exposure_breach(id,trader_id,scope,subject,label,threshold,amount,total,detected_at,notify_breach)
+                    values (:id,:actor,:scope,:subject,:label,:limit,:amount,:total,:now,:notify)
+                    """).param("notify", rule.notifyBreach()).param("id", UUID.randomUUID()).param("actor", actor).param("scope", key.scope())
                     .param("subject", key.subject()).param("label", value.label()).param("limit", limit)
                     .param("amount", new java.math.BigDecimal(value.amount()))
                     .param("total", new java.math.BigDecimal(total)).param("now", now).update();
         }
     }
 
-    private static int threshold(Settings settings, Key key) {
+    private static int threshold(Settings settings, Key key, Rule rule) {
+        if (rule.percentLimit() != null) return rule.percentLimit();
         return switch (key.scope()) {
             case "MARKET" -> settings.marketPercent();
             case "CATEGORY" -> settings.categoryPercent();

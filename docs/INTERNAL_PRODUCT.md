@@ -521,3 +521,23 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Keep one durable open episode per trader and scope, with the observed amount, denominator, threshold and detection time. Repeat checks and identical saves must not duplicate alerts. Record below-threshold recovery once, preserve old episodes on recurrence and end changed or disabled limits without announcing recovery.
 - Show private in-app alerts and history in Updates and Portfolio, including active episodes, unread recoveries and the latest 50 closed episodes. Allow independent, idempotent acknowledgement of active breaches and recoveries. Keep active exposure warnings visible after acknowledgement. Hide data on lost access or failed reads.
 - Test actual fills, equality, duplicate checks, acknowledgement races, reactivation, recovery, disabled limits, isolation, CSRF, reload and narrow screens. Keep trading and external delivery unchanged.
+
+### Phase 4.19 risk alert analytics acceptance criteria
+
+- In Portfolio and Updates, eligible traders can request a private 7 or 30 Lagos calendar day snapshot. Count all episodes first detected in the window, including records beyond the history display limit. Show the observation time and mark today partial.
+- Show daily detection frequency, active and recovered counts, closures due to changed or disabled limits, and average and longest observed recovery times. Include only actual recoveries in durations. Rank repeat breaches by scope and subject, keeping similarly named markets separate.
+- Export the same snapshot as a spreadsheet-safe CSV with period, summary, daily counts and per-subject metrics. Hide results on failure and provide retry. Verify date boundaries, ownership, repeated breaches, no recoveries, empty results, mobile access and downloads.
+
+### Phase 4.20 individual exposure limits acceptance criteria
+
+- Eligible ordinary traders can create, edit and remove private overrides for individual published non-pilot markets and supported categories. Use whole percentages of portfolio directional shares, inclusive 1–100, zero to disable that subject and blank to follow the corresponding portfolio default. Keep the existing total share threshold.
+- Support separate in-app breach and recovery notification switches per individual rule and per default scope. With no rule inherit both default scope preferences, initially on. Individual rules can follow the default threshold while choosing their own switches. Apply preferences at detection or recovery, preserving previous notices, history, analysis and advisory warnings.
+- Use the same effective thresholds for monitored holdings, portfolio warnings, pre-trade projections and private risk reports. Recheck changes under the trader's settings lock. Changing only notification preferences cannot reopen a breach. Removing an override restores the default immediately.
+- Verify validation, privacy, CSRF, pilot exclusions, duplicate saves, muted events, reversion, zero defaults, order previews, export and keyboard-accessible narrow-screen editing. Keep trading and external delivery unchanged.
+
+### Phase 4.21 risk profiles and bulk limit acceptance criteria
+
+- Eligible ordinary traders can name and privately save up to ten snapshots of current defaults, individual rules and notification preferences. Preview a saved profile, restore it explicitly or delete it without changing live settings.
+- Offer three illustrative concentration templates. Keep total shares, explicit overrides and notification preferences unchanged when applying a template. Suggest optional thresholds based on the trader's current largest directional weights and total. Explain rounding, caps and empty portfolios.
+- Select multiple published markets and categories to set a common threshold or return to default thresholds, preserving notification choices. Show the affected rules, defaults and projected warnings before confirmation. Cancelling a preview has no effect.
+- Reject stale previews, duplicate or invalid rules, inaccessible markets and cross-account operations. Apply one atomic update with a single monitor evaluation. Verify rollback, access, persistence, exact arithmetic, mobile keyboard use and unchanged trading state.
