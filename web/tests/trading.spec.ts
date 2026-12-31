@@ -147,6 +147,17 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await bob.setViewportSize({ width: 320, height: 780 });
     await expect(bob.getByRole('region', { name: positions }).getByText('60.00')).toBeVisible();
     await expect(bob.getByRole('region', { name: 'Performance by market' })).toContainText('-60');
+    await shortcuts.getByRole('button', { name: 'Exposure', exact: true }).press('Enter');
+    const exposure = bob.getByRole('region', { name: 'Exposure and scenarios' });
+    await expect(exposure.getByRole('heading', { name: 'Exposure and scenarios' })).toBeFocused();
+    await expect(exposure).toContainText('1 unpaired YES');
+    await expect(exposure).toContainText('No published payout terms');
+    await expect(exposure).toContainText('100% · Concentrated');
+    await exposure.getByText('Try a fictional example').press('Enter');
+    await exposure.getByRole('slider', { name: /Practice YES shares/ }).press('ArrowRight');
+    await expect(exposure.locator('.practice-exposure [aria-live]')).toContainText('YES 300 · NO 100 · VOID 200');
+    await assertReflow(bob);
+    await exposure.getByText('Try a fictional example').press('Enter');
     const status = bob.getByRole('combobox', { name: 'Result type' });
     await status.selectOption('realised');
     await expect(bob.getByText('No markets match this result type.')).toBeVisible();

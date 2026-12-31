@@ -1,3 +1,5 @@
+import { useRiskLimits, type Risk } from './RiskPreferences';
+import { PortfolioRisk } from './PortfolioRisk';
 import { useWatchTrends } from './WatchDashboard';
 import { WatchRules } from './WatchRules';
 import type { NewsFeed } from './PracticeNews';
@@ -232,6 +234,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const { moves, history } = useMovements(markets.error ? undefined : markets.value);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
   const currentPortfolio = portfolio.error ? undefined : portfolio.value;
+  const risk = useRiskLimits(!pilotAccount, currentPortfolio);
   const snapshot = portfolio.transient ? portfolio.value : currentPortfolio;
   const requested = route.startsWith('#market/') ? route.slice(8) : '';
   const title = nigeria ? 'Nigeria' : view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
@@ -324,6 +327,9 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       {unreadNews > 0 && !nigeria && !requested && <p className="notice" aria-live="polite">
         <a href="#nigeria/news">Unread news alerts ({unreadNews})</a>
       </p>}
+      {!nigeria && view !== 'portfolio' && !!risk.active.length && <p className="notice" aria-live="polite">
+        <a href="#portfolio">Portfolio risk alerts ({risk.active.length}) · Review exposure</a>
+      </p>}
       {portfolio.error && <p className="notice error" role="alert">
         {view === 'portfolio' && snapshot ? 'Showing the last loaded portfolio. Balances and orders may have changed.'
           : 'Current portfolio unavailable.'} {portfolio.error} Retrying automatically.
@@ -376,7 +382,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         </div>
         : <section className="portfolio-view" aria-label="Positions and orders">
           {!portfolio.error && !snapshot && <p role="status">Loading portfolio…</p>}
-          {snapshot && <PortfolioView local={!pilotAccount} portfolio={snapshot} submit={submit}
+          {snapshot && <PortfolioView risk={risk} fresh={!!currentPortfolio} local={!pilotAccount} portfolio={snapshot} submit={submit}
             disabled={busy || Boolean(pending)} revision={revision} />}
         </section>
       }
@@ -709,7 +715,8 @@ function Positions({ positions }: { positions: Portfolio['positions'] }) {
   </section>;
 }
 
-function PortfolioView({ local, portfolio, submit, disabled, revision }: {
+function PortfolioView({ risk, local, fresh, portfolio, submit, disabled, revision }: {
+  risk: Risk; fresh: boolean;
   local: boolean; portfolio: Portfolio; submit: Submit; disabled: boolean; revision: number;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -725,6 +732,7 @@ function PortfolioView({ local, portfolio, submit, disabled, revision }: {
       <button onClick={() => focusSection('settlement-history')}>Receipts</button>
       <button onClick={() => focusSection('net-title')}>Results</button>
       <button onClick={() => focusSection('positions')}>Positions</button>
+      {local && fresh && <button onClick={() => focusSection('exposure-title')}>Exposure</button>}
       <button onClick={showActivity}>Trade history</button>
       <button onClick={() => focusSection('credit-history')}>Credit history</button>
     </nav>
@@ -755,6 +763,7 @@ function PortfolioView({ local, portfolio, submit, disabled, revision }: {
     <PersonalSettlementHistory revision={revision} />
     <MarketResults local={local} results={portfolio.performance} />
     <Positions positions={portfolio.positions} />
+    {local && fresh && <PortfolioRisk portfolio={portfolio} risk={risk} />}
     <section className="card" aria-labelledby="closed-orders">
       <h2 id="closed-orders">Recent closed orders</h2>
       {portfolio.closedOrders.length ? <>

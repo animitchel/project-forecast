@@ -1,0 +1,80 @@
+import { stressCases, evaluate, riskCsv, weight } from '../src/riskReview';
+import { test, expect } from '@playwright/test';
+import { exposure, payouts, simulate, diversity, warnings } from '../src/exposure';
+import type { Position } from '../src/api';
+
+const yes: Position = { marketId: 'cup', question: 'Cup?', category: 'SPORTS', outcome: 'YES',
+  available: 3, reserved: 2, cost: null, acquired: null, bidValue: null, winningPayout: 100,
+  voidPayout: 50, finalized: false };
+
+test('reserved shares count once and opposing shares offset only within a market', () => {
+  const data = exposure([yes, { ...yes, outcome: 'NO', available: 1, reserved: 1 },
+    { ...yes, marketId: 'award', category: 'ENTERTAINMENT', outcome: 'NO', available: 3, reserved: 0 }])!;
+  expect(data).toMatchObject({ total: 6n, pairs: 2n, reserved: 3n });
+  expect(data.categories.get('SPORTS')).toBe(3n);
+  expect(data.rows.find(m => m.marketId === 'cup')?.values).toEqual({ YES: 500n, NO: 200n, VOID: 350n });
+  expect(exposure([yes, { ...yes, outcome: 'NO' }])?.total).toBe(0n);
+  expect(exposure([])?.rows).toEqual([]);
+});
+
+test('payouts preserve exact integers, exclude unavailable terms and respect finality', () => {
+  expect(exposure([{ ...yes, winningPayout: null }])?.rows[0]?.values).toBeNull();
+  expect(exposure([{ ...yes, finalized: true }])?.rows[0]?.values).toBeNull();
+  expect(exposure([{ ...yes, available: Number.MAX_SAFE_INTEGER + 1 }])).toBeNull();
+  const big = payouts(9007199254740993n, 0n, 100n, 50n);
+  expect(big.YES).toBe(900719925474099300n);
+  const positions = [payouts(3n, 1n, 100n, 50n), payouts(0n, 2n, 100n, 50n)];
+  expect(simulate(positions, ['NO', 'NO'])).toEqual({ selected: 300n, low: 100n, high: 500n });
+  expect(simulate(positions, ['YES', 'VOID']).selected).toBe(400n);
+});
+
+test('effective counts reflect concentration and handle large or fully paired portfolios', () => {
+  expect(diversity([])).toBeNull();
+  expect(diversity([0n, 0n])).toBeNull();
+  expect(diversity([0n, 4n, 4n])).toEqual({ count: 2, effective: '2.00' });
+  expect(diversity([3n, 1n])).toEqual({ count: 2, effective: '1.60' });
+  expect(diversity([9007199254740993n, 9007199254740993n])?.effective).toBe('2.00');
+});
+
+test('personal warnings apply inclusive thresholds and clear with offsetting holdings', () => {
+  const other = { ...yes, marketId: 'second', question: 'Second?' };
+  const limits = { marketPercent: 50, categoryPercent: 100, totalShares: 10 };
+  const holdings = exposure([yes, other])!;
+  expect(warnings(holdings, limits)).toHaveLength(4);
+  expect(warnings(holdings, { marketPercent: 51, categoryPercent: 0, totalShares: 11 })).toEqual([]);
+  expect(warnings(exposure([yes, { ...yes, outcome: 'NO' }])!, limits)).toEqual([]);
+  expect(warnings(holdings, { marketPercent: 0, categoryPercent: 0, totalShares: 0 })).toEqual([]);
+});
+
+test('stress cases use independent extremes and preserve choices outside the category', () => {
+  const markets = [
+    { ...yes, values: payouts(9007199254740993n, 0n, 100n, 50n) },
+    { ...yes, marketId: 'rate', category: 'ECONOMICS', values: payouts(0n, 4n, 100n, 50n) },
+  ];
+  const draft = new Map<string, 'VOID'>([['cup', 'VOID'], ['rate', 'VOID']]);
+  const cases = stressCases(markets, draft, [
+    { id: 'a', name: 'A', choices: { cup: 'NO', rate: 'NO' } },
+    { id: 'b', name: 'B', choices: { cup: 'YES', stale: 'NO' } },
+  ]);
+  const total = (id: string, scope = '') => evaluate(markets, cases.find(c => c.id === id)!.choices, scope, draft).total;
+  expect(total('low')).toBe(0n);
+  expect(total('high')).toBe(900719925474099700n);
+  expect(total('YES')).toBe(900719925474099300n);
+  expect(total('a')).toBe(400n);
+  expect(total('low', 'SPORTS')).toBe(200n);
+  expect(cases.some(c => c.id === 'b')).toBe(false);
+  expect(draft.get('cup')).toBe('VOID');
+});
+
+test('risk CSV protects spreadsheet cells and distinguishes missing terms and stale scenarios', () => {
+  const csv = riskCsv({ asOf: '2026-01-01T00:00:00Z', limits: { marketPercent: 0, categoryPercent: 0, totalShares: 5 },
+    positions: [yes, { ...yes, marketId: 'other', question: '=1', voidPayout: null }],
+    history: [{ day: '2026-01-01', directional: '10', largestMarket: '5', largestCategory: '10' }],
+    scenarios: [{ name: 'Old', id: 'old', choices: { other: 'YES' } }] });
+  expect(csv).toContain("'=1");
+  expect(csv).toContain('Missing terms');
+  expect(csv).toContain('"Saved · Old","Holdings changed"');
+  expect(csv).toContain('"Lowest payouts","0","-250","1"');
+  expect(csv).toContain('"Partial","10","50.0%","100.0%"');
+  expect(weight('0', '0')).toBe('—');
+});

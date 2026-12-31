@@ -44,6 +44,7 @@ export type MarketDetail = { market: Market; levels: Level[]; lastTrade: string 
   rule: { version: number; evidenceSource: string; ruleText: string }; tradingPaused: boolean;
   settlementTerms: PayoutTerms | null; prints: { acceptedAt: string; outcome: Outcome; price: number; quantity: number }[] };
 export type Position = { marketId: string; question: string; outcome: Outcome; available: number; reserved: number;
+  category: string; winningPayout: number | null; voidPayout: number | null; finalized: boolean;
   cost: number | null; acquired: number | null; bidValue: number | null };
 export type Order = { marketId: string; question: string; sequence: number; outcome: Outcome; side: Side;
   price: number; quantity: number; remaining: number };

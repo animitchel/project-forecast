@@ -38,6 +38,7 @@ class NotificationsTest {
             var engine = context.getBean(TradingEngine.class);
             var sampler = context.getBean(NotificationSampler.class);
             var api = context.getBean(NotificationApi.class);
+            var risk = context.getBean(PortfolioRiskApi.class);
             var queue = context.getBean(NotificationQueue.class);
             var delivery = new NotificationDelivery(db, queue, 1025, false, directory.resolve("accounts.properties"));
             var enabled = new NotificationApi(db, delivery);
@@ -129,12 +130,25 @@ class NotificationsTest {
                     insert into market_notification(trader_id,market_id,kinds,message,email_left,push_left)
                     select 'bob','fictional-final','Trades','Test',0,0 from generate_series(1,30)
                     """).update();
+            assertThat(risk.history(() -> "alice")).isEmpty();
             engine.execute(TradeCommand.order(market,"bob","bid",TradeCommand.Outcome.YES,TradeCommand.Side.BUY,55,1));
             sampler.sample();
             assertThat(db.sql("select count(*) from market_notification").query(Integer.class).single()).isEqualTo(30);
             assertThat(api.inbox(() -> "bob").entries().getFirst().message()).isEqualTo("1 share traded");
 
             db.sql("delete from market_notification").update();
+            var report = risk.report(() -> "bob");
+            assertThat(report.history().getLast().directional()).isEqualTo("1");
+            assertThat(report.positions()).singleElement().satisfies(p -> assertThat(p.outcome()).isEqualTo("YES"));
+            assertThat(risk.history(() -> "alice").getLast().directional()).isEqualTo("1");
+            var lagos = java.time.ZoneId.of("Africa/Lagos");
+            var day = report.history().getLast().day();
+            var later = new PortfolioRiskApi(db, java.time.Clock.fixed(day.plusDays(35).atStartOfDay(lagos).toInstant(), lagos),
+                    context.getBean(ExchangeReadModel.class));
+            var days = later.history(() -> "bob");
+            assertThat(days).hasSize(30).allMatch(d -> d.directional().equals("1"));
+            assertThat(days.getFirst().day()).isEqualTo(day.plusDays(6));
+            assertThat(days.getLast().day()).isEqualTo(day.plusDays(35));
             var participants = context.getBean(ParticipantApi.class);
             var target = new ParticipantApi.Target("YES", "Rise", java.math.BigDecimal.valueOf(60));
             var rule = new ParticipantApi.Rule("", 0, "NO", "Fall", 0, false, target);
