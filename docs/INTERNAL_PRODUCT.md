@@ -562,3 +562,25 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Keep two distinct version selections across filters and pages. Compare resulting settings, explicitly using the last saved state for deletion entries. Show target, version, date, changed defaults and added, removed or modified rules including notification settings. Explain identical results. Support reversing or clearing the selection.
 - Download the displayed differences as a spreadsheet-safe private CSV with the same version order and snapshot labels. Hide results on access or query failure. Searching, comparing and downloading must not change settings, history or alerts.
 - Verify owner isolation, pilot and staff restrictions, CSRF, validation, literal search, date boundaries, pagination, accessible mobile interaction, deletion snapshots and CSV escaping.
+
+### Phase 4.25 historical version replay acceptance criteria
+
+- From a selected version pair, replay both sets of thresholds over the same 7 or 30 Lagos calendar days of private holdings. Use the resulting settings or the last settings before deletion. Preserve A/B order and identify each version, target and snapshot.
+- Show days at a limit, crossings, limits met only by A or B on each day and shared limits. Let the trader inspect daily details and export the comparison with exact share counts, version labels and the partial-day marker.
+- Clearly label the exercise as hypothetical, including days before the settings existed. Do not change settings, recorded breaches or notifications. Hide exports on unavailable or empty holdings.
+- Verify swaps, deletion snapshots, identical results, refresh failures, keyboard access, narrow layouts, CSV escaping and no writes.
+
+### Phase 4.26 private risk version organisation acceptance criteria
+
+- Bookmark or unbookmark any owned version independently of its note and tags. Edit or clear a private plain-text note (1,000 characters) and up to eight comma-separated tags (32 characters each). Trim, lowercase and deduplicate tags.
+- Combine bookmark status, note presence, exact any/all tag matching and literal text search across notes, tags and existing history fields with action, target and Lagos date filters before pagination. Clear filters without losing comparison picks.
+- Persist annotations separately from the immutable timeline. Reject stale edits, invalid input, missing CSRF and foreign access. Never include notes or tags in CSV exports, alerts or rollback payloads. Editing annotations must not change settings or the history head.
+- Verify persistence, clearing, concurrent edits, owner isolation, combined filters beyond page one, keyboard use, narrow screens and existing comparison and restore behaviour.
+
+### Phase 4.27 risk history library and report acceptance criteria
+
+- Save named private searches without a page cursor. Reapply against current data, combine with one collection and remove saved searches. Support up to 20 filters and 20 collections per trader with distinct names within each type.
+- Create named private collections. Add or remove selected versions across pages, filter history by collection and show membership counts. Confirm deletion and preserve versions and annotations. Require removal of dependent saved searches first.
+- Select up to 50 distinct versions across pages. Add or remove normalised tags atomically. Preserve bookmarks and notes. Reject stale revisions, foreign selections and tag overflow without partial changes.
+- Download the applied search across pages as a spreadsheet-safe CSV with version, UTC time, target, action, rollback source and setting changes. Exclude notes, tags, search text, collection names and trader IDs. Refuse empty or oversized reports with guidance to refine searches above 1,000 versions.
+- Verify access control, persistence, duplicate handling, membership isolation, stale batches, filtered reports, keyboard and mobile layouts. Changes must not append versions or alter trading, alerts or settings.

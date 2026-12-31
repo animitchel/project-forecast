@@ -193,6 +193,13 @@ class RiskProfiles {
         return versions.search(risk.actor(user), filter);
     }
 
+    @PostMapping("/versions/{id}/annotation")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void annotate(Principal user, @PathVariable UUID id, @RequestBody RiskVersions.Annotation input) {
+        versions.annotate(risk.actor(user), id, input);
+    }
+
     record Restore(String side, long head, Limits expected) {}
 
     private RuleInput ruleInput(ExposureMonitor.Rule rule) {

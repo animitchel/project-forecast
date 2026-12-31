@@ -1,4 +1,7 @@
+import { criteria, VersionLibrary, type useLibrary } from './VersionLibrary';
+import type { Annotation } from './VersionAnnotation';
 import { useEffect, useState } from 'react';
+import { VersionReplay } from './ProfileComparison';
 import { post } from './api';
 import { date, useRead } from './read';
 import { downloadCsv } from './downloadCsv';
@@ -10,10 +13,11 @@ export const actions = {
   DELETE: 'Profile deleted', ROLLBACK: 'Rollback',
 };
 export type Change = Version & {
-  action: keyof typeof actions; profileId: string | null; sourceVersion: number | null; sourceSide: string | null;
+  annotation: Annotation; action: keyof typeof actions; profileId: string | null; sourceVersion: number | null; sourceSide: string | null;
 };
 type Page = { head: number; changes: Change[]; nextBefore: number | null };
-type Filters = { text: string; target: string; action: string; from: string; to: string };
+export type Filters = { collection: string; text: string; target: string; action: string; from: string; to: string;
+  bookmarked: string; hasNote: string; tags: string; matchAll: boolean };
 
 export function useVersionSearch(revision: number) {
   const [filters, setFilters] = useState<Filters>();
@@ -28,7 +32,7 @@ export function useVersionSearch(revision: number) {
     if (!filters) return;
     let cancelled = false;
     const request = { filters, cursor, revision };
-    void post<Page>(root + '/search', { ...filters, from: filters.from || null, to: filters.to || null, before: cursor })
+    void post<Page>(root + '/search', { ...criteria(filters), before: cursor })
       .then(value => { if (!cancelled) setResult({ ...request, value }); })
       .catch(() => { if (!cancelled) setResult({ ...request, error: true }); });
     return () => { cancelled = true; };
@@ -42,22 +46,46 @@ export function useVersionSearch(revision: number) {
   return { history, search, cursors, setCursors, filters };
 }
 
-export function SearchControls({ search }: { search(filters?: Filters): void }) {
-  const empty: Filters = { text: '', target: '', action: '', from: '', to: '' };
+export function SearchControls({ search, library, filters, refresh }: {
+  search(filters?: Filters): void; library: ReturnType<typeof useLibrary>; filters?: Filters; refresh(): void;
+}) {
+  const empty: Filters = { collection: '', text: '', target: '', action: '', from: '', to: '', bookmarked: '', hasNote: '', tags: '', matchAll: false };
   const [draft, edit] = useState(empty);
-  return <form className="version-search" onSubmit={e => {
+  function apply(next?: Filters) {
+    edit(next ?? empty);
+    search(next);
+  }
+  const collections = library.value?.collections ?? [];
+  return <><form className="version-search" onSubmit={e => {
     e.preventDefault();
     search(Object.values(draft).some(Boolean) ? { ...draft } : undefined);
   }}>
     <label>Search version history<input type="search" maxLength={120} value={draft.text}
-      placeholder="Version, profile or rule label" onChange={e => edit({ ...draft, text: e.target.value })} /></label>
+      placeholder="Version, profile, rule, note or tag" onChange={e => edit({ ...draft, text: e.target.value })} /></label>
     <div className="alert-options">
+      <label>Filter by collection<select value={draft.collection} onChange={e => edit({ ...draft, collection: e.target.value })}>
+        <option value="">All versions</option>
+        {draft.collection && !collections.some(c => c.id === draft.collection) &&
+          <option disabled value={draft.collection}>Unavailable collection</option>}
+        {collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>
       <label>History target<select value={draft.target} onChange={e => edit({ ...draft, target: e.target.value })}>
         <option value="">All settings</option><option value="live">Live limits</option><option value="profile">Saved profiles</option>
       </select></label>
       <label>Change type<select value={draft.action} onChange={e => edit({ ...draft, action: e.target.value })}>
         <option value="">All changes</option>
         {Object.entries(actions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select></label>
+      <label>Bookmark status<select value={draft.bookmarked} onChange={e => edit({ ...draft, bookmarked: e.target.value })}>
+        <option value="">All versions</option><option value="yes">Bookmarked</option><option value="no">Not bookmarked</option>
+      </select></label>
+      <label>Private notes<select value={draft.hasNote} onChange={e => edit({ ...draft, hasNote: e.target.value })}>
+        <option value="">Any note status</option><option value="yes">With notes</option><option value="no">Without notes</option>
+      </select></label>
+      <label>Filter by tags<input value={draft.tags} maxLength={512} placeholder="Comma-separated tags"
+        onChange={e => edit({ ...draft, tags: e.target.value })} /></label>
+      <label>Tag matching<select value={draft.matchAll ? 'all' : 'any'} onChange={e => edit({ ...draft, matchAll: e.target.value === 'all' })}>
+        <option value="any">Any listed tag</option><option value="all">All listed tags</option>
       </select></label>
       <label>Changed from (WAT)<input type="date" max={draft.to || '9999-12-31'} value={draft.from}
         onChange={e => edit({ ...draft, from: e.target.value })} /></label>
@@ -68,7 +96,9 @@ export function SearchControls({ search }: { search(filters?: Filters): void }) 
       <button type="submit">Search versions</button>
       <button type="button" onClick={() => { edit(empty); search(); }}>Clear filters</button>
     </div>
-  </form>;
+  </form>
+    <VersionLibrary library={library} filters={filters} refresh={refresh} apply={apply} />
+  </>;
 }
 
 export type Picks = { A?: Change; B?: Change };
@@ -97,5 +127,6 @@ export function VersionComparison({ picks, select }: { picks: Picks; select(next
       </>}
       <button onClick={() => select({})}>Clear comparison</button>
     </div>
+    {A && B && <VersionReplay a={A} b={B} />}
   </section>;
 }

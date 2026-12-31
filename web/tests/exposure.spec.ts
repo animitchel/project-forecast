@@ -1,5 +1,6 @@
-import { versionDiff, versionCsv } from '../src/versionDiff';
-import { comparisonCsv, profileOptions, replay } from '../src/replayLimits';
+import { historyCsv } from '../src/historyReport';
+import { versionDiff, versionCsv, versionProfile } from '../src/versionDiff';
+import { comparisonCsv, hitOverlap, profileOptions, replay } from '../src/replayLimits';
 import { bulkLimits, recommend, differences } from '../src/limitPlans';
 import { changesCsv, compareExposure } from '../src/riskChanges';
 import { stressCases, evaluate, riskCsv, weight } from '../src/riskReview';
@@ -194,6 +195,9 @@ test('profile replay distinguishes initial, continuous and recurring limits with
   expect(week.days).toHaveLength(7);
   expect(week.days[1]?.hits[0]?.state).toBe('New crossing');
   const b = replay({ ...profile, limits: { ...current, rules: [] } }, history, 30);
+  expect(hitOverlap(a.days[0]!, b.days[0]!)).toEqual({ onlyA: 1, shared: 1, onlyB: 1 });
+  expect(hitOverlap(a.days[0]!, a.days[0]!)).toEqual({ onlyA: 0, shared: 2, onlyB: 0 });
+  expect(hitOverlap(a.days[0]!, a.days[1]!)).toEqual({ onlyA: 2, shared: 0, onlyB: 0 });
   const csv = comparisonCsv('2026-01-08T12:00:00Z', a, b);
   expect(csv).toContain("'=Profile");
   expect(csv).toContain("'=Cup");
@@ -220,6 +224,9 @@ test('version differences preserve direction, deleted settings and spreadsheet s
   const a = { id: 'a', version: 1, profileName: '=Private', recordedAt: '2026-01-01T00:00:00Z', before: limits, after: null };
   const b = { ...a, id: 'b', version: 2, profileName: null, after: { ...limits, totalShares: 0,
     rules: [{ ...rule, notifyRecovery: false }] } };
+  expect(versionProfile(a).limits).toEqual(limits);
+  expect(versionProfile(a).name).toContain('Version 1 · =Private · Before deletion');
+  expect(versionProfile(b).limits.totalShares).toBe(0);
   const rows = versionDiff(a, b);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toMatchObject({ from: '9', to: '0' });
@@ -232,4 +239,16 @@ test('version differences preserve direction, deleted settings and spreadsheet s
   expect(versionCsv(b, a)).toContain('"Total directional shares","0","9"');
   expect(versionCsv(a, { ...b, after: limits })).toContain('No differences');
   expect(versionDiff(a, { ...b, after: { ...limits, rules: [] } })[0]?.to).toBe('Use defaults');
+});
+
+test('history CSV quotes labels, omits private data and preserves zero and absent settings', () => {
+  const limits = { marketPercent: 0, categoryPercent: 5, totalShares: 1 };
+  const entry = { version: 7, recordedAt: '2026-12-01T12:00:00Z', profileName: '=Name,"A"',
+    action: 'CREATE' as const, sourceVersion: null, sourceSide: null, before: null, after: limits,
+    annotation: { note: 'private note', tags: 'private tag' } };
+  const csv = historyCsv([entry, { ...entry, version: 8, action: 'DELETE', before: limits, after: null }]);
+  expect(csv).toContain("'=Name,\"\"A\"\"");
+  expect(csv).toContain('"Market %","","0"');
+  expect(csv).toContain('"Market %","0",""');
+  expect(csv).not.toContain('private');
 });
