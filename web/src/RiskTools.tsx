@@ -1,3 +1,4 @@
+import { changesCsv, compareExposure } from './riskChanges';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { useRead } from './read';
@@ -55,6 +56,67 @@ export function StressTest({ markets, draft, saved }: {
   </details>;
 }
 
+function downloadCsv(csv: string, filename: string) {
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function RiskChanges({ days }: { days: RiskDay[] }) {
+  const [start, setStart] = useState(0);
+  const [end, setEnd] = useState(days.length - 1);
+  const [marketView, setMarketView] = useState(true);
+  const data = compareExposure(days[start]!, days[end]!);
+  const partial = end === days.length - 1;
+  const rows = marketView ? data.markets : data.categories;
+  const largest = rows[0];
+  const reversals = data.markets.filter(r => r.before && r.after && r.fromSide !== r.toSide).length;
+  return <div className="risk-changes">
+    <h3>What changed?</h3>
+    <div className="alert-options">
+      <label>From date (WAT)<select value={start} onChange={e => setStart(Number(e.target.value))}>
+        {days.slice(0, end).map((day, i) => <option key={day.day} value={i}>{day.day}</option>)}
+      </select></label>
+      <label>To date (WAT)<select value={end} onChange={e => setEnd(Number(e.target.value))}>
+        {days.map((day, i) => i > start && <option key={day.day} value={i}>
+          {day.day}{i === days.length - 1 ? ' (partial)' : ''}
+        </option>)}
+      </select></label>
+    </div>
+    <div aria-live="polite">
+      <p>Directional shares · {fmt(BigInt(data.from.directional))} → {fmt(BigInt(data.to.directional))}</p>
+      <div className="stress-totals">
+        <span>Market increases<b>{signed(data.increases)}</b></span>
+        <span>Market decreases<b>{signed(-data.decreases)}</b></span>
+        <span>Net change<b>{signed(data.net)}</b></span>
+      </div>
+    </div>
+    <p>Only the two selected dates are compared. A switch between YES and NO can leave the share count unchanged.</p>
+    <div className="list-pills">
+      <button aria-pressed={marketView} onClick={() => setMarketView(true)}>By market</button>
+      <button aria-pressed={!marketView} onClick={() => setMarketView(false)}>By category</button>
+    </div>
+    <div aria-live="polite">
+      {!largest ? <p>No directional shares on either date.</p>
+        : largest.change === 0n ? <p>No net change in any {marketView ? 'market' : 'category'}.</p>
+        : <p>Largest {marketView ? 'market' : 'category'} change · <strong>{largest.label}</strong>
+          {' · '}{signed(largest.change)} directional shares</p>}
+      {reversals > 0 && <p>Markets that switched sides · {reversals}</p>}
+    </div>
+    {rows.map((r, i) => <article key={i}>
+      <strong>{r.label}</strong>
+      <p>{marketView && r.fromSide + ' '}{fmt(r.before)} → {marketView && r.toSide + ' '}{fmt(r.after)}
+        {' · Change '}{signed(r.change)}</p>
+    </article>)}
+    <button onClick={() => downloadCsv(changesCsv(data, partial),
+      'exposure-' + data.from.day + '-to-' + data.to.day + '.csv')}>Download changes CSV</button>
+    <p className="muted">Private snapshot of both breakdowns. Refresh history for the latest holdings.</p>
+  </div>;
+}
+
 function Trend({ days }: { days: RiskDay[] }) {
   const [span, setSpan] = useState(30);
   const [day, pick] = useState('');
@@ -82,6 +144,8 @@ function Trend({ days }: { days: RiskDay[] }) {
     </div>
     <p className="muted">Day-end holdings from fills and redemptions. No percentage is shown for zero exposure.
       Intraday changes may be absent.</p>
+    {rows.length > 1 ? <RiskChanges key={first.day + last.day} days={rows} />
+      : <p>Compare changes once two days of history are available.</p>}
   </>;
 }
 
@@ -102,12 +166,7 @@ export function RiskTools() {
       const report = await api<Report>('/portfolio/risk/report', { signal: controller.signal });
       if (controller.signal.aborted) return;
       const csv = riskCsv(report);
-      const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'portfolio-risk-' + report.asOf.slice(0, 10) + '.csv';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadCsv(csv, 'portfolio-risk-' + report.asOf.slice(0, 10) + '.csv');
       tell('Risk report prepared.');
     } catch {
       if (!controller.signal.aborted) tell('Report unavailable. Please retry.');

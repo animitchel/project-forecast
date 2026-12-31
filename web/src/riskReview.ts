@@ -4,7 +4,8 @@ import { cell } from './watchAnalytics';
 
 export type ScenarioMarket = { marketId: string; category: string; question: string; values: Payouts };
 export type Saved = { id: string; name: string; choices: Record<string, Result> };
-export type RiskDay = { day: string; directional: string; largestMarket: string; largestCategory: string };
+export type MarketNet = { marketId: string; question: string; category: string; net: string };
+export type RiskDay = { markets: MarketNet[]; day: string; directional: string; largestMarket: string; largestCategory: string };
 export type Report = { asOf: string; positions: Position[]; limits: Limits; history: RiskDay[]; scenarios: Saved[] };
 export type StressCase = { id: string; name: string; choices: Map<string, Result> };
 

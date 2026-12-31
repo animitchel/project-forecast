@@ -1,4 +1,4 @@
-import type { Position } from './api';
+import type { Market, Outcome, Position, Side } from './api';
 
 export type Result = 'YES' | 'NO' | 'VOID';
 export type Payouts = Record<Result, bigint>;
@@ -6,8 +6,25 @@ export function payouts(yes: bigint, no: bigint, win: bigint, refund: bigint): P
   return { YES: yes * win, NO: no * win, VOID: (yes + no) * refund };
 }
 
-export function exposure(positions: Position[]) {
-  const holdings = new Map<string, { source: Position; yes: bigint; no: bigint }>();
+type Holding = Omit<Position, 'cost' | 'acquired' | 'bidValue'>;
+export type DraftOrder = { market: Pick<Market, 'id' | 'category' | 'question'>; outcome: Outcome; side: Side };
+
+export function projectFill(positions: Position[], { market, outcome, side }: DraftOrder, shares: number) {
+  if (!Number.isSafeInteger(shares) || shares < 1) return null;
+  if (side === 'SELL') {
+    const held = positions.find(p => p.marketId === market.id && p.outcome === outcome);
+    if (!held || !Number.isSafeInteger(held.available) || held.available < shares) return null;
+    return exposure(positions.map(p => p === held ? { ...p, available: p.available - shares } : p));
+  }
+  // Use a separate lot so even large holdings are added as exact integers.
+  return exposure([...positions, {
+    marketId: market.id, category: market.category, question: market.question, outcome,
+    available: shares, reserved: 0, winningPayout: null, voidPayout: null, finalized: false,
+  }]);
+}
+
+export function exposure(positions: Holding[]) {
+  const holdings = new Map<string, { source: Holding; yes: bigint; no: bigint }>();
   let reserved = 0n;
   for (const p of positions) {
     if (![p.available, p.reserved].every(n => Number.isSafeInteger(n) && n >= 0)) return null;
@@ -58,19 +75,23 @@ export function diversity(amounts: bigint[]) {
   return { count: positive.length, effective: hundredths / 100n + '.' + String(hundredths % 100n).padStart(2, '0') };
 }
 
-export function warnings({ rows, categories, total }: Analysis, limits: Limits) {
-  const active: string[] = [];
+export function warnings(analysis: Analysis, limits: Limits) {
+  return [...limitWarnings(analysis, limits).values()];
+}
+
+export function limitWarnings({ rows, categories, total }: Analysis, limits: Limits) {
+  const active = new Map<string, string>();
   if (total === 0n) return active;
   const fmt = (value: bigint) => value.toLocaleString('en');
   if (limits.totalShares && total >= BigInt(limits.totalShares)) {
-    active.push(fmt(total) + ' directional shares · limit ' + limits.totalShares.toLocaleString('en'));
+    active.set('total', fmt(total) + ' directional shares · limit ' + limits.totalShares.toLocaleString('en'));
   }
-  function check(label: string, amount: bigint, threshold: number) {
+  function check(key: string, label: string, amount: bigint, threshold: number) {
     if (threshold && amount * 100n >= total * BigInt(threshold)) {
-      active.push(label + ' · ' + fmt(amount) + ' of ' + fmt(total) + ' directional shares · limit ' + threshold + '%');
+      active.set(key, label + ' · ' + fmt(amount) + ' of ' + fmt(total) + ' directional shares · limit ' + threshold + '%');
     }
   }
-  for (const [name, count] of categories) check(name, count, limits.categoryPercent);
-  for (const row of rows) check(row.question, row.directional, limits.marketPercent);
+  for (const [name, count] of categories) check('category/' + name, name, count, limits.categoryPercent);
+  for (const row of rows) check('market/' + row.marketId, row.question, row.directional, limits.marketPercent);
   return active;
 }

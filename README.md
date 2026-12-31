@@ -66,9 +66,13 @@ Use [Saved price history](docs/INTERNAL_PRODUCT.md#phase-411-watchlist-history-a
 
 Compare two saved markets to see [ask correlation](docs/INTERNAL_PRODUCT.md#phase-413-portfolio-exposure-and-correlation-acceptance-criteria) when at least five changes align and vary. Under **Portfolio → Exposure**, review directional holdings, category concentration and reserved shares. Try independent settlement outcomes for eligible positions or adjust the separate fictional example. Simulations use virtual credits and never submit orders.
 
+Choose **Review order** to see [portfolio impact](docs/INTERNAL_PRODUCT.md#phase-417-pre-trade-risk-preview-acceptance-criteria) before placing a limit order. Compare the current portfolio with a full fill and, when estimated, a partial fill. Personal exposure warnings are advisory.
+
+Open **Exposure breach history** in Portfolio or Updates to review [personal exposure alerts](docs/INTERNAL_PRODUCT.md#phase-418-exposure-breach-history-acceptance-criteria). Acknowledge each breach and recovery separately. Checks run about every four seconds while the local service runs. Changing or disabling a limit closes its previous episode without a recovery notification.
+
 Under **Portfolio → Exposure**, [diversification analytics](docs/INTERNAL_PRODUCT.md#phase-414-diversification-and-saved-scenario-acceptance-criteria) show how evenly directional shares are distributed. **Custom exposure limits** sets optional in-app warnings. Zero disables a limit. **Saved scenarios** stores named outcomes privately and recalculates payouts using current holdings. Loading requires the same set of eligible markets.
 
-Under **Portfolio → Exposure**, [historical risk trends](docs/INTERNAL_PRODUCT.md#phase-415-stress-tests-and-risk-history-acceptance-criteria) show up to 30 Lagos days. Select **Stress test and compare scenarios** to compare two outcomes across eligible holdings or one category. **Portfolio risk report** downloads a private CSV including saved scenario names. Keep downloaded files private.
+Under **Portfolio → Exposure**, [historical risk trends](docs/INTERNAL_PRODUCT.md#phase-415-stress-tests-and-risk-history-acceptance-criteria) show up to 30 Lagos days. Use [What changed?](docs/INTERNAL_PRODUCT.md#phase-416-exposure-change-attribution-acceptance-criteria) to compare two dates by market or category and download both breakdowns. Select **Stress test and compare scenarios** to compare two outcomes across eligible holdings or one category. **Portfolio risk report** downloads a private CSV including saved scenario names. Keep downloaded files private.
 
 In **Customise dashboard**, preview panel order and visibility, then choose **Save layout**.
 

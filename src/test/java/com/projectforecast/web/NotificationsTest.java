@@ -141,12 +141,18 @@ class NotificationsTest {
             assertThat(report.history().getLast().directional()).isEqualTo("1");
             assertThat(report.positions()).singleElement().satisfies(p -> assertThat(p.outcome()).isEqualTo("YES"));
             assertThat(risk.history(() -> "alice").getLast().directional()).isEqualTo("1");
+            assertThat(report.history().getLast().markets()).singleElement().satisfies(m -> {
+                assertThat(m.marketId()).isEqualTo(market);
+                assertThat(m.net()).isEqualTo("1");
+            });
+            assertThat(risk.history(() -> "alice").getLast().markets().getFirst().net()).isEqualTo("-1");
             var lagos = java.time.ZoneId.of("Africa/Lagos");
             var day = report.history().getLast().day();
             var later = new PortfolioRiskApi(db, java.time.Clock.fixed(day.plusDays(35).atStartOfDay(lagos).toInstant(), lagos),
-                    context.getBean(ExchangeReadModel.class));
+                    context.getBean(ExchangeReadModel.class), context.getBean(ExposureMonitor.class));
             var days = later.history(() -> "bob");
-            assertThat(days).hasSize(30).allMatch(d -> d.directional().equals("1"));
+            assertThat(days).hasSize(30).allMatch(d -> d.directional().equals("1")
+                    && d.markets().equals(report.history().getLast().markets()));
             assertThat(days.getFirst().day()).isEqualTo(day.plusDays(6));
             assertThat(days.getLast().day()).isEqualTo(day.plusDays(35));
             var participants = context.getBean(ParticipantApi.class);

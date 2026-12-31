@@ -500,3 +500,24 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Reconstruct up to 30 Lagos calendar days of directional holdings from the trader's filled orders and redeemed shares. Offer 7 and 30 day views with daily share totals, largest market and category weights, peak exposure and change. Start at the first fill, label today partial and avoid recording synthetic changes for pair creation, merges or reservations.
 - Generate a downloadable CSV on request from a fresh, consistent account-scoped snapshot. Include directional holdings, current limits, active alerts, daily metrics, eligible stress results and saved scenario comparisons. Distinguish excluded markets and incompatible scenarios. Omit user identifiers and credentials. Escape spreadsheet formulas and refuse partial exports on error.
 - Test access boundaries, day cutoffs, offsetting and redeemed positions, exact payout arithmetic, category scope, stale scenarios, CSV contents, keyboard controls, mobile reflow and unchanged trading state.
+
+### Phase 4.16 exposure change attribution acceptance criteria
+
+- In Historical risk trends let an eligible trader compare two ordered dates within the selected 7 or 30 Lagos days. Default to first and last. Mark the latest day partial and explain when fewer than two days exist.
+- Show directional share totals, increases, decreases and net change. Group by market or category. Include new and closed exposures, direction reversals and unchanged quantities. The sum of signed changes in either view must equal the portfolio change. Use exact integer arithmetic.
+- Download both breakdowns from the displayed snapshot as a spreadsheet-safe private CSV. Include dates, units and partial status. Keep current account restrictions, suppress stale analysis after errors and leave trading state untouched.
+- Verify carry-forward, settlement, grouping, direction changes, date selection, exports, access and narrow-screen keyboard use.
+
+### Phase 4.17 pre-trade risk preview acceptance criteria
+
+- During ordinary local order review compare current directional shares, selected market and category exposure, paired shares and effective market and category counts with a hypothetical full fill. When visible depth suggests a partial fill, also show that separate projection. Never imply execution or assume other pending orders fill.
+- Project buys and sells of either outcome with exact integer share arithmetic. Count existing reservations once, sell only available shares and allow pairing, unpairing and directional reversals. With no fill the exposure is unchanged.
+- Reuse inclusive personal thresholds for the whole projected portfolio, distinguishing new, continuing and cleared warnings even when another market's weight changes. Indicate missing or disabled limits. Warnings are advisory and make no requests, persist no changes and confer no trading permission.
+- Hide projections during stale or invalid reviews and for pilot accounts. Verify edit and refresh behaviour, mobile reflow, keyboard review, partial fills, limit transitions and unchanged order submission controls.
+
+### Phase 4.18 exposure breach history acceptance criteria
+
+- Check enabled personal limits on save and every four seconds for eligible ordinary traders. Measure actual unpaired shares including reserved sells. Use inclusive exact thresholds and separate market, category and total episodes. Simulations, previews and resting orders cannot generate breaches.
+- Keep one durable open episode per trader and scope, with the observed amount, denominator, threshold and detection time. Repeat checks and identical saves must not duplicate alerts. Record below-threshold recovery once, preserve old episodes on recurrence and end changed or disabled limits without announcing recovery.
+- Show private in-app alerts and history in Updates and Portfolio, including active episodes, unread recoveries and the latest 50 closed episodes. Allow independent, idempotent acknowledgement of active breaches and recoveries. Keep active exposure warnings visible after acknowledgement. Hide data on lost access or failed reads.
+- Test actual fills, equality, duplicate checks, acknowledgement races, reactivation, recovery, disabled limits, isolation, CSRF, reload and narrow screens. Keep trading and external delivery unchanged.

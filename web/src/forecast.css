@@ -569,3 +569,20 @@
 .risk-bars i[data-selected=true] { outline: 2px solid var(--ink); outline-offset: 1px; background: var(--accent); }
 .risk-history input { width: 100%; min-height: 44px; display: block; accent-color: var(--link); }
 .risk-history .list-pills button[aria-pressed=true] { background: var(--forest); color: var(--accent); }
+.risk-changes { margin-top: 1.25rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.risk-changes .list-pills { margin-block: 1rem; }
+.risk-changes select { max-width: 100%; }
+.order-risk { margin-top: 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.order-risk h3, .order-risk h4 { margin: .9rem 0 .4rem; }
+.order-risk p { margin: .45rem 0; }
+.order-risk dl { margin: .45rem 0; }
+.order-risk dl div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: .5rem;
+  padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.order-risk dd { margin: 0; font-variant-numeric: tabular-nums; }
+.order-limits { background: var(--surface); color: var(--ink); padding: .75rem; border-radius: .5rem; }
+.order-limits ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+.breach-history { overflow-wrap: anywhere; }
+.breach-history article { border-top: 1px solid var(--line); padding-block: .9rem; }
+.breach-history article p { margin-block: .45rem; }
+.breach-history button { min-height: 44px; }
+.breach-history button[aria-pressed=true] { background: var(--forest); color: var(--accent); }
