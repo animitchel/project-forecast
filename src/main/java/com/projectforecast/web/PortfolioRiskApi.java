@@ -40,7 +40,10 @@ class PortfolioRiskApi {
 
     private final ExposureMonitor monitor;
 
-    PortfolioRiskApi(JdbcClient db, Clock clock, ExchangeReadModel reads, ExposureMonitor monitor) {
+    private final RiskVersions versions;
+
+    PortfolioRiskApi(JdbcClient db, Clock clock, ExchangeReadModel reads, ExposureMonitor monitor, RiskVersions versions) {
+        this.versions = versions;
         this.monitor = monitor;
         this.db = db;
         this.clock = clock;
@@ -82,12 +85,15 @@ class PortfolioRiskApi {
     Limits saveRule(Principal user, @RequestBody RuleInput input) {
         String actor = actor(user);
         lockSettings(actor);
+        var before = limits(user);
         writeRule(actor, input);
         monitor.check(settings(actor));
-        return limits(user);
+        var after = limits(user);
+        versions.append(actor, "RULE", null, null, before, after, null);
+        return after;
     }
 
-    void writeRule(String actor, RuleInput input) {
+    Integer validateRule(RuleInput input) {
         String scope = input.scope(), subject = input.subject();
         if (scope == null || subject == null || input.notifyBreach() == null || input.notifyRecovery() == null
                 || !List.of("MARKET", "CATEGORY", "TOTAL").contains(scope)
@@ -101,7 +107,12 @@ class PortfolioRiskApi {
                 """).param("id", subject).query(Boolean.class).single()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        Integer percent = input.percentLimit() == null ? null : limit(input.percentLimit(), 100);
+        return input.percentLimit() == null ? null : limit(input.percentLimit(), 100);
+    }
+
+    void writeRule(String actor, RuleInput input) {
+        Integer percent = validateRule(input);
+        String scope = input.scope(), subject = input.subject();
         db.sql("""
                 insert into exposure_rule(trader_id,scope,subject,percent_limit,notify_breach,notify_recovery)
                 values (:actor,:scope,:subject,:percent,:breach,:recovery)
@@ -119,10 +130,13 @@ class PortfolioRiskApi {
     Limits removeRule(Principal user, @RequestBody RuleKey key) {
         var actor = actor(user);
         lockSettings(actor);
+        var before = limits(user);
         db.sql("delete from exposure_rule where trader_id=:actor and scope=:scope and subject=:subject")
                 .param("actor", actor).param("scope", key.scope()).param("subject", key.subject()).update();
         monitor.check(settings(actor));
-        return limits(user);
+        var after = limits(user);
+        versions.append(actor, "REMOVE_RULE", null, null, before, after, null);
+        return after;
     }
 
     void lockSettings(String actor) {
@@ -154,7 +168,7 @@ class PortfolioRiskApi {
     }
 
     // Each entry changes YES minus NO. Minting and merging change both equally.
-    private List<RiskDay> history(String actor, Instant now) {
+    List<RiskDay> history(String actor, Instant now) {
         LocalDate today = now.atZone(ZoneId.of("Africa/Lagos")).toLocalDate();
         var changes = db.sql("""
                 with events as (
@@ -220,6 +234,11 @@ class PortfolioRiskApi {
     @Transactional
     Limits saveLimits(Principal user, @RequestBody LimitInput input) {
         String actor = actor(user);
+        lockSettings(actor);
+        return writeDefaults(user, actor, input, limits(user), "DEFAULTS", null);
+    }
+
+    Limits writeDefaults(Principal user, String actor, LimitInput input, Limits before, String action, RiskVersions.Source source) {
         var limits = new ExposureMonitor.Settings(actor, limit(input.marketPercent(), 100), limit(input.categoryPercent(), 100),
                 limit(input.totalShares(), 1_000_000_000));
         db.sql("""
@@ -230,7 +249,9 @@ class PortfolioRiskApi {
                 """).param("actor", actor).param("market", limits.marketPercent())
                 .param("category", limits.categoryPercent()).param("total", limits.totalShares()).update();
         monitor.check(limits);
-        return limits(user);
+        var after = limits(user);
+        versions.append(actor, action, null, null, before, after, source);
+        return after;
     }
 
     record Breach(UUID id, String scope, String label, int threshold, String amount, String total,

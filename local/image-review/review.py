@@ -13,8 +13,8 @@ BASE = {
     "amd64": "sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63",
     "arm64": "sha256:69e7693b7e20729cd21cdb936b66c8128533cfc143759aa5a8e450d575981d1c",
 }
-# Reviewed on both platforms, see docs/POSTGRES_SUPPLY_CHAIN_REVIEW.md (27 December 2026).
-PRIORITY = "401dfda3923f5691471a070bb5968363d7c81d9282cd630914c9bf18a596b5da"
+# Reviewed on both platforms, see docs/POSTGRES_SUPPLY_CHAIN_REVIEW.md (31 December 2026).
+PRIORITY = "a4193338e3d58545678b53d101a9fd6bd30e66813ac14f2fb43a1e95f1dc5e49"
 VERSION = "0.122.1"
 
 

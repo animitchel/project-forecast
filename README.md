@@ -72,6 +72,12 @@ In **Portfolio → Exposure**, choose [Individual limits and notifications](docs
 
 Use [Risk profiles and bulk limits](docs/INTERNAL_PRODUCT.md#phase-421-risk-profiles-and-bulk-limit-acceptance-criteria) to save current settings, restore a snapshot or change several thresholds together. Templates change the default market and category percentages. Suggestions use current directional holdings and your chosen margin. Review the projected warnings and confirm to apply changes.
 
+In **Portfolio → Exposure**, open [Risk version history](docs/INTERNAL_PRODUCT.md#phase-423-risk-version-history-acceptance-criteria) to inspect changes to live limits and saved profiles. Review the previous or resulting settings and confirm to restore them as a new version. Updating or restoring a saved profile leaves live limits unchanged. Deleted profiles remain in private history. Tracking begins with the first edit after migration V34.
+
+[Search risk versions](docs/INTERNAL_PRODUCT.md#phase-424-risk-history-search-and-comparison-acceptance-criteria) by version number, profile name or rule label. Filter by target, action or Lagos dates. Select one version as **A** and another as **B** across pages to compare settings and download the differences. A deletion uses the last saved profile settings.
+
+In **Portfolio → Exposure**, open [Compare risk profiles](docs/INTERNAL_PRODUCT.md#phase-422-historical-risk-profile-comparison-acceptance-criteria) to compare saved profiles, templates and current settings on up to 30 Lagos days of holdings. Inspect a day or download the same comparison as a private CSV. Refresh to include later profile changes.
+
 Open **Exposure breach history** in Portfolio or Updates to review [personal exposure alerts](docs/INTERNAL_PRODUCT.md#phase-418-exposure-breach-history-acceptance-criteria). Acknowledge each breach and recovery separately. Checks run about every four seconds while the local service runs. Changing or disabling a limit closes its previous episode without a recovery notification.
 
 Alongside **Exposure breach history**, open [Risk alert analytics](docs/INTERNAL_PRODUCT.md#phase-419-risk-alert-analytics-acceptance-criteria) to compare daily breach counts, identify recurring limits, review observed recovery times and download a private snapshot for 7 or 30 Lagos days.

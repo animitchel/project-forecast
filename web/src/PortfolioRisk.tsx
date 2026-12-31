@@ -1,3 +1,4 @@
+import { ProfileComparison } from './ProfileComparison';
 import { RiskTools } from './RiskTools';
 import type { ScenarioMarket } from './riskReview';
 import { Diversification, LimitControls, ScenarioLibrary, type Risk } from './RiskPreferences';
@@ -70,6 +71,7 @@ export function PortfolioRisk({ portfolio, risk }: { portfolio: Portfolio; risk:
   return <section className="card exposure" aria-labelledby="exposure-title">
     <h2 id="exposure-title" tabIndex={-1}>Exposure and scenarios</h2>
     <LimitControls risk={risk} />
+    <ProfileComparison />
     <RiskTools />
     {rows.length ? <>
       <div className="exposure-stats">
