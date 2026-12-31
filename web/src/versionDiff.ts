@@ -11,6 +11,14 @@ export function snapshotLabel(change: Version) {
   return change.after ? 'After change' : 'Before deletion';
 }
 
+export function versionProfile(change: Version) {
+  return {
+    id: change.id,
+    name: ['Version ' + change.version, change.profileName ?? 'Live limits', snapshotLabel(change), change.recordedAt].join(' · '),
+    limits: change.after ?? change.before!,
+  };
+}
+
 export function versionDiff(a: Version, b: Version) {
   const left = a.after ?? a.before!;
   const right = b.after ?? b.before!;

@@ -48,6 +48,12 @@ export function replay(profile: Profile, history: RiskDay[], span: number) {
 
 type Replay = ReturnType<typeof replay>;
 
+export function hitOverlap(a: Replay['days'][number], b: Replay['days'][number]) {
+  const keys = new Set(a.hits.map(h => h.key));
+  const shared = b.hits.filter(h => keys.has(h.key)).length;
+  return { onlyA: a.hits.length - shared, shared, onlyB: b.hits.length - shared };
+}
+
 export function comparisonCsv(asOf: string, a: Replay, b: Replay) {
   const lines: string[] = [];
   function row(...values: (string | number)[]) {
@@ -67,9 +73,13 @@ export function comparisonCsv(asOf: string, a: Replay, b: Replay) {
       if (r.subject) row(letter, r.scope, r.label, r.percentLimit ?? 'Default');
     }
   }
-  row('Day WAT', 'Period', 'Directional shares', 'A limits met', 'B limits met');
-  a.days.forEach((d, i) => row(d.day, i === a.days.length - 1 ? 'Partial' : 'Day end',
-    d.total, d.hits.length, b.days[i]!.hits.length));
+  row('Day WAT', 'Period', 'Directional shares', 'A limits met', 'B limits met', 'A only', 'Both', 'B only');
+  a.days.forEach((d, i) => {
+    const other = b.days[i]!;
+    const { onlyA, shared, onlyB } = hitOverlap(d, other);
+    row(d.day, i === a.days.length - 1 ? 'Partial' : 'Day end',
+      d.total, d.hits.length, other.hits.length, onlyA, shared, onlyB);
+  });
   row('Profile', 'Day WAT', 'Scope', 'State', 'Observed exposure and threshold');
   for (const [letter, result] of profiles) {
     for (const d of result.days) {

@@ -100,6 +100,7 @@ class ExposureMonitorTest {
             verifyProfiles(context.getBean(RiskProfiles.class), risk, bob, alice);
             var db = context.getBean(JdbcClient.class);
             verifySearch(context.getBean(RiskProfiles.class), db, bob, alice);
+            verifyLibrary(context.getBean(RiskHistoryLibrary.class), context.getBean(RiskProfiles.class), alice, bob);
             var fixed = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
             var report = new PortfolioRiskApi(db, fixed, context.getBean(ExchangeReadModel.class), monitor, context.getBean(RiskVersions.class));
             db.sql("""
@@ -254,7 +255,85 @@ class ExposureMonitorTest {
         assertThat(profiles.search(alice, new RiskVersions.Search("4", "", "", null, null, null)).changes())
                 .extracting(RiskVersions.Change::version).containsExactly(4L);
         assertThat(profiles.search(bob, new RiskVersions.Search("%_", "", "", null, null, null)).changes()).isEmpty();
+        var item = second.changes().getFirst();
+        var annotation = new RiskVersions.Annotation(0L, true, " Review 10%_now ", " Derby, WEEK, derby ");
+        assertThatThrownBy(() -> profiles.annotate(bob, item.id(), annotation)).isInstanceOf(ResponseStatusException.class);
+        profiles.annotate(alice, item.id(), annotation);
+        var filter = new RiskVersions.Search("10%_NOW", "profile", "CREATE", day, day, null,
+                true, true, "week, derby", true, null);
+        var found = profiles.search(alice, filter);
+        assertThat(found.head()).isEqualTo(first.head());
+        assertThat(found.changes()).hasSize(1);
+        assertThat(found.changes().getFirst().annotation())
+                .isEqualTo(new RiskVersions.Annotation(1L, true, "Review 10%_now", "derby,week"));
+        assertThat(profiles.search(bob, new RiskVersions.Search("10%_now", "", "", null, null, null)).changes()).isEmpty();
+        for (boolean all : java.util.List.of(true, false)) {
+            var tags = new RiskVersions.Search("", "", "", null, null, null, null, null, "DERBY,wee", all, null);
+            assertThat(profiles.search(alice, tags).changes()).hasSize(all ? 0 : 1);
+        }
+        assertThatThrownBy(() -> profiles.annotate(alice, item.id(), annotation))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> profiles.annotate(alice, item.id(),
+                new RiskVersions.Annotation(1L, false, "", "1,2,3,4,5,6,7,8,9"))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> profiles.annotate(alice, item.id(),
+                new RiskVersions.Annotation(1L, false, "x".repeat(1001), ""))).isInstanceOf(ResponseStatusException.class);
+        var clear = new RiskVersions.Annotation(1L, false, "", "");
+        profiles.annotate(alice, item.id(), clear);
+        assertThatThrownBy(() -> profiles.annotate(alice, item.id(), clear)).isInstanceOf(ResponseStatusException.class);
+        assertThat(profiles.search(alice, filter).changes()).isEmpty();
+        var plain = new RiskVersions.Search("", "", "", null, null, first.nextBefore(), false, false, "", false, null);
+        assertThat(profiles.search(alice, plain).changes().getFirst().annotation())
+                .isEqualTo(new RiskVersions.Annotation(2L, false, "", ""));
         assertThatThrownBy(() -> profiles.search(alice, new RiskVersions.Search("", "", "", day, day.minusDays(1), null)))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    private void verifyLibrary(RiskHistoryLibrary api, RiskProfiles profiles, Principal alice, Principal bob) {
+        var all = new RiskVersions.Search("", "", "", null, null, null);
+        var page = profiles.history(alice, null);
+        var items = page.changes().stream().limit(2).sorted(java.util.Comparator.comparing(RiskVersions.Change::id)).toList();
+        var picks = items.stream().map(c -> new RiskHistoryLibrary.Pick(c.id(), 0L)).toList();
+        assertThat(api.report(alice, all)).hasSize(14);
+        var id = api.create(alice, new RiskHistoryLibrary.Create("Finals", null));
+        assertThatThrownBy(() -> api.create(alice, new RiskHistoryLibrary.Create(" finals ", null)))
+                .isInstanceOf(ResponseStatusException.class);
+        var search = new RiskVersions.Search("", "", "", null, null, null, null, null, "", false, id);
+        var saved = api.create(alice, new RiskHistoryLibrary.Create("Match days", search));
+        assertThat(api.library(bob).filters()).isEmpty();
+        assertThatThrownBy(() -> api.delete(bob, "filter", saved)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.delete(alice, "collection", id)).isInstanceOf(ResponseStatusException.class);
+        assertThat(api.report(alice, search)).isEmpty();
+        var add = new RiskHistoryLibrary.Batch(picks, id, null, false);
+        assertThatThrownBy(() -> api.bulk(bob, add)).isInstanceOf(ResponseStatusException.class);
+        api.bulk(alice, add);
+        api.bulk(alice, add);
+        assertThat(api.library(alice).collections().getFirst().count()).isEqualTo(2);
+        assertThat(api.report(alice, api.library(alice).filters().getFirst().criteria())).hasSize(2);
+        assertThat(api.report(bob, search)).isEmpty();
+        var other = profiles.history(bob, null).changes().getFirst();
+        var foreign = List.of(picks.getFirst(), new RiskHistoryLibrary.Pick(other.id(), 0L));
+        assertThatThrownBy(() -> api.bulk(alice, new RiskHistoryLibrary.Batch(foreign, id, null, true)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(api.report(alice, search)).hasSize(2);
+        profiles.annotate(alice, picks.getLast().id(), new RiskVersions.Annotation(0L, true, "Private", "old"));
+        assertThatThrownBy(() -> api.bulk(alice, new RiskHistoryLibrary.Batch(picks, null, "stale", false)))
+                .isInstanceOf(ResponseStatusException.class);
+        var fresh = List.of(picks.getFirst(), new RiskHistoryLibrary.Pick(picks.getLast().id(), 1L));
+        assertThatThrownBy(() -> api.bulk(alice, new RiskHistoryLibrary.Batch(fresh, null, "a,b,c,d,e,f,g,h", false)))
+                .isInstanceOf(ResponseStatusException.class);
+        api.bulk(alice, new RiskHistoryLibrary.Batch(fresh, null, "Team,team", false));
+        var tagged = profiles.search(alice, search).changes();
+        assertThat(tagged).extracting(c -> c.annotation().tags()).containsExactlyInAnyOrder("team", "old,team");
+        api.bulk(alice, new RiskHistoryLibrary.Batch(tagged.stream().map(c ->
+                new RiskHistoryLibrary.Pick(c.id(), c.annotation().revision())).toList(), null, "TEAM", true));
+        assertThat(profiles.search(alice, search).changes()).extracting(RiskVersions.Change::annotation)
+                .containsExactlyInAnyOrder(new RiskVersions.Annotation(2L, false, "", ""),
+                        new RiskVersions.Annotation(3L, true, "Private", "old"));
+        api.bulk(alice, new RiskHistoryLibrary.Batch(picks, id, null, true));
+        assertThat(api.report(alice, search)).isEmpty();
+        api.delete(alice, "filter", saved);
+        api.delete(alice, "collection", id);
+        assertThat(api.library(alice).collections()).isEmpty();
+        assertThat(profiles.history(alice, null).head()).isEqualTo(page.head());
     }
 }

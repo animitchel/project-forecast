@@ -610,6 +610,16 @@
 .version-history { overflow-wrap: anywhere; }
 .version-history .list-pills { margin-block: .65rem; }
 .version-history article > strong { display: block; }
+.version-library { margin-block: 1rem; overflow-wrap: anywhere; }
+.version-library details { margin-bottom: .75rem; }
+.version-library fieldset { min-width: 0; margin: .5rem 0; padding: .85rem; border: 1px solid var(--line); border-radius: .75rem; }
+.version-library :is(input, select) { display: block; min-width: 0; width: 100%; max-width: 100%; text-overflow: ellipsis; }
+.version-history .version-pick { display: flex; align-items: center; min-height: 44px; gap: .6rem; }
+.exposure .version-pick input[type=checkbox] { width: 1.25rem; height: 1.25rem; min-height: 1.25rem; flex: none; }
+.version-annotation form { display: grid; gap: .7rem; min-width: 0; }
+.version-annotation :is(input, textarea) { display: block; width: 100%; min-width: 0; max-width: 100%; }
+.version-annotation textarea { font: inherit; color: inherit; background: var(--paper); padding: .6rem; border: 1px solid var(--line); border-radius: .5rem; resize: vertical; }
+.private-note { white-space: pre-wrap; }
 .version-search { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .version-search input, .version-search select { min-width: 0; max-width: 100%; width: 100%; }
 .version-search input[type=date] { appearance: none; }

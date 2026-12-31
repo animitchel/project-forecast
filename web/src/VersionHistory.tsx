@@ -1,3 +1,5 @@
+import { useLibrary } from './VersionLibrary';
+import { VersionAnnotation } from './VersionAnnotation';
 import { actions, SearchControls, useVersionSearch, VersionComparison, type Picks, type Change } from './VersionSearch';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, post } from './api';
@@ -30,7 +32,9 @@ function Summary({ from, to }: { from: Limits | null; to: Limits | null }) {
 }
 
 function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
-  const { history, search, cursors, setCursors, filters } = useVersionSearch(risk.revision);
+  const [annotations, refreshAnnotations] = useState(0);
+  const { history, search, cursors, setCursors, filters } = useVersionSearch(risk.revision + annotations);
+  const library = useLibrary();
   const [picks, select] = useState<Picks>({});
   const [review, setReview] = useState<Plan>();
   const [busy, wait] = useState(false);
@@ -39,7 +43,8 @@ function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
   const cursor = cursors.at(-1);
   const profiles = useRead<{ id: string; limits: Limits }[]>(root + '/profiles', risk.revision);
   useLayoutEffect(() => { if (review) heading.current?.focus(); }, [review]);
-  const controls = <div hidden={!!review}><SearchControls search={search} /></div>;
+  const controls = <div hidden={!!review}><SearchControls search={search} library={library} filters={filters}
+    refresh={() => { setCursors([]); refreshAnnotations(n => n + 1); }} /></div>;
   if (history.error || profiles.error) return <>{controls}<p role="alert">Version history unavailable.</p>
     <button onClick={risk.refresh}>Retry history</button></>;
   const page = history.value;
@@ -94,7 +99,11 @@ function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
     </div> : <>
       <VersionComparison picks={picks} select={select} />
       {filters && <p>Filtered results · {[
+        filters.collection && ('Collection · ' + (library.value?.collections.find(c => c.id === filters.collection)?.name ?? 'Unavailable')),
         filters.text, filters.target === 'live' ? 'Live limits' : filters.target ? 'Saved profiles' : '',
+        filters.bookmarked && (filters.bookmarked === 'yes' ? 'Bookmarked' : 'Not bookmarked'),
+        filters.hasNote && (filters.hasNote === 'yes' ? 'With notes' : 'Without notes'),
+        filters.tags && (filters.matchAll ? 'All tags · ' : 'Any tag · ') + filters.tags,
         actions[filters.action as keyof typeof actions], filters.from && 'From ' + filters.from,
         filters.to && 'Through ' + filters.to,
       ].filter(Boolean).join(' · ')}</p>}
@@ -103,6 +112,13 @@ function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
         <strong>Version {c.version} · {actions[c.action]}</strong>
         <p>{c.profileName ? 'Profile · ' + c.profileName : 'Live limits'} · {date(c.recordedAt)}</p>
         {c.sourceVersion && <p>Restored settings from {c.sourceSide} version {c.sourceVersion}</p>}
+        <label className="version-pick"><input type="checkbox" checked={library.selected.some(p => p.id === c.id)}
+          disabled={library.selected.length >= 50 && !library.selected.some(p => p.id === c.id)}
+          onChange={() => library.toggle(c)} />Select version {c.version}</label>
+        <VersionAnnotation id={c.id} version={c.version} annotation={c.annotation} refresh={message => {
+          tell(message);
+          refreshAnnotations(n => n + 1);
+        }} />
         <Summary from={c.before} to={c.after} />
         <div className="list-pills">{(['A', 'B'] as const).map(slot =>
           <button key={slot}

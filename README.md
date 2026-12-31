@@ -74,7 +74,11 @@ Use [Risk profiles and bulk limits](docs/INTERNAL_PRODUCT.md#phase-421-risk-prof
 
 In **Portfolio → Exposure**, open [Risk version history](docs/INTERNAL_PRODUCT.md#phase-423-risk-version-history-acceptance-criteria) to inspect changes to live limits and saved profiles. Review the previous or resulting settings and confirm to restore them as a new version. Updating or restoring a saved profile leaves live limits unchanged. Deleted profiles remain in private history. Tracking begins with the first edit after migration V34.
 
-[Search risk versions](docs/INTERNAL_PRODUCT.md#phase-424-risk-history-search-and-comparison-acceptance-criteria) by version number, profile name or rule label. Filter by target, action or Lagos dates. Select one version as **A** and another as **B** across pages to compare settings and download the differences. A deletion uses the last saved profile settings.
+In **Risk version history**, open [Saved filters and collections](docs/INTERNAL_PRODUCT.md#phase-427-risk-history-library-and-report-acceptance-criteria) to save an applied search or organise selected versions. Select across pages to add or remove tags in bulk. **Download risk history CSV** exports the full applied search (up to 1,000 versions), regardless of selection.
+
+In **Risk version history**, [bookmark versions and add private notes and tags](docs/INTERNAL_PRODUCT.md#phase-426-private-risk-version-organisation-acceptance-criteria). Filter by bookmark status, note presence and any or all listed tags. Notes and tags are excluded from exports.
+
+[Search risk versions](docs/INTERNAL_PRODUCT.md#phase-424-risk-history-search-and-comparison-acceptance-criteria) by version number, profile name or rule label. Filter by target, action or Lagos dates. Select one version as **A** and another as **B** across pages to compare settings and download the differences. A deletion uses the last saved profile settings. Open [Replay versions against past holdings](docs/INTERNAL_PRODUCT.md#phase-425-historical-version-replay-acceptance-criteria) to inspect 7 or 30 days of hypothetical limit crossings and download the impact CSV.
 
 In **Portfolio → Exposure**, open [Compare risk profiles](docs/INTERNAL_PRODUCT.md#phase-422-historical-risk-profile-comparison-acceptance-criteria) to compare saved profiles, templates and current settings on up to 30 Lagos days of holdings. Inspect a day or download the same comparison as a private CSV. Refresh to include later profile changes.
 

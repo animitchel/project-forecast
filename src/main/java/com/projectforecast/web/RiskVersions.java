@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -34,7 +36,7 @@ class RiskVersions {
 
     record Source(long version, String side) {}
     record Change(UUID id, long version, Instant recordedAt, String action, UUID profileId, String profileName,
-                  Limits before, Limits after, Long sourceVersion, String sourceSide) {}
+                  Limits before, Limits after, Long sourceVersion, String sourceSide, Annotation annotation) {}
     record Page(long head, List<Change> changes, Long nextBefore) {}
 
     long head(String actor) {
@@ -58,13 +60,62 @@ class RiskVersions {
                 .param("side", source == null ? null : source.side()).update();
     }
 
-    record Search(String text, String target, String action, LocalDate from, LocalDate to, Long before) {}
+    record Annotation(Long revision, Boolean bookmarked, String note, String tags) {}
+    record Search(String text, String target, String action, LocalDate from, LocalDate to, Long before,
+                  Boolean bookmarked, Boolean hasNote, String tags, Boolean matchAll, UUID collection) {
+        Search(String text, String target, String action, LocalDate from, LocalDate to, Long before) {
+            this(text, target, action, from, to, before, null, null, null, null, null);
+        }
+    }
+
+    private static final String HISTORY = """
+            select c.*, a.revision, a.bookmarked, a.note, a.tags
+            from risk_settings_change c left join risk_version_annotation a using (trader_id, version)
+            where trader_id=:actor
+            """;
+
+    static String tags(String raw) {
+        if (raw == null) return "";
+        if (raw.length() > 512 || raw.codePoints().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid tags");
+        }
+        var items = Arrays.stream(raw.split(",")).map(String::strip).filter(t -> !t.isEmpty())
+                .map(t -> t.toLowerCase(Locale.ROOT)).distinct().toList();
+        if (items.size() > 8 || items.stream().anyMatch(t -> t.length() > 32)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid tags");
+        }
+        return String.join(",", items);
+    }
+
+    void annotate(String actor, UUID id, Annotation input) {
+        if (input.revision() == null || input.revision() < 0 || input.bookmarked() == null
+                || input.note() == null || input.tags() == null || input.note().length() > 1000
+                || input.note().codePoints().anyMatch(c -> Character.isISOControl(c) && c != 10 && c != 13)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid annotation");
+        }
+        var version = find(actor, id).version();
+        boolean create = input.revision() == 0;
+        var query = db.sql(create ? """
+                insert into risk_version_annotation(trader_id,version,revision,bookmarked,note,tags)
+                values (:actor,:version,1,:bookmark,:note,:tags) on conflict do nothing
+                """ : """
+                update risk_version_annotation set revision=revision+1, bookmarked=:bookmark, note=:note, tags=:tags
+                where trader_id=:actor and version=:version and revision=:revision
+                """).param("actor", actor).param("version", version).param("bookmark", input.bookmarked())
+                .param("note", input.note().strip()).param("tags", tags(input.tags()));
+        if (!create) query.param("revision", input.revision());
+        if (query.update() != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Annotation changed");
+    }
 
     Page page(String actor, long before) {
         return search(actor, new Search("", "", "", null, null, before));
     }
 
     Page search(String actor, Search filter) {
+        return search(actor, filter, PAGE_SIZE);
+    }
+
+    Page search(String actor, Search filter, int size) {
         String text = filter.text() == null ? "" : filter.text().strip();
         String target = filter.target() == null ? "" : filter.target();
         String action = filter.action() == null ? "" : filter.action();
@@ -78,32 +129,46 @@ class RiskVersions {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history filters");
         }
         var zone = ZoneId.of("Africa/Lagos");
-        StringBuilder sql = new StringBuilder("select * from risk_settings_change where trader_id=:actor and version<:before");
+        String selected = tags(filter.tags());
+        StringBuilder sql = new StringBuilder(HISTORY).append(" and version<:before");
+        if (filter.collection() != null) sql.append("""
+                 and exists (select 1 from risk_history_member m where m.trader_id=c.trader_id
+                     and m.version=c.version and m.collection_id=:collection)
+                """);
+        if (filter.bookmarked() != null) sql.append(" and coalesce(bookmarked,false)=:bookmark");
+        if (filter.hasNote() != null) sql.append(" and (coalesce(note,'')<>'')=:hasNote");
+        if (!selected.isEmpty()) sql.append(" and string_to_array(tags,',')")
+                .append(Boolean.TRUE.equals(filter.matchAll()) ? " @> " : " && ").append("string_to_array(:tags,',')");
         if (!target.isEmpty()) sql.append(target.equals("live") ? " and profile_id is null" : " and profile_id is not null");
         if (!action.isEmpty()) sql.append(" and action=:action");
         if (filter.from() != null) sql.append(" and recorded_at>=:start");
         if (filter.to() != null) sql.append(" and recorded_at<:end");
         if (!text.isEmpty()) sql.append("""
-                 and (version::text=:text or strpos(lower(profile_name), lower(:text))>0 or exists (
+                 and (version::text=:text or strpos(lower(profile_name), lower(:text))>0 or
+                    strpos(lower(note),lower(:text))>0 or strpos(lower(tags),lower(:text))>0 or exists (
                     select 1 from jsonb_array_elements(
                         coalesce(previous_settings->'rules','[]'::jsonb) || coalesce(resulting_settings->'rules','[]'::jsonb)
                     ) r where strpos(lower(r->>'label'),lower(:text))>0))
                 """);
         var query = db.sql(sql.append(" order by version desc limit :size").toString())
                 .param("actor", actor).param("before", filter.before() == null ? Long.MAX_VALUE : filter.before())
-                .param("size", PAGE_SIZE + 1);
+                .param("size", size + 1);
+        if (filter.collection() != null) query.param("collection", filter.collection());
+        if (filter.bookmarked() != null) query.param("bookmark", filter.bookmarked());
+        if (filter.hasNote() != null) query.param("hasNote", filter.hasNote());
+        if (!selected.isEmpty()) query.param("tags", selected);
         if (!action.isEmpty()) query.param("action", action);
         if (filter.from() != null) query.param("start", filter.from().atStartOfDay(zone).toOffsetDateTime());
         if (filter.to() != null) query.param("end", filter.to().plusDays(1).atStartOfDay(zone).toOffsetDateTime());
         if (!text.isEmpty()) query.param("text", text);
         var items = query.query(this::read).list();
-        boolean more = items.size() > PAGE_SIZE;
-        var page = more ? items.subList(0, PAGE_SIZE) : items;
+        boolean more = items.size() > size;
+        var page = more ? items.subList(0, size) : items;
         return new Page(head(actor), page, more ? page.getLast().version() : null);
     }
 
     Change find(String actor, UUID id) {
-        return db.sql("select * from risk_settings_change where trader_id=:actor and id=:id")
+        return db.sql(HISTORY + " and id=:id")
                 .param("actor", actor).param("id", id).query(this::read).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
@@ -116,6 +181,8 @@ class RiskVersions {
                 row.getObject("profile_id", UUID.class), row.getString("profile_name"),
                 before == null ? null : JSON.readValue(before, Limits.class),
                 after == null ? null : JSON.readValue(after, Limits.class),
-                row.getObject("source_version", Long.class), row.getString("source_side"));
+                row.getObject("source_version", Long.class), row.getString("source_side"),
+                new Annotation(row.getLong("revision"), row.getBoolean("bookmarked"),
+                        Objects.toString(row.getString("note"), ""), Objects.toString(row.getString("tags"), "")));
     }
 }
