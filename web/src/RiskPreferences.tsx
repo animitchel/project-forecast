@@ -1,3 +1,4 @@
+import { VersionHistory } from './VersionHistory';
 import { RiskProfiles } from './RiskProfiles';
 import { IndividualLimits } from './IndividualLimits';
 import { BreachHistory, pendingEvent, type Breach } from './BreachHistory';
@@ -23,7 +24,7 @@ export function useRiskLimits(enabled: boolean, portfolio?: Portfolio, markets?:
   const breaches = history.error ? undefined : history.value;
   const limits = result.error ? undefined : result.value;
   const analysis = enabled && portfolio ? exposure(portfolio.positions) : null;
-  return { markets, breaches, pending: breaches?.filter(pendingEvent) ?? [], breachError: history.error,
+  return { revision, markets, breaches, pending: breaches?.filter(pendingEvent) ?? [], breachError: history.error,
     limits, analysis, error: result.error, active: analysis && limits ? warnings(analysis, limits) : [],
     refresh: () => reload(n => n + 1) };
 }
@@ -95,6 +96,7 @@ export function LimitControls({ risk }: { risk: Risk }) {
       <p aria-live="polite">{message}</p>
     </details>
     {risk.limits && <RiskProfiles risk={risk} limits={risk.limits} />}
+    {risk.limits && <VersionHistory risk={risk} limits={risk.limits} />}
     {risk.limits && <IndividualLimits risk={risk} limits={risk.limits} />}
   </>;
 }

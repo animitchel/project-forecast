@@ -83,7 +83,11 @@ export function warnings(analysis: Analysis, limits: Limits) {
   return [...limitWarnings(analysis, limits).values()];
 }
 
-export function limitWarnings({ rows, categories, total }: Analysis, limits: Limits) {
+type DirectionalHoldings = Pick<Analysis, 'categories' | 'total'> & {
+  rows: Pick<Analysis['rows'][number], 'marketId' | 'question' | 'directional'>[];
+};
+
+export function limitWarnings({ rows, categories, total }: DirectionalHoldings, limits: Limits) {
   const active = new Map<string, string>();
   if (total === 0n) return active;
   const fmt = (value: bigint) => value.toLocaleString('en');

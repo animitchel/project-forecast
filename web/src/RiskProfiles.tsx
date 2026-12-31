@@ -7,7 +7,7 @@ import { bulkLimits, differences, recommend, ruleKey, templates, type Target } f
 
 const root = '/portfolio/risk';
 type Saved = { id: string; name: string; limits: Limits };
-type Preview = { title: string; expected: Limits; next: Limits };
+type Preview = { title: string; expected: Limits; next: Limits; updating?: Saved };
 
 function describe(limits: Limits) {
   return 'Market ' + limits.marketPercent + '% · Category ' + limits.categoryPercent +
@@ -16,8 +16,7 @@ function describe(limits: Limits) {
 
 export function RiskProfiles({ risk, limits }: { risk: Risk; limits: Limits }) {
   const [open, expand] = useState(false);
-  const [revision, reload] = useState(0);
-  const profiles = useRead<Saved[]>(open ? root + '/profiles' : undefined, revision);
+  const profiles = useRead<Saved[]>(open ? root + '/profiles' : undefined, risk.revision);
   const [name, rename] = useState('');
   const [deleting, confirmDelete] = useState('');
   const [margin, setMargin] = useState(10);
@@ -35,9 +34,11 @@ export function RiskProfiles({ risk, limits }: { risk: Risk; limits: Limits }) {
     ...(risk.markets ?? []).map(m => ({ scope: 'MARKET' as const, subject: m.id, label: m.question })),
   ];
   const chosen = targets.filter(t => selected.includes(ruleKey(t)));
-  const changes = preview ? differences(preview.expected, preview.next) : [];
+  const changes = preview ? differences(preview.updating?.limits ?? preview.expected, preview.next) : [];
   const projected = preview ? warnings(risk.analysis, preview.next) : [];
-  const stale = preview && JSON.stringify(preview.expected) !== JSON.stringify(limits);
+  const stale = preview && (JSON.stringify(preview.expected) !== JSON.stringify(limits) ||
+    (preview.updating && (!!profiles.error || JSON.stringify(preview.updating) !==
+      JSON.stringify(profiles.value?.find(p => p.id === preview.updating?.id)))));
 
   function review(title: string, next: Limits) {
     show({ title, expected: limits, next });
@@ -51,18 +52,18 @@ export function RiskProfiles({ risk, limits }: { risk: Risk; limits: Limits }) {
     try {
       await post(root + path, body);
       if (path === '/profiles') rename('');
+      if (path.endsWith('/update')) show(undefined);
       if (path === '/batch') { show(undefined); select([]); }
       tell(success);
     } catch (error) {
       tell(error instanceof ApiError && error.status === 409
-        ? (path === '/batch' ? 'Settings changed. Cancel and review the latest limits.'
+        ? (path !== '/profiles' ? 'Settings changed. Cancel and review the latest limits.'
           : 'Check the latest settings and use a unique name. You can keep ten profiles.')
         : 'Could not confirm the change. Check your settings and retry.');
     } finally {
       wait(false);
       confirmDelete('');
       risk.refresh();
-      reload(n => n + 1);
     }
   }
 
@@ -72,26 +73,32 @@ export function RiskProfiles({ risk, limits }: { risk: Risk; limits: Limits }) {
     <fieldset disabled={busy}>
       {preview ? <div className="limit-preview">
         <h3 tabIndex={-1} ref={heading}>Review · {preview.title}</h3>
-        <p>Current defaults · {describe(preview.expected)}</p>
+        <p>{preview.updating ? 'Saved defaults' : 'Current defaults'} · {describe(preview.updating?.limits ?? preview.expected)}</p>
         <p>Proposed defaults · {describe(preview.next)}</p>
         <p>Zero disables the corresponding default. Individual rules changed · {changes.length}</p>
         {changes.map(c => <article key={c.key}><strong>{c.label}</strong><p>{c.from} → {c.to}</p></article>)}
+        {preview.updating ? <p>Save current limits as a new profile version. Live settings stay unchanged.</p> : <>
         <h4>Warnings on current holdings · {risk.active.length} → {projected.length}</h4>
         {projected.length > 0 && <ul>{projected.map((text, i) => <li key={i}>{text}</li>)}</ul>}
-        <p>Applying these limits can open or close alerts. It does not place orders.</p>
+        <p>Applying these limits can open or close alerts. It does not place orders.</p></>}
         {stale && <p role="alert">Settings changed. Cancel and start a fresh preview.</p>}
         <div className="list-pills">
           <button className="primary" disabled={stale} onClick={() => {
+            if (preview.updating) {
+              void submit('/profiles/' + preview.updating.id + '/update',
+                { live: preview.expected, saved: preview.updating.limits }, 'Profile updated.');
+              return;
+            }
             const { rules, ...defaults } = preview.next;
             void submit('/batch', { expected: preview.expected, defaults,
               rules: (rules ?? []).map(({ label, ...values }) => values) }, 'Limits applied.');
-          }}>Apply reviewed limits</button>
+          }}>{preview.updating ? 'Confirm profile update' : 'Apply reviewed limits'}</button>
           <button onClick={() => { show(undefined); tell(''); }}>Cancel preview</button>
         </div>
       </div> : <>
         <h3>My risk profiles</h3>
         <p>Save up to ten private snapshots of your current defaults, rules and notification choices.
-          Restoring replaces all three. Unsaved edits are excluded.</p>
+          Restoring replaces all three. Unsaved edits are excluded. Deleted profiles remain in private version history.</p>
         <form onSubmit={e => { e.preventDefault(); void submit('/profiles', { name: name.trim(), expected: limits }, 'Profile saved.'); }}>
           <label>Profile name<input required maxLength={48} value={name} onChange={e => rename(e.target.value)} /></label>
           <button disabled={!name.trim()}>Save current profile</button>
@@ -100,6 +107,11 @@ export function RiskProfiles({ risk, limits }: { risk: Risk; limits: Limits }) {
           <strong>{p.name}</strong><p>{describe(p.limits)} · {p.limits.rules?.length} rules</p>
           <div className="list-pills">
             <button onClick={() => review('Restore ' + p.name, p.limits)}>Preview restore</button>
+            <button disabled={JSON.stringify(p.limits) === JSON.stringify(limits)} onClick={() => {
+              tell('');
+              confirmDelete('');
+              show({ title: 'Update ' + p.name, expected: limits, next: limits, updating: p });
+            }}>Update from current limits</button>
             {deleting === p.id ? <>
               <button onClick={() => void submit('/profiles/' + p.id + '/delete', undefined, 'Profile deleted.')}>Confirm profile deletion</button>
               <button onClick={() => confirmDelete('')}>Keep profile</button>

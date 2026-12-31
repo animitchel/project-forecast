@@ -149,7 +149,7 @@ class NotificationsTest {
             var lagos = java.time.ZoneId.of("Africa/Lagos");
             var day = report.history().getLast().day();
             var later = new PortfolioRiskApi(db, java.time.Clock.fixed(day.plusDays(35).atStartOfDay(lagos).toInstant(), lagos),
-                    context.getBean(ExchangeReadModel.class), context.getBean(ExposureMonitor.class));
+                    context.getBean(ExchangeReadModel.class), context.getBean(ExposureMonitor.class), context.getBean(RiskVersions.class));
             var days = later.history(() -> "bob");
             assertThat(days).hasSize(30).allMatch(d -> d.directional().equals("1")
                     && d.markets().equals(report.history().getLast().markets()));

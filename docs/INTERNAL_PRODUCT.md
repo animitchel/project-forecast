@@ -541,3 +541,24 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Offer three illustrative concentration templates. Keep total shares, explicit overrides and notification preferences unchanged when applying a template. Suggest optional thresholds based on the trader's current largest directional weights and total. Explain rounding, caps and empty portfolios.
 - Select multiple published markets and categories to set a common threshold or return to default thresholds, preserving notification choices. Show the affected rules, defaults and projected warnings before confirmation. Cancelling a preview has no effect.
 - Reject stale previews, duplicate or invalid rules, inaccessible markets and cross-account operations. Apply one atomic update with a single monitor evaluation. Verify rollback, access, persistence, exact arithmetic, mobile keyboard use and unchanged trading state.
+
+### Phase 4.22 historical risk profile comparison acceptance criteria
+
+- Let eligible ordinary traders compare two saved profiles, current limits or example templates against the same private 7 or 30 Lagos calendar days of directional holdings. Read all settings and holdings together, label the snapshot and partial day, and support no saved profiles or no history.
+- Apply inclusive market, category and total thresholds, inherited and disabled rules with exact share arithmetic. Compare days meeting any limit, distinct limits, individual limit counts by day and later crossings. A limit met on the first observation is already active. Count a later crossing only after a below-limit observation.
+- Identify affected limits, shares and thresholds on each date. Provide a spreadsheet-safe CSV with the selected settings, daily counts and limit details. Keep the comparison read-only. Notification preferences do not alter threshold evaluation.
+- Check privacy and pilot restrictions, recurrence, zero exposure, large counts, window boundaries, refresh failures, mobile keyboard access, unchanged account state and exported values.
+
+### Phase 4.23 risk version history acceptance criteria
+
+- Track live default, individual threshold, notification and bulk changes alongside named profile creation, update, deletion and restoration. Record actor-private before and after snapshots in the same transaction, once per effective change. Failed and unchanged writes leave no entry.
+- Let eligible traders update a saved profile from their current limits after review. Present paginated newest-first history with time, action, target, version number, changed defaults and per-rule differences. Retain prior settings from the first edit after migration. Do not invent earlier dates.
+- Preview either available side of a change before explicitly confirming a rollback. Restore a saved profile independently of live settings, including a deleted profile if quota and name allow. Live rollback revalidates all rules and evaluates exposure once. Reject stale, foreign and invalid requests. Record the source version and preserve all later history.
+- Verify isolation, CSRF, duplicate requests, rollback atomicity, stale previews, profile recovery, paging, mobile keyboard use and unchanged trading state.
+
+### Phase 4.24 risk history search and comparison acceptance criteria
+
+- Search the trader's entire private history by exact version number, profile name or rule label in either snapshot. Accept literal case-insensitive text and optional live/profile, action and inclusive Lagos date filters. Filter before paging and reset pagination on a new search.
+- Keep two distinct version selections across filters and pages. Compare resulting settings, explicitly using the last saved state for deletion entries. Show target, version, date, changed defaults and added, removed or modified rules including notification settings. Explain identical results. Support reversing or clearing the selection.
+- Download the displayed differences as a spreadsheet-safe private CSV with the same version order and snapshot labels. Hide results on access or query failure. Searching, comparing and downloading must not change settings, history or alerts.
+- Verify owner isolation, pilot and staff restrictions, CSRF, validation, literal search, date boundaries, pagination, accessible mobile interaction, deletion snapshots and CSV escaping.

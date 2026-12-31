@@ -99,8 +99,9 @@ class ExposureMonitorTest {
             verifyOverrides(engine, risk, monitor, bob, alice, market);
             verifyProfiles(context.getBean(RiskProfiles.class), risk, bob, alice);
             var db = context.getBean(JdbcClient.class);
+            verifySearch(context.getBean(RiskProfiles.class), db, bob, alice);
             var fixed = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
-            var report = new PortfolioRiskApi(db, fixed, context.getBean(ExchangeReadModel.class), monitor);
+            var report = new PortfolioRiskApi(db, fixed, context.getBean(ExchangeReadModel.class), monitor, context.getBean(RiskVersions.class));
             db.sql("""
                     insert into exposure_breach
                       (id,trader_id,scope,subject,label,threshold,amount,total,detected_at,ended_at,reason,end_amount,end_total)
@@ -169,6 +170,13 @@ class ExposureMonitorTest {
         assertThat(profiles.profiles(alice)).isEmpty();
         var saved = profiles.profiles(bob).getFirst();
         assertThat(saved.limits()).isEqualTo(initial);
+        var snapshot = profiles.comparison(bob);
+        assertThat(snapshot.current()).isEqualTo(initial);
+        assertThat(snapshot.saved()).containsExactly(saved);
+        assertThat(snapshot.history()).isEqualTo(risk.history(bob));
+        var separate = profiles.comparison(alice);
+        assertThat(separate.saved()).isEmpty();
+        assertThat(separate.history()).isEqualTo(risk.history(alice));
         assertThatThrownBy(() -> profiles.delete(alice, saved.id())).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> profiles.save(bob, new RiskProfiles.Snapshot(" weekend ", initial)))
                 .isInstanceOf(ResponseStatusException.class);
@@ -181,14 +189,72 @@ class ExposureMonitorTest {
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(risk.limits(bob)).isEqualTo(initial);
         assertThat(risk.breaches(bob)).isEqualTo(history);
+        var checkpoint = profiles.history(bob, null);
+        assertThat(checkpoint.changes().getFirst().action()).isEqualTo("CREATE");
+        assertThat(checkpoint.changes().getFirst().after()).isEqualTo(initial);
+        assertThat(checkpoint.nextBefore()).isNotNull();
+        assertThat(profiles.history(bob, checkpoint.nextBefore()).changes()).allMatch(c -> c.version() < checkpoint.nextBefore());
         var replacement = new RiskProfiles.Batch(initial, defaults, List.of(category));
         var next = profiles.apply(bob, replacement);
         assertThat(next.rules()).hasSize(1);
         assertThat(next.totalShares()).isOne();
         assertThatThrownBy(() -> profiles.apply(bob, replacement)).isInstanceOf(ResponseStatusException.class);
         assertThat(profiles.profiles(bob).getFirst().limits()).isEqualTo(initial);
+        var batch = profiles.history(bob, null).changes().getFirst();
+        assertThat(batch.action()).isEqualTo("BATCH");
+        assertThat(batch.version()).isEqualTo(checkpoint.head() + 1);
+        assertThat(batch.before()).isEqualTo(initial);
+        profiles.update(bob, saved.id(), new RiskProfiles.Update(next, initial));
+        profiles.update(bob, saved.id(), new RiskProfiles.Update(next, next));
+        var updated = profiles.history(bob, null).changes().getFirst();
+        assertThat(updated.version()).isEqualTo(batch.version() + 1);
+        assertThat(updated.action()).isEqualTo("UPDATE");
+        var revert = new RiskProfiles.Restore("before", updated.version(), next);
+        assertThatThrownBy(() -> profiles.restore(alice, updated.id(), revert)).isInstanceOf(ResponseStatusException.class);
+        profiles.restore(bob, updated.id(), revert);
+        assertThat(profiles.profiles(bob)).containsExactly(saved);
+        assertThat(risk.limits(bob)).isEqualTo(next);
+        assertThatThrownBy(() -> profiles.restore(bob, updated.id(), revert)).isInstanceOf(ResponseStatusException.class);
+        profiles.delete(bob, saved.id());
+        var deleted = profiles.history(bob, null).changes().getFirst();
+        assertThat(deleted.action()).isEqualTo("DELETE");
+        profiles.restore(bob, deleted.id(), new RiskProfiles.Restore("before", deleted.version(), null));
+        assertThat(profiles.profiles(bob)).containsExactly(saved);
+        profiles.restore(bob, batch.id(), new RiskProfiles.Restore("before", deleted.version() + 1, next));
+        assertThat(risk.limits(bob)).isEqualTo(initial);
+        var rollback = profiles.history(bob, null).changes().getFirst();
+        assertThat(rollback.sourceVersion()).isEqualTo(batch.version());
+        assertThat(rollback.sourceSide()).isEqualTo("before");
+        assertThat(rollback.after()).isEqualTo(initial);
+        profiles.restore(bob, batch.id(), new RiskProfiles.Restore("after", rollback.version(), initial));
+        assertThat(profiles.history(alice, null).changes()).isEmpty();
         profiles.delete(bob, saved.id());
         assertThat(profiles.profiles(bob)).isEmpty();
         assertThat(risk.limits(bob)).isEqualTo(next);
+    }
+
+    private void verifySearch(RiskProfiles profiles, JdbcClient db, Principal bob, Principal alice) {
+        var names = new RiskVersions.Search("weeKend", "profile", "CREATE", null, null, null);
+        assertThat(profiles.search(bob, names).changes()).hasSize(1);
+        assertThat(profiles.search(alice, names).changes()).isEmpty();
+        assertThat(profiles.search(bob, new RiskVersions.Search("river foxes", "live", "BATCH", null, null, null))
+                .changes()).hasSize(1); // Only the previous snapshot includes the market.
+        db.sql("""
+                insert into risk_settings_change(id,trader_id,version,recorded_at,action,profile_id,profile_name,resulting_settings)
+                select gen_random_uuid(),'alice',n,timestamptz '2026-10-31 23:00:00+00' + (n-2)*interval '2 hours',
+                       'CREATE',gen_random_uuid(),'100%_literal',resulting_settings
+                from generate_series(1,14) n cross join risk_settings_change where trader_id='bob' and action='CREATE'
+                """).update();
+        var day = java.time.LocalDate.of(2026, 11, 1);
+        var first = profiles.search(alice, new RiskVersions.Search("%_", "profile", "", day, day, null));
+        assertThat(first.changes()).hasSize(10);
+        assertThat(first.changes().getFirst().version()).isEqualTo(13);
+        var second = profiles.search(alice, new RiskVersions.Search("%_", "profile", "", day, day, first.nextBefore()));
+        assertThat(second.changes()).extracting(RiskVersions.Change::version).containsExactly(3L, 2L);
+        assertThat(profiles.search(alice, new RiskVersions.Search("4", "", "", null, null, null)).changes())
+                .extracting(RiskVersions.Change::version).containsExactly(4L);
+        assertThat(profiles.search(bob, new RiskVersions.Search("%_", "", "", null, null, null)).changes()).isEmpty();
+        assertThatThrownBy(() -> profiles.search(alice, new RiskVersions.Search("", "", "", day, day.minusDays(1), null)))
+                .isInstanceOf(ResponseStatusException.class);
     }
 }

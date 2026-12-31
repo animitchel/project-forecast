@@ -1,3 +1,5 @@
+import { versionDiff, versionCsv } from '../src/versionDiff';
+import { comparisonCsv, profileOptions, replay } from '../src/replayLimits';
 import { bulkLimits, recommend, differences } from '../src/limitPlans';
 import { changesCsv, compareExposure } from '../src/riskChanges';
 import { stressCases, evaluate, riskCsv, weight } from '../src/riskReview';
@@ -171,4 +173,63 @@ test('bulk editing preserves unrelated overrides and inherited notification sett
   expect(differences(current, changed)).toHaveLength(2);
   expect(current.rules[1]?.percentLimit).toBe(20);
   expect(bulkLimits(changed, [sports], null).rules?.[1]?.percentLimit).toBeNull();
+});
+
+test('profile replay distinguishes initial, continuous and recurring limits within each window', () => {
+  const current = { marketPercent: 50, categoryPercent: 0, totalShares: 1, rules: [
+    { scope: 'MARKET' as const, subject: 'cup', label: '=Cup', percentLimit: 0, notifyBreach: true, notifyRecovery: true },
+    { scope: 'CATEGORY' as const, subject: 'SPORTS', label: 'Sports', percentLimit: 100, notifyBreach: false, notifyRecovery: false },
+  ] };
+  const history = [1, 0, 1, 1, 0, 1, 1, 1].map((n, i) => ({
+    day: '2026-01-0' + (i + 1), directional: String(n), largestMarket: String(n), largestCategory: String(n),
+    markets: n ? [{ marketId: 'cup', question: '=Cup', category: 'SPORTS', net: '-1' }] : [],
+  }));
+  const profile = { id: 'saved', name: '=Profile', limits: current };
+  const a = replay(profile, history, 30);
+  expect(a).toMatchObject({ daysAtLimit: 6, distinct: 2, crossings: 4 });
+  expect(a.days[0]?.hits.map(h => h.state)).toEqual(['At start', 'At start']);
+  expect(a.days[3]?.hits[0]?.state).toBe('Continuing');
+  expect(a.affected.get('category/SPORTS')?.count).toBe(6);
+  const week = replay(profile, history, 7);
+  expect(week.days).toHaveLength(7);
+  expect(week.days[1]?.hits[0]?.state).toBe('New crossing');
+  const b = replay({ ...profile, limits: { ...current, rules: [] } }, history, 30);
+  const csv = comparisonCsv('2026-01-08T12:00:00Z', a, b);
+  expect(csv).toContain("'=Profile");
+  expect(csv).toContain("'=Cup");
+  expect(csv).toContain('"2026-01-08","Partial","1","2","2"');
+  expect(profileOptions({ asOf: '', current, saved: [], history })[1]?.limits.rules).toEqual(current.rules);
+  expect(replay(profile, [], 7).daysAtLimit).toBe(0);
+});
+
+test('historical comparisons retain exact opposite exposures in separate markets', () => {
+  const history = [{ day: '2026-01-01', directional: '18014398509481985', largestMarket: '9007199254740993',
+    largestCategory: '18014398509481985', markets: [
+      { marketId: 'x', category: 'SPORTS', question: 'X', net: '-9007199254740993' },
+      { marketId: 'y', category: 'SPORTS', question: 'Y', net: '9007199254740992' },
+    ] }];
+  const limits = { marketPercent: 50, categoryPercent: 100, totalShares: 0 };
+  const result = replay({ id: 'x', name: 'Exact', limits }, history, 7);
+  expect([...result.affected.keys()]).toEqual(['category/SPORTS', 'market/x']);
+});
+
+test('version differences preserve direction, deleted settings and spreadsheet safety', () => {
+  const rule = { scope: 'MARKET' as const, subject: 'cup', label: '=Cup', percentLimit: 10,
+    notifyBreach: true, notifyRecovery: true };
+  const limits = { marketPercent: 20, categoryPercent: 30, totalShares: 9, rules: [rule] };
+  const a = { id: 'a', version: 1, profileName: '=Private', recordedAt: '2026-01-01T00:00:00Z', before: limits, after: null };
+  const b = { ...a, id: 'b', version: 2, profileName: null, after: { ...limits, totalShares: 0,
+    rules: [{ ...rule, notifyRecovery: false }] } };
+  const rows = versionDiff(a, b);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({ from: '9', to: '0' });
+  expect(rows[1]?.to).toContain('Recovery muted');
+  const csv = versionCsv(a, b);
+  expect(csv).toContain("'=Private");
+  expect(csv).toContain("'=Cup");
+  expect(csv).toContain('Before deletion');
+  expect(csv).not.toContain('trader_id');
+  expect(versionCsv(b, a)).toContain('"Total directional shares","0","9"');
+  expect(versionCsv(a, { ...b, after: limits })).toContain('No differences');
+  expect(versionDiff(a, { ...b, after: { ...limits, rules: [] } })[0]?.to).toBe('Use defaults');
 });
