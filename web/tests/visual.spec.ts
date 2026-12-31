@@ -209,6 +209,7 @@ test('a portfolio interruption clears review and never submits the draft on reco
   await page.route(portfolio, route => route.fulfill({ status, json: {} }));
   await expect(page.getByRole('alert')).toContainText('last loaded portfolio', { timeout: 12_000 });
   await expect(shortcuts).toBeVisible();
+  await expect(page.locator('.exposure')).toHaveCount(0);
   status = 403;
   await expect(shortcuts).toHaveCount(0, { timeout: 12_000 });
   await expect(page.getByRole('alert')).toContainText('Current portfolio unavailable');
@@ -791,6 +792,7 @@ test('dashboard follows the custom watchlist and links to the selected market', 
   const reading = dashboard.locator('.watch-reading');
   await expect(reading).toContainText('YES 42');
   await expect(reading).toContainText('YES 57');
+  await expect(dashboard.getByRole('region', { name: 'Market correlation' })).toContainText('2 paired changes');
   const slider = dashboard.getByRole('slider', { name: 'Inspect observation' });
   await slider.press('Home');
   await expect(reading).toContainText('YES 40');
@@ -811,6 +813,7 @@ test('dashboard follows the custom watchlist and links to the selected market', 
   await expect(performance.getByRole('columnheader', { name: 'Previous' })).toBeVisible();
   await page.getByRole('button', { name: 'Weekend', exact: true }).press('Enter');
   await expect(dashboard.locator('.watch-comparison article')).toHaveCount(1);
+  await expect(dashboard.getByRole('region', { name: 'Market correlation' })).toHaveCount(0);
   await expect(dashboard.locator('time')).toHaveCount(1);
   await expect(dashboard).not.toContainText('Award ceremony?');
   let fail = true;

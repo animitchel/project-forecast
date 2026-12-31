@@ -105,16 +105,17 @@ class ExchangeReadModel {
         return new MarketDetail(market, levels, rule, lastTrade, paused, settlementTerms, prints);
     }
 
-    public Portfolio portfolio(String actor) {
-        long available = balance("available/" + actor);
-        long reserved = balance("reserved/" + actor);
-        List<Position> positions = db.sql("""
+    public List<Position> positions(String actor) {
+        return db.sql("""
                 select p.market_id, m.question, p.outcome, p.available, p.reserved,
+                    m.category, terms.winning_payout, terms.void_payout,
+                    exists(select 1 from resolution_review r where r.market_id=p.market_id and r.step='FINAL') as finalized,
                     buys.cost, buys.acquired,
                     case when not m.closed and m.closes_at > :now and p.available > 0 and p.reserved = 0
                          and top_bid.depth >= p.available and not top_bid.own
                          then top_bid.price * p.available end as bid_value
                 from position p join market m on m.id = p.market_id
+                left join resolution_terms terms on terms.market_id=p.market_id
                 cross join lateral (
                     select sum(f.price * f.quantity)::bigint as cost, sum(f.quantity)::bigint as acquired
                     from trade_order o join trade_fill f on f.market_id = o.market_id
@@ -131,6 +132,12 @@ class ExchangeReadModel {
                 where p.trader_id = :actor and (p.available > 0 or p.reserved > 0)
                 order by m.question, p.market_id, p.outcome
                 """).param("actor", actor).param("now", OffsetDateTime.now(clock)).query(Position.class).list();
+    }
+
+    public Portfolio portfolio(String actor) {
+        long available = balance("available/" + actor);
+        long reserved = balance("reserved/" + actor);
+        var positions = positions(actor);
         List<OpenOrder> orders = db.sql("""
                 select o.market_id, m.question, o.sequence, o.outcome, o.side, o.price, o.quantity, o.remaining
                 from trade_order o join market m on m.id = o.market_id
@@ -303,7 +310,8 @@ class ExchangeReadModel {
     record MarketDetail(Market market, List<Level> levels, Rule rule, OffsetDateTime lastTrade, boolean tradingPaused,
                         PayoutTerms settlementTerms, List<Print> prints) {}
     record Position(String marketId, String question, String outcome, long available, long reserved,
-                    Long cost, Long acquired, Long bidValue) {}
+                    Long cost, Long acquired, Long bidValue, String category, Integer winningPayout,
+                    Integer voidPayout, boolean finalized) {}
     record Performance(String marketId, String question, long net, boolean complete) {}
     record Activity(String marketId, String question, long sequence, String side, String outcome,
                     int price, long quantity, String kind, OffsetDateTime acceptedAt, String cursorId, String cursorMaker) {}

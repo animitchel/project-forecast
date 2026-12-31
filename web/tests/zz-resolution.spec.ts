@@ -1,7 +1,9 @@
+import { exposure } from '../src/exposure';
+import type { Portfolio } from '../src/api';
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 import { assertAccessible, assertReflow, measureJourney } from './accessibility';
-import { writeFile, rename, unlink } from 'node:fs/promises';
+import { readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { authCode, csrf, login, testDatabase } from './fixtures';
 
@@ -66,6 +68,102 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await bob!.getByRole('button', { name: 'Review order' }).click();
     await bob!.getByRole('button', { name: 'Place limit order' }).click();
     await expect(bob!.getByTestId('reserved')).toHaveText('70');
+    const simulation = await bob!.context().newPage();
+    await simulation.setViewportSize({ width: 320, height: 760 });
+    const snapshot = async () => (await bob!.request.get('/api/portfolio')).json();
+    const before: Portfolio = await snapshot();
+    // Other positions in the shared browser fixture stay at their default VOID outcome.
+    const otherPayouts = before.positions.filter(p => p.marketId !== market && !p.finalized
+      && p.winningPayout !== null && p.voidPayout !== null)
+      .reduce((sum, p) => sum + (BigInt(p.available) + BigInt(p.reserved)) * BigInt(p.voidPayout!), 0n);
+    const gross = (payout: bigint) => 'Gross payout · ' + (otherPayouts + payout).toLocaleString('en') + ' virtual credits';
+    const writes: string[] = [];
+    simulation.on('request', r => { if (r.method() !== 'GET') writes.push(r.method()); });
+    await simulation.goto('/#portfolio');
+    const panel = simulation.getByRole('region', { name: 'Exposure and scenarios' });
+    await expect(panel).toContainText('open buy order');
+    const outcome = panel.getByRole('combobox', { name: question });
+    await expect(outcome).toHaveValue('VOID');
+    const total = panel.locator('.scenario-total');
+    await expect(total).toContainText(gross(50n));
+    await outcome.selectOption('YES');
+    await expect(total).toContainText(gross(100n));
+    await outcome.selectOption('NO');
+    await expect(total).toContainText(gross(0n));
+    await panel.getByRole('button', { name: 'Reset to VOID' }).press('Enter');
+    await expect(outcome).toHaveValue('VOID');
+    await assertAccessible(simulation, 'personal settlement simulation');
+    await assertReflow(simulation);
+    expect(await snapshot()).toEqual(before);
+    expect(writes).toEqual([]);
+    const risk = '/api/portfolio/risk';
+    const library = risk + '/scenarios';
+    const off = { marketPercent: 0, categoryPercent: 0, totalShares: 0 };
+    const headers = await csrf(simulation.request);
+    expect((await reviewer!.request.get(risk)).status()).toBe(403);
+    expect((await simulation.request.post(risk, { data: off })).status()).toBe(403);
+    for (const invalid of [{ marketPercent: 101 }, { categoryPercent: 0.5 }, { totalShares: -1 }]) {
+      expect((await simulation.request.post(risk, { headers, data: { ...off, ...invalid } })).status()).toBe(400);
+    }
+    await panel.getByText('Custom exposure limits').press('Enter');
+    await panel.getByRole('spinbutton', { name: 'Total directional shares' }).fill('1');
+    await panel.getByRole('button', { name: 'Save limits' }).click();
+    await expect(panel.getByText('Exposure limits saved.')).toBeVisible();
+    await expect(panel.locator('.risk-warning')).toContainText('limit 1');
+    await expect(panel.locator('.diversity')).toContainText('effective markets');
+    expect(await (await alice!.request.get(risk)).json()).toEqual(off);
+    await outcome.selectOption('YES');
+    await panel.getByText('Saved scenarios', { exact: true }).press('Enter');
+    await panel.getByLabel('Scenario name').fill('Port upside');
+    await panel.getByRole('button', { name: 'Save scenario' }).click();
+    await expect(panel.getByText('Scenario saved.')).toBeVisible();
+    const [saved] = await (await simulation.request.get(library)).json();
+    expect(saved.choices[market]).toBe('YES');
+    expect(await (await alice!.request.get(library)).json()).toEqual([]);
+    const duplicateScenario = { name: 'port UPSIDE', choices: saved.choices };
+    expect((await simulation.request.post(library, { headers, data: duplicateScenario })).status()).toBe(409);
+    expect((await simulation.request.post(library, { headers, data: { name: 'Unknown', choices: { other: 'YES' } } })).status()).toBe(409);
+    expect((await simulation.request.post(library, { headers, data: { name: 'Bad', choices: { other: 'MAYBE' } } })).status()).toBe(400);
+    expect((await alice!.request.post(library + '/' + saved.id + '/delete', { headers: await csrf(alice!.request) })).status()).toBe(404);
+    await assertAccessible(simulation, 'exposure limits and named scenarios');
+    await assertReflow(simulation);
+    for (const endpoint of ['/history', '/report']) {
+      expect((await reviewer!.request.get(risk + endpoint)).status()).toBe(403);
+    }
+    await panel.getByText('Stress test and compare scenarios').press('Enter');
+    await panel.getByRole('combobox', { name: 'Scenario A', exact: true }).selectOption(saved.id);
+    await panel.getByRole('combobox', { name: 'Stress scope' }).selectOption('ECONOMICS');
+    const comparison = panel.locator('.stress-test article').filter({ hasText: question });
+    await expect(comparison).toContainText('Difference · -100 credits');
+    await panel.getByRole('combobox', { name: 'Scenario B', exact: true }).selectOption('high');
+    await expect(comparison).toContainText('Difference · 0 credits');
+    await expect(outcome).toHaveValue('YES');
+    await panel.getByText('Historical risk trends').press('Enter');
+    await expect(panel.getByText(/Today is partial/)).toBeVisible();
+    await panel.getByText('Portfolio risk report', { exact: true }).press('Enter');
+    const pendingRisk = simulation.waitForEvent('download');
+    await panel.getByRole('button', { name: 'Download risk CSV' }).click();
+    const csv = await readFile(await (await pendingRisk).path(), 'utf8');
+    for (const value of ['Port upside', question, 'Lowest payouts', 'Directional shares']) expect(csv).toContain(value);
+    await assertAccessible(simulation, 'portfolio stress and risk history');
+    await assertReflow(simulation);
+    await simulation.reload();
+    await expect(outcome).toHaveValue('VOID');
+    await expect(panel.locator('.risk-warning')).toContainText('limit 1');
+    await panel.getByText('Saved scenarios', { exact: true }).click();
+    await panel.getByRole('button', { name: 'Load scenario' }).click();
+    await expect(outcome).toHaveValue('YES');
+    await expect(total).toContainText(gross(100n));
+    await simulation.getByRole('button', { name: 'Updates', exact: true }).click();
+    await expect(simulation.getByRole('link', { name: /Portfolio risk alerts/ })).toBeVisible();
+    await simulation.getByRole('link', { name: /Portfolio risk alerts/ }).click();
+    await panel.getByText('Custom exposure limits').click();
+    await panel.getByRole('button', { name: 'Set all to zero' }).click();
+    await panel.getByRole('button', { name: 'Save limits' }).click();
+    await expect(panel.getByText('Exposure limits saved.')).toBeVisible();
+    await expect(panel.locator('.risk-warning')).toBeEmpty();
+    expect(await snapshot()).toEqual(before);
+    await simulation.close();
     await advance(120);
 
     await resolver!.getByLabel('Evidence snapshot').fill('Port Gauge bulletin reports 123 at cutoff.');
@@ -215,6 +313,16 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       where b.market_id = $1 group by b.status, c.balance
     `, [market]);
     expect(rows).toEqual([{ status: 'SETTLED', balance: 0, redeemed: 2, posted: 100 }]);
+    const history = await (await participant.request.get(risk + '/history')).json();
+    expect(history.at(-1).directional).toBe(String(exposure((await snapshot()).positions)!.total));
+    const savedPanel = participant.locator('.scenario-library');
+    await savedPanel.locator('summary').click();
+    await expect(savedPanel.getByText(/Holdings changed/)).toBeVisible();
+    await expect(savedPanel.getByRole('button', { name: 'Load scenario' })).toBeDisabled();
+    await savedPanel.getByRole('button', { name: 'Delete scenario' }).click();
+    await savedPanel.getByRole('button', { name: 'Confirm deletion' }).click();
+    await expect(savedPanel.getByText('No saved scenarios yet.')).toBeVisible();
+    expect(await (await participant.request.get(library)).json()).toEqual([]);
   } finally {
     await unlink(clock).catch(e => { if (e.code !== 'ENOENT') throw e; });
     await Promise.all(contexts.map(context => context.close()));

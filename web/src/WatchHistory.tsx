@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Market } from './api';
 import { useRead } from './read';
 
-import { periods, type Sample, type Side } from './watchAnalytics';
+import { correlation, periods, type Sample, type Side } from './watchAnalytics';
 
 const stamp = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric',
   hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Africa/Lagos' });
@@ -32,6 +32,23 @@ function Performance({ track }: { track: Track }) {
         : 'No samples'}
     </p>)}
   </div>;
+}
+
+function Correlation({ a, b, side }: { a: Track; b: Track; side: Side }) {
+  const { pairs, value } = correlation(a.lines, b.lines);
+  const rounded = value === null ? null : Number(value.toFixed(2));
+  return <section className="ask-correlation" aria-label="Market correlation">
+    <h4>{side.toUpperCase()} ask correlation</h4>
+    {rounded === null
+      ? <p>{pairs < 5 ? 'At least five paired changes are needed.' : 'Both markets need variation in their changes.'}</p>
+      : <>
+        <p><b>{rounded.toFixed(2)}</b> · {rounded > 0 ? 'Positive' : rounded < 0 ? 'Negative' : 'Near zero'} linear relationship</p>
+        <div className="correlation-scale" aria-hidden="true"><i style={{ left: (rounded + 1) * 50 + '%' }} /></div>
+        <div className="trend-ends"><span>−1 Opposite</span><span>0</span><span>+1 Together</span></div>
+      </>}
+    <p className="muted">{pairs} paired changes · Pearson correlation uses shared sample times in this period, skipping gaps.
+      Historical co-movement cannot predict the outcome.</p>
+  </section>;
 }
 
 function Plot({ tracks }: { tracks: Track[] }) {
@@ -135,6 +152,7 @@ export function WatchHistory({ markets }: { markets: Market[] }) {
             <p>{t.traded == null ? 'No continuous sample pair' : t.traded.toLocaleString('en') + ' observed shares traded'}</p>
           </> : <p>No observations in range</p>}
         </article>)}</div>
+        {tracks[0] && tracks[1] && <Correlation a={tracks[0]} b={tracks[1]} side={side} />}
         <details className="alert-controls watch-performance">
           <summary>Market analytics · {side.toUpperCase()} ask</summary>
           <p>{hours ? 'Current and preceding ' + hours + '-hour windows.' : 'Choose a chart period to compare with the preceding window.'}

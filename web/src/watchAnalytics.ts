@@ -62,7 +62,7 @@ export function suggestions(catalogue: Market[], saved: string[], selected: Mark
     || a.market.id.localeCompare(b.market.id)).slice(0, 3);
 }
 
-function cell(value: string | number | bigint | undefined) {
+export function cell(value: string | number | bigint | undefined) {
   let text = String(value ?? '').replace(/[\r\n\t]+/g, ' ');
   if (typeof value === 'string' && /^[\s\p{Cf}\p{Cc}]*[=+@＝＋＠－-]/u.test(text)) text = "'" + text;
   return '"' + text.replaceAll('"', '""') + '"';
@@ -88,4 +88,31 @@ export function reportCsv(markets: Market[], records: Record<string, Sample[]>, 
     }
   }
   return lines.join('\r\n') + '\r\n';
+}
+
+// Each line is an uninterrupted run of numeric quotes. Match sampler timestamps
+// before differencing so both changes cover the same interval.
+export function correlation(left: Point[][], right: Point[][]) {
+  function index(lines: Point[][]) {
+    const points = new Map<number, { price: number; segment: number }>();
+    lines.forEach((line, segment) => line.forEach(({ at, price }) => points.set(at, { price, segment })));
+    return points;
+  }
+  const a = index(left), b = index(right);
+  const times = [...a.keys()].filter(at => b.has(at)).sort((x, y) => x - y);
+  let n = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0;
+  for (let i = 1; i < times.length; i++) {
+    const before = times[i - 1]!, after = times[i]!;
+    const a0 = a.get(before)!, a1 = a.get(after)!, b0 = b.get(before)!, b1 = b.get(after)!;
+    if (a0.segment !== a1.segment || b0.segment !== b1.segment) continue;
+    const dx = a1.price - a0.price, dy = b1.price - b0.price;
+    n++;
+    x += dx;
+    y += dy;
+    xx += dx * dx;
+    yy += dy * dy;
+    xy += dx * dy;
+  }
+  const denominator = Math.sqrt((n * xx - x * x) * (n * yy - y * y));
+  return { pairs: n, value: n >= 5 && denominator > 0 ? (n * xy - x * y) / denominator : null };
 }

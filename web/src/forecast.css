@@ -514,3 +514,58 @@
 .watch-suggestions article { padding: .85rem; background: var(--paper); border-radius: .8rem; margin-top: .7rem; }
 .watch-suggestions small { color: var(--muted); }
 .watch-suggestions a { display: flex; align-items: center; font-weight: 650; }
+
+.ask-correlation, .scenario, .exposure-stats {
+  margin: 1rem 0; padding: 1rem; border: 1px solid var(--line); background: var(--paper); border-radius: .9rem;
+}
+.ask-correlation h4, .scenario h3 { margin: 0; }
+.ask-correlation b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.correlation-scale { height: .55rem; position: relative; border-radius: .4rem; margin: 1.2rem .5rem .6rem;
+  background: linear-gradient(90deg, var(--no), var(--line) 50%, var(--yes)); }
+.correlation-scale i { position: absolute; top: 50%; width: 1rem; height: 1rem; border-radius: 50%;
+  transform: translate(-50%, -50%); background: var(--ink); border: 2px solid var(--surface); }
+.portfolio-links:has(button:nth-child(7)) { grid-template-columns: repeat(7, minmax(0,1fr)); }
+.exposure { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.exposure-stats { display: grid; gap: .75rem; grid-template-columns: repeat(3, minmax(0,1fr)); }
+.exposure-stats b { display: block; font-size: 1.45rem; color: var(--link); }
+.exposure article, .risk-category { padding: .8rem 0; border-top: 1px solid var(--line); }
+.exposure article p { margin: .45rem 0; }
+.exposure-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; margin-top: .4rem; }
+.exposure-bar > div { flex: 1 1 8rem; height: .55rem; border-radius: .5rem; background: var(--line); }
+.exposure-bar i { display: block; height: 100%; background: var(--link); border-radius: inherit; }
+.exposure-bar b { color: var(--no); }
+.scenario-row label { display: grid; grid-template-columns: 1fr minmax(12rem, 38%); gap: .6rem; align-items: center; margin-bottom: .75rem; }
+.scenario-row select, .practice-exposure input { min-width: 0; width: 100%; display: block; min-height: 44px; }
+.scenario-total { background: var(--forest); color: var(--accent); font-weight: 750; padding: 1rem; border-radius: .75rem; }
+.scenario-total small { display: block; color: white; font-weight: 500; margin-top: .3rem; }
+.scenario button { min-height: 44px; }
+@media (max-width: 780px) {
+  .portfolio-links:has(button:nth-child(7)) { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .scenario-row label, .exposure-stats { grid-template-columns: minmax(0, 1fr); }
+  .exposure-stats span { display: flex; justify-content: space-between; gap: .6rem; align-items: center; }
+}
+
+.exposure fieldset { min-width: 0; padding: 0; margin: 0; border: none; }
+.exposure .alert-controls input:not([type=range]) { display: block; min-height: 44px; width: 100%; margin-top: .35rem; }
+.exposure .list-pills { margin: .75rem 0; }
+.exposure .alert-controls button { min-height: 44px; }
+.risk-warning:not(:empty) { border-left: 4px solid var(--no); background: var(--paper); padding: .85rem 1rem; margin-top: .75rem; }
+.risk-warning h3 { margin: 0; color: var(--no); }
+.risk-warning ul { margin-bottom: 0; padding-left: 1.1rem; }
+.risk-warning li + li { margin-top: .5rem; }
+.diversity > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: .75rem; }
+.diversity > div p { border: 1px solid var(--line); border-radius: .85rem; padding: 1rem; margin: 0; }
+.diversity strong { display: block; font-size: 1.1rem; color: var(--link); margin-top: .3rem; }
+.scenario-library form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-bottom: 1rem; }
+.scenario-library form label { flex: 1 1 15rem; min-width: 0; }
+
+.stress-test .alert-options { margin-bottom: 1rem; }
+.stress-test select { max-width: 100%; text-overflow: ellipsis; }
+.stress-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem;
+  background: var(--forest); color: white; padding: 1rem; border-radius: .85rem; margin-bottom: .8rem; }
+.stress-totals b { display: block; color: var(--accent); font-size: 1.25rem; }
+.risk-bars { display: flex; height: 9rem; align-items: flex-end; gap: 3px; border-bottom: 1px solid var(--control); margin-bottom: .9rem; }
+.risk-bars i { flex: 1; max-width: 3rem; background: var(--link); border-radius: .25rem .25rem 0 0; }
+.risk-bars i[data-selected=true] { outline: 2px solid var(--ink); outline-offset: 1px; background: var(--accent); }
+.risk-history input { width: 100%; min-height: 44px; display: block; accent-color: var(--link); }
+.risk-history .list-pills button[aria-pressed=true] { background: var(--forest); color: var(--accent); }

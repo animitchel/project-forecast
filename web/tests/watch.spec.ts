@@ -1,4 +1,4 @@
-import { series, periods, suggestions, reportCsv } from '../src/watchAnalytics';
+import { correlation, series, periods, suggestions, reportCsv } from '../src/watchAnalytics';
 import { dashboard, observe } from '../src/WatchDashboard';
 import { catchUp, initialFilters, searchAlerts } from '../src/InboxSearch';
 import { alertGroups } from '../src/AlertGroups';
@@ -142,4 +142,14 @@ test('watchlist CSV excludes non-selected records and quotes spreadsheet text', 
   expect(csv).toContain('"Previous","NO"');
   expect(csv).not.toContain('excluded');
   expect(() => reportCsv([cup], {}, 0, startTime)).toThrow('Watchlist changed');
+});
+
+test('correlation compares aligned changes only and requires variation and five pairs', () => {
+  const line = [40, 45, 42, 42, 48, 50].map((price, at) => ({ price, at }));
+  const opposite = line.map(p => ({ ...p, price: 100 - p.price }));
+  expect(correlation([line], [line])).toEqual({ pairs: 5, value: 1 });
+  expect(correlation([line], [opposite])).toEqual({ pairs: 5, value: -1 });
+  expect(correlation([line], [line.map(p => ({ ...p, price: 10 }))]).value).toBeNull();
+  expect(correlation([line], [line.slice(0, 3), line.slice(3)])).toEqual({ pairs: 4, value: null });
+  expect(correlation([line], [line.map(p => ({ ...p, at: p.at + 0.5 }))])).toEqual({ pairs: 0, value: null });
 });
