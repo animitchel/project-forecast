@@ -1,3 +1,4 @@
+import { bulkLimits, recommend, differences } from '../src/limitPlans';
 import { changesCsv, compareExposure } from '../src/riskChanges';
 import { stressCases, evaluate, riskCsv, weight } from '../src/riskReview';
 import { test, expect } from '@playwright/test';
@@ -133,4 +134,41 @@ test('limits track unaffected markets by ID when the portfolio denominator chang
   expect([...limitWarnings(projected, limits).keys()]).toEqual(['category/ECONOMICS', 'market/second']);
   expect(diversity([...current.categories.values()])?.effective).toBe('2.00');
   expect(diversity([...projected.categories.values()])?.effective).toBe('1.00');
+});
+
+test('individual rules apply equally to current and projected exposure, including zero and inherited limits', () => {
+  const second = { ...yes, marketId: 'other', category: 'ECONOMICS' };
+  const limits = { marketPercent: 50, categoryPercent: 70, totalShares: 0, rules: [
+    { scope: 'MARKET' as const, subject: 'cup', label: 'Cup?', percentLimit: 0, notifyBreach: true, notifyRecovery: true },
+    { scope: 'CATEGORY' as const, subject: 'SPORTS', label: 'Sports', percentLimit: 50, notifyBreach: false, notifyRecovery: false },
+    { scope: 'MARKET' as const, subject: 'other', label: 'Other', percentLimit: null, notifyBreach: false, notifyRecovery: true },
+  ] };
+  const held = [yes, second];
+  expect([...limitWarnings(exposure(held)!, limits).keys()]).toEqual(['category/SPORTS', 'market/other']);
+  const next = projectFill(held, { market: cup, side: 'BUY', outcome: 'YES' }, 5)!;
+  expect([...limitWarnings(next, limits).keys()]).toEqual(['category/SPORTS']);
+  expect([...limitWarnings(next, { ...limits, rules: [] }).keys()]).toEqual(['market/cup']);
+});
+
+test('recommendations use rounded-up weights and share counts with explicit caps', () => {
+  expect(recommend(exposure([])!, 10)).toBeNull();
+  expect(recommend(exposure([yes, { ...yes, outcome: 'NO' }])!, 5)).toBeNull();
+  const spread = exposure([yes, { ...yes, marketId: 'other', reserved: 0 }])!;
+  expect(recommend(spread, 10)).toEqual({ marketPercent: 73, categoryPercent: 100, totalShares: 9 });
+  expect(recommend(exposure([{ ...yes, available: Number.MAX_SAFE_INTEGER }])!, 20)?.totalShares).toBe(1000000000);
+});
+
+test('bulk editing preserves unrelated overrides and inherited notification settings', () => {
+  const defaults = { marketPercent: 40, categoryPercent: 50, totalShares: 25 };
+  const muted = { scope: 'MARKET' as const, subject: '', label: 'MARKET', percentLimit: null,
+    notifyBreach: false, notifyRecovery: true };
+  const sports = { scope: 'CATEGORY' as const, subject: 'SPORTS', label: 'Sports', percentLimit: 20,
+    notifyBreach: true, notifyRecovery: false };
+  const current = { ...defaults, rules: [muted, sports] };
+  const changed = bulkLimits(current, [{ scope: 'MARKET', subject: 'cup', label: 'Cup?' }, sports], 0);
+  expect(changed.rules).toEqual([muted, { ...sports, percentLimit: 0 },
+    { ...muted, subject: 'cup', label: 'Cup?', percentLimit: 0 }]);
+  expect(differences(current, changed)).toHaveLength(2);
+  expect(current.rules[1]?.percentLimit).toBe(20);
+  expect(bulkLimits(changed, [sports], null).rules?.[1]?.percentLimit).toBeNull();
 });

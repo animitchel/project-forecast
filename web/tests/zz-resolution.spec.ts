@@ -105,13 +105,66 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     for (const invalid of [{ marketPercent: 101 }, { categoryPercent: 0.5 }, { totalShares: -1 }]) {
       expect((await simulation.request.post(risk, { headers, data: { ...off, ...invalid } })).status()).toBe(400);
     }
+    const rulePath = risk + '/rules';
+    const custom = { scope: 'MARKET', subject: market, percentLimit: 0, notifyBreach: false, notifyRecovery: true };
+    expect((await simulation.request.post(rulePath, { data: custom })).status()).toBe(403);
+    expect((await reviewer!.request.post(rulePath, { headers: await csrf(reviewer!.request), data: custom })).status()).toBe(403);
+    for (const invalid of [{ percentLimit: -1 }, { percentLimit: 1.5 }, { percentLimit: 101 },
+      { scope: 'CATEGORY', subject: 'UNKNOWN' }, { scope: 'TOTAL' }, { subject: '' }, { notifyRecovery: null }]) {
+      expect((await simulation.request.post(rulePath, { headers, data: { ...custom, ...invalid } })).status()).toBe(400);
+    }
+    expect((await simulation.request.post(rulePath, { headers, data: { ...custom, subject: 'not-published' } })).status()).toBe(404);
+    const individual = panel.locator('.individual-limits');
+    await individual.locator('summary').press('Enter');
+    await individual.getByLabel('Apply rule to').selectOption('MARKET/' + market);
+    await individual.getByLabel('Custom threshold').fill('0');
+    await individual.getByLabel('Notify on breach').uncheck();
+    await individual.getByRole('button', { name: 'Save rule' }).press('Enter');
+    await expect(individual.locator('article')).toContainText('Limit off · Breach muted · Recovery on');
+    await assertAccessible(simulation, 'individual market exposure rule');
+    await assertReflow(simulation);
+    const profiles = panel.locator('.risk-profiles');
+    const profilePath = risk + '/profiles';
+    expect((await reviewer!.request.get(profilePath)).status()).toBe(403);
+    expect((await simulation.request.post(risk + '/batch', { data: {} })).status()).toBe(403);
+    await profiles.locator('summary').press('Enter');
+    await profiles.getByLabel('Profile name').fill('Before changes');
+    await profiles.getByRole('button', { name: 'Save current profile' }).press('Enter');
+    await expect(profiles.getByText('Profile saved.')).toBeVisible();
+    await expect(profiles.getByText('Before changes')).toBeVisible();
+    expect(await (await alice!.request.get(profilePath)).json()).toEqual([]);
+    const originalLimits = await (await simulation.request.get(risk)).json();
+    await profiles.getByRole('button', { name: /Earlier alerts/ }).press('Enter');
+    await expect(profiles.locator('.limit-preview')).toContainText('Market 20%');
+    await profiles.getByRole('button', { name: 'Cancel preview' }).press('Enter');
+    await profiles.getByRole('button', { name: 'Preview suggestions' }).press('Enter');
+    await expect(profiles.getByRole('heading', { name: /Review · Suggested/ })).toBeFocused();
+    await profiles.getByRole('button', { name: 'Cancel preview' }).press('Enter');
+    expect(await (await simulation.request.get(risk)).json()).toEqual(originalLimits);
+    await profiles.getByRole('checkbox', { name: 'Category · Economics' }).check();
+    await profiles.getByRole('checkbox', { name: 'Market · ' + question }).check();
+    await profiles.getByLabel('Bulk threshold').fill('0');
+    await assertReflow(simulation);
+    await profiles.getByRole('button', { name: 'Preview bulk changes (2)' }).press('Enter');
+    await expect(profiles.locator('.limit-preview')).toContainText('Economics');
+    await assertAccessible(simulation, 'bulk threshold review');
+    await profiles.getByRole('button', { name: 'Apply reviewed limits' }).click();
+    await expect(individual.locator('article')).toHaveCount(2);
+    await profiles.getByRole('button', { name: 'Preview restore' }).click();
+    await profiles.getByRole('button', { name: 'Apply reviewed limits' }).click();
+    await expect(individual.locator('article')).toHaveCount(1);
+    expect(await (await simulation.request.get(risk)).json()).toEqual(originalLimits);
+    await profiles.getByRole('button', { name: 'Delete profile' }).click();
+    await profiles.getByRole('button', { name: 'Confirm profile deletion' }).click();
+    await expect(profiles.getByText('Profile deleted.')).toBeVisible();
+    await profiles.locator('summary').click();
     await panel.getByText('Custom exposure limits').press('Enter');
     await panel.getByRole('spinbutton', { name: 'Total directional shares' }).fill('1');
     await panel.getByRole('button', { name: 'Save limits' }).click();
     await expect(panel.getByText('Exposure limits saved.')).toBeVisible();
     await expect(panel.locator('.risk-warning')).toContainText('limit 1');
     await expect(panel.locator('.diversity')).toContainText('effective markets');
-    expect(await (await alice!.request.get(risk)).json()).toEqual(off);
+    expect(await (await alice!.request.get(risk)).json()).toEqual({ ...off, rules: [] });
     await outcome.selectOption('YES');
     await panel.getByText('Saved scenarios', { exact: true }).press('Enter');
     await panel.getByLabel('Scenario name').fill('Port upside');
@@ -127,7 +180,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     expect((await alice!.request.post(library + '/' + saved.id + '/delete', { headers: await csrf(alice!.request) })).status()).toBe(404);
     await assertAccessible(simulation, 'exposure limits and named scenarios');
     await assertReflow(simulation);
-    for (const endpoint of ['/history', '/report', '/breaches']) {
+    for (const endpoint of ['/history', '/report', '/breaches', '/breaches/analytics/7']) {
       expect((await reviewer!.request.get(risk + endpoint)).status()).toBe(403);
     }
     await panel.getByText('Stress test and compare scenarios').press('Enter');
@@ -145,10 +198,18 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await panel.getByRole('button', { name: 'Download risk CSV' }).click();
     const csv = await readFile(await (await pendingRisk).path(), 'utf8');
     for (const value of ['Port upside', question, 'Lowest payouts', 'Directional shares']) expect(csv).toContain(value);
+    expect(csv).toContain('"MARKET","' + question + '","0","Off","On"');
     await assertAccessible(simulation, 'portfolio stress and risk history');
     await assertReflow(simulation);
     await simulation.reload();
     await expect(outcome).toHaveValue('VOID');
+    await individual.locator('summary').click();
+    await individual.getByRole('button', { name: 'Edit rule' }).click();
+    await expect(individual.getByLabel('Notify on breach')).not.toBeChecked();
+    await expect(individual.getByLabel('Custom threshold')).toHaveValue('0');
+    await individual.getByRole('button', { name: 'Remove rule' }).click();
+    await expect(individual.locator('article')).toHaveCount(0);
+    await individual.locator('summary').click();
     await expect(panel.locator('.risk-warning')).toContainText('limit 1');
     await panel.getByText('Saved scenarios', { exact: true }).click();
     await panel.getByRole('button', { name: 'Load scenario' }).click();
@@ -175,7 +236,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(log.locator('article')).toContainText('Breach acknowledged');
     await expect(log.getByRole('button', { name: 'Acknowledge breach' })).toHaveCount(0);
     await panel.getByText('Custom exposure limits').click();
-    await panel.getByRole('button', { name: 'Set all to zero' }).click();
+    await panel.getByRole('button', { name: 'Set defaults to zero' }).click();
     await panel.getByRole('button', { name: 'Save limits' }).click();
     await expect(panel.getByText('Exposure limits saved.')).toBeVisible();
     await expect(panel.locator('.risk-warning')).toBeEmpty();
@@ -360,7 +421,29 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await recovery.getByRole('button', { name: 'Acknowledge recovery' }).click();
     await expect(recovery.locator('article')).toContainText('Recovery acknowledged');
     await expect(recovery.locator('summary')).not.toContainText('1 recovery');
+    const analytics = participant.locator('.breach-analytics');
+    await analytics.locator('summary').press('Enter');
+    await expect(analytics.locator('.stress-totals b')).toHaveText(['2', '0', '1']);
+    await expect(analytics.locator('article')).toContainText('2 breaches');
+    await analytics.getByRole('button', { name: '30 days' }).click();
+    await expect(analytics.getByRole('slider')).toHaveAttribute('max', '29');
+    await analytics.getByRole('slider').press('Home');
+    await expect(analytics.getByRole('slider')).toHaveValue('0');
+    const pendingAnalytics = participant.waitForEvent('download');
+    await analytics.getByRole('button', { name: 'Download breach CSV' }).click();
+    const reportCsv = await readFile(await (await pendingAnalytics).path(), 'utf8');
+    expect(reportCsv).toContain('"Summary","All scopes","2","0","1","0","1"');
+    expect(reportCsv.split('\r\n').filter(line => line.startsWith('"Day",'))).toHaveLength(30);
+    await assertReflow(participant);
     await assertAccessible(participant, 'acknowledged exposure recovery');
+    const analyticsPath = '**/api/portfolio/risk/breaches/analytics/30';
+    await participant.route(analyticsPath, route => route.fulfill({ status: 503, json: {} }));
+    await analytics.getByRole('button', { name: 'Refresh analytics' }).click();
+    await expect(analytics.getByRole('alert')).toBeVisible();
+    await expect(analytics.getByRole('button', { name: 'Download breach CSV' })).toHaveCount(0);
+    await participant.unroute(analyticsPath);
+    await analytics.getByRole('button', { name: 'Refresh analytics' }).click();
+    await expect(analytics.locator('article')).toContainText('2 breaches');
     expect((await participant.request.post(risk, { headers: await csrf(participant.request), data: off })).ok()).toBeTruthy();
     const savedPanel = participant.locator('.scenario-library');
     await savedPanel.locator('summary').click();

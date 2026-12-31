@@ -24,7 +24,10 @@ function summary(data: Analysis, { market }: DraftOrder) {
 function LimitImpact({ risk, projected }: { risk: Risk; projected: Analysis }) {
   if (!risk.limits || !risk.analysis) return <p>{risk.error
     ? 'Personal limits unavailable. Warnings could not be checked.' : 'Checking personal limits…'}</p>;
-  if (Object.values(risk.limits).every(n => n === 0)) return <p>Personal exposure limits are off.</p>;
+  const { marketPercent, categoryPercent, totalShares, rules } = risk.limits;
+  if (!marketPercent && !categoryPercent && !totalShares && !rules?.some(r => r.percentLimit)) {
+    return <p>Personal exposure limits are off.</p>;
+  }
   const before = limitWarnings(risk.analysis, risk.limits);
   const after = limitWarnings(projected, risk.limits);
   if (!before.size && !after.size) return <p>No personal limit reached in this projection.</p>;

@@ -68,7 +68,13 @@ Compare two saved markets to see [ask correlation](docs/INTERNAL_PRODUCT.md#phas
 
 Choose **Review order** to see [portfolio impact](docs/INTERNAL_PRODUCT.md#phase-417-pre-trade-risk-preview-acceptance-criteria) before placing a limit order. Compare the current portfolio with a full fill and, when estimated, a partial fill. Personal exposure warnings are advisory.
 
+In **Portfolio → Exposure**, choose [Individual limits and notifications](docs/INTERNAL_PRODUCT.md#phase-420-individual-exposure-limits-acceptance-criteria) to set a market or category percentage. Blank follows the default and zero turns off that specific limit. Choose breach and recovery notifications independently. Removing a rule restores both defaults. Muting future in-app notifications preserves history and advisory warnings.
+
+Use [Risk profiles and bulk limits](docs/INTERNAL_PRODUCT.md#phase-421-risk-profiles-and-bulk-limit-acceptance-criteria) to save current settings, restore a snapshot or change several thresholds together. Templates change the default market and category percentages. Suggestions use current directional holdings and your chosen margin. Review the projected warnings and confirm to apply changes.
+
 Open **Exposure breach history** in Portfolio or Updates to review [personal exposure alerts](docs/INTERNAL_PRODUCT.md#phase-418-exposure-breach-history-acceptance-criteria). Acknowledge each breach and recovery separately. Checks run about every four seconds while the local service runs. Changing or disabling a limit closes its previous episode without a recovery notification.
+
+Alongside **Exposure breach history**, open [Risk alert analytics](docs/INTERNAL_PRODUCT.md#phase-419-risk-alert-analytics-acceptance-criteria) to compare daily breach counts, identify recurring limits, review observed recovery times and download a private snapshot for 7 or 30 Lagos days.
 
 Under **Portfolio → Exposure**, [diversification analytics](docs/INTERNAL_PRODUCT.md#phase-414-diversification-and-saved-scenario-acceptance-criteria) show how evenly directional shares are distributed. **Custom exposure limits** sets optional in-app warnings. Zero disables a limit. **Saved scenarios** stores named outcomes privately and recalculates payouts using current holdings. Loading requires the same set of eligible markets.
 

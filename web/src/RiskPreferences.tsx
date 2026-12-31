@@ -1,8 +1,10 @@
+import { RiskProfiles } from './RiskProfiles';
+import { IndividualLimits } from './IndividualLimits';
 import { BreachHistory, pendingEvent, type Breach } from './BreachHistory';
 import { StressTest } from './RiskTools';
 import { compatible, type Saved, type ScenarioMarket } from './riskReview';
 import { useState } from 'react';
-import { post, type Portfolio } from './api';
+import { post, type Market, type Portfolio } from './api';
 import { useRead } from './read';
 import { diversity, exposure, warnings, type Analysis, type Limits, type Result } from './exposure';
 
@@ -14,14 +16,14 @@ const fields = [
   ['totalShares', 'Total directional shares', 1000000000],
 ] as const;
 
-export function useRiskLimits(enabled: boolean, portfolio?: Portfolio) {
+export function useRiskLimits(enabled: boolean, portfolio?: Portfolio, markets?: Market[]) {
   const [revision, reload] = useState(0);
   const result = useRead<Limits>(enabled ? root : undefined, revision);
   const history = useRead<Breach[]>(enabled && portfolio ? root + '/breaches' : undefined, revision);
   const breaches = history.error ? undefined : history.value;
   const limits = result.error ? undefined : result.value;
   const analysis = enabled && portfolio ? exposure(portfolio.positions) : null;
-  return { breaches, pending: breaches?.filter(pendingEvent) ?? [], breachError: history.error,
+  return { markets, breaches, pending: breaches?.filter(pendingEvent) ?? [], breachError: history.error,
     limits, analysis, error: result.error, active: analysis && limits ? warnings(analysis, limits) : [],
     refresh: () => reload(n => n + 1) };
 }
@@ -51,7 +53,8 @@ export function LimitControls({ risk }: { risk: Risk }) {
     setBusy(true);
     tell('');
     try {
-      await post(root, limits);
+      const { marketPercent, categoryPercent, totalShares } = limits;
+      await post(root, { marketPercent, categoryPercent, totalShares });
       risk.refresh();
       edit(undefined);
       tell('Exposure limits saved.');
@@ -72,7 +75,7 @@ export function LimitControls({ risk }: { risk: Risk }) {
     <details className="alert-controls">
       <summary>Custom exposure limits</summary>
       <p>In-app alerts appear at or above a limit and clear below it. Percentages use all directional shares.
-        Zero turns a limit off. These warnings never block orders.</p>
+        Zero turns a default off. Individual rules stay in effect. Warnings never block orders.</p>
       {current && <form onSubmit={e => { e.preventDefault(); void submit(current); }}>
         <fieldset disabled={busy || !risk.limits}>
           <div className="alert-options">
@@ -84,13 +87,15 @@ export function LimitControls({ risk }: { risk: Risk }) {
           </div>
           <div className="list-pills">
             <button className="primary" type="submit" disabled={!draft}>Save limits</button>
-            <button type="button" onClick={() => { edit(off); tell('Save limits to turn off all warnings.'); }}>Set all to zero</button>
+            <button type="button" onClick={() => { edit(off); tell('Save limits to turn off the defaults.'); }}>Set defaults to zero</button>
             <button type="button" disabled={!draft} onClick={() => { edit(undefined); tell(''); }}>Discard edits</button>
           </div>
         </fieldset>
       </form>}
       <p aria-live="polite">{message}</p>
     </details>
+    {risk.limits && <RiskProfiles risk={risk} limits={risk.limits} />}
+    {risk.limits && <IndividualLimits risk={risk} limits={risk.limits} />}
   </>;
 }
 

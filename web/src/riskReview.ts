@@ -57,6 +57,11 @@ export function riskCsv(report: Report) {
   row('Directional shares', data.total, 'Pairs', data.pairs, 'Reserved shares', data.reserved);
   row('Limits (zero disables)', 'Market %', 'Category %', 'Directional shares');
   row('Configured', report.limits.marketPercent, report.limits.categoryPercent, report.limits.totalShares);
+  if (report.limits.rules?.length) {
+    row('Scope', 'Applies to', 'Threshold (%)', 'Breach notifications', 'Recovery notifications');
+    for (const r of report.limits.rules) row(r.scope, r.subject ? r.label : 'Default',
+      r.percentLimit ?? 'Portfolio default', r.notifyBreach ? 'On' : 'Off', r.notifyRecovery ? 'On' : 'Off');
+  }
   for (const alert of warnings(data, report.limits)) row('Active warning', alert);
   row();
   row('Market', 'Category', 'YES held', 'NO held', 'Pairs', 'Directional shares', 'Simulation eligibility');

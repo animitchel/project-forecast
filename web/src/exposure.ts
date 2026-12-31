@@ -63,7 +63,11 @@ export function simulate(values: Payouts[], outcomes: Result[]) {
   return { low, high, selected };
 }
 
-export type Limits = { marketPercent: number; categoryPercent: number; totalShares: number };
+export type Rule = {
+  scope: 'MARKET' | 'CATEGORY' | 'TOTAL'; subject: string; label: string;
+  percentLimit: number | null; notifyBreach: boolean; notifyRecovery: boolean;
+};
+export type Limits = { marketPercent: number; categoryPercent: number; totalShares: number; rules?: Rule[] };
 export type Analysis = NonNullable<ReturnType<typeof exposure>>;
 
 export function diversity(amounts: bigint[]) {
@@ -91,7 +95,10 @@ export function limitWarnings({ rows, categories, total }: Analysis, limits: Lim
       active.set(key, label + ' · ' + fmt(amount) + ' of ' + fmt(total) + ' directional shares · limit ' + threshold + '%');
     }
   }
-  for (const [name, count] of categories) check('category/' + name, name, count, limits.categoryPercent);
-  for (const row of rows) check('market/' + row.marketId, row.question, row.directional, limits.marketPercent);
+  const custom = new Map(limits.rules?.map(r => [r.scope + '/' + r.subject, r.percentLimit]));
+  for (const [name, count] of categories) check('category/' + name, name, count,
+    custom.get('CATEGORY/' + name) ?? limits.categoryPercent);
+  for (const row of rows) check('market/' + row.marketId, row.question, row.directional,
+    custom.get('MARKET/' + row.marketId) ?? limits.marketPercent);
   return active;
 }

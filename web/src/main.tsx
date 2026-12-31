@@ -236,7 +236,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
   const { moves, history } = useMovements(markets.error ? undefined : markets.value);
   const portfolio = useRead<Portfolio>('/portfolio', revision);
   const currentPortfolio = portfolio.error ? undefined : portfolio.value;
-  const risk = useRiskLimits(!pilotAccount, currentPortfolio);
+  const risk = useRiskLimits(!pilotAccount, currentPortfolio, markets.error ? undefined : markets.value);
   const snapshot = portfolio.transient ? portfolio.value : currentPortfolio;
   const requested = route.startsWith('#market/') ? route.slice(8) : '';
   const title = nigeria ? 'Nigeria' : view === 'markets' ? requested ? 'Market' : 'Explore' : view === 'portfolio' ? 'Portfolio' : view === 'account' ? 'Account' : view === 'updates' ? 'Updates' : 'Support';
