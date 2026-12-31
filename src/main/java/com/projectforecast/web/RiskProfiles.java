@@ -197,7 +197,13 @@ class RiskProfiles {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     void annotate(Principal user, @PathVariable UUID id, @RequestBody RiskVersions.Annotation input) {
-        versions.annotate(risk.actor(user), id, input);
+        String actor = risk.actor(user);
+        versions.lockLibrary(actor);
+        versions.annotate(actor, id, input);
+        db.sql("""
+                update risk_history_undo set id=gen_random_uuid(),changes=null where trader_id=:actor and collection_id is null
+                and changes->'rows' @> jsonb_build_array(jsonb_build_object('id',cast(:id as text)))
+                """).param("actor", actor).param("id", id).update();
     }
 
     record Restore(String side, long head, Limits expected) {}

@@ -291,7 +291,41 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(organiser).toContainText('Collection created.');
     await expect(organiser.getByLabel('Manage collection')).toContainText('Derby archive (0)');
     await latest.getByRole('checkbox', { name: /Select version/ }).check();
-    await organiser.getByRole('button', { name: 'Add to collection' }).click();
+    const bulkPath = versionPath + '/bulk';
+    const bulkDialog = simulation.getByRole('dialog', { name: 'Review bulk changes' });
+    const confirmBulk = bulkDialog.getByRole('button', { name: 'Confirm bulk changes' });
+    const undoBulk = organiser.getByRole('button', { name: 'Undo last bulk change' });
+    const undoDialog = simulation.getByRole('dialog', { name: 'Review undo' });
+    const addMembers = organiser.getByRole('button', { name: 'Add to collection' });
+    for (const endpoint of [bulkPath, bulkPath + '/preview', bulkPath + '/undo/' + unchanged.changes[0].id]) {
+      expect((await simulation.request.post(endpoint, { data: {} })).status()).toBe(403);
+    }
+    await addMembers.press('Enter');
+    await expect(bulkDialog).toContainText('Before · Not a member');
+    await expect(bulkDialog).toContainText('After · Member');
+    await expect(bulkDialog).not.toContainText('Private derby review');
+    await assertAccessible(simulation, 'bulk membership review');
+    await assertReflow(simulation);
+    await bulkDialog.press('Escape');
+    await expect(bulkDialog).toBeHidden();
+    expect((await (await simulation.request.get(libraryPath)).json()).collections[0].count).toBe(0);
+    await addMembers.click();
+    await confirmBulk.press('Enter');
+    await expect(organiser.getByLabel('Manage collection')).toContainText('Derby archive (1)');
+    await latest.getByRole('checkbox', { name: /Select version/ }).check();
+    await addMembers.click();
+    await expect(bulkDialog).toContainText('No changes to apply.');
+    await expect(confirmBulk).toBeDisabled();
+    await bulkDialog.getByRole('button', { name: 'Cancel' }).click();
+    await organiser.getByRole('button', { name: 'Clear selection' }).click();
+    await undoBulk.click();
+    await expect(undoDialog).toContainText('After · Not a member');
+    await undoDialog.getByRole('button', { name: 'Confirm undo' }).click();
+    await expect(organiser.getByLabel('Manage collection')).toContainText('Derby archive (0)');
+    await expect(undoBulk).toHaveCount(0);
+    await latest.getByRole('checkbox', { name: /Select version/ }).check();
+    await addMembers.click();
+    await confirmBulk.click();
     await expect(organiser.getByLabel('Manage collection')).toContainText('Derby archive (1)');
     await versions.getByLabel('Filter by collection').selectOption({ label: 'Derby archive' });
     await searchVersions.click();
@@ -304,14 +338,63 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await expect(query).toHaveValue('DERBY REVIEW');
     await expect(versions).toContainText('Collection · Derby archive');
     await expect(versions.locator('article')).toHaveCount(1);
+    await organiser.getByLabel('Bulk tags').fill('a,b,c,d,e,f,g');
+    await latest.getByRole('checkbox', { name: /Select version/ }).check();
+    await organiser.getByRole('button', { name: 'Add tags' }).click();
+    await expect(bulkDialog).toContainText('Too many tags');
+    await expect(confirmBulk).toBeDisabled();
+    await bulkDialog.getByRole('button', { name: 'Cancel' }).click();
     await organiser.getByLabel('Bulk tags').fill('playoffs');
     for (const operation of ['Add tags', 'Remove tags']) {
       await latest.getByRole('checkbox', { name: /Select version/ }).check();
       await organiser.getByRole('button', { name: operation }).click();
+      await expect(bulkDialog).toContainText('watch · league');
+      await confirmBulk.click();
+      await expect(bulkDialog).toBeHidden();
       await expect(latest).toContainText('Private derby review');
       if (operation === 'Add tags') await expect(latest).toContainText('playoffs');
       else await expect(latest).not.toContainText('playoffs');
     }
+    await undoBulk.click();
+    await expect(undoDialog).toContainText('After · watch · league · playoffs');
+    await undoDialog.getByRole('button', { name: 'Cancel' }).click();
+    await undoBulk.click();
+    await undoDialog.getByRole('button', { name: 'Confirm undo' }).click();
+    await expect(latest).toContainText('playoffs');
+    await expect(undoBulk).toHaveCount(0);
+    const activity = versions.locator('.history-analytics');
+    const activityToggle = activity.locator(':scope > summary');
+    await activityToggle.press('Enter');
+    await expect(activity).toContainText('1 matching version · Live 0 · Saved 1');
+    await expect(activity).toContainText('No threshold edits');
+    await expect(activity).not.toContainText('Private derby review');
+    await activity.locator('.history-days button').press('Enter');
+    await expect(activity).toContainText('Profile deleted');
+    const reportPath = '**' + versionPath + '/report';
+    await simulation.route(reportPath, route => route.fulfill({ status: 413, json: {} }));
+    await activity.getByRole('button', { name: 'Refresh analytics' }).click();
+    await expect(activity.getByRole('alert')).toContainText('Narrow the search');
+    await expect(activity).not.toContainText('Profile deleted');
+    await simulation.unroute(reportPath);
+    await activity.getByRole('button', { name: 'Refresh analytics' }).click();
+    await expect(activity).toContainText('Profile deleted');
+    const managed = await (await simulation.request.get(libraryPath)).json();
+    const filterPath = libraryPath + '/filter/' + managed.filters[0].id;
+    expect((await simulation.request.post(filterPath + '/manage', {
+      data: { operation: 'rename', expectedName: 'Review shortlist', name: 'Rejected' },
+    })).status()).toBe(403);
+    expect((await alice!.request.get(filterPath + '/preview')).status()).toBe(404);
+    expect((await reviewer!.request.get(filterPath + '/preview')).status()).toBe(403);
+    const previewData = await (await simulation.request.get(filterPath + '/preview')).json();
+    expect(previewData.members).toHaveLength(1);
+    expect(Object.keys(previewData.members[0]).sort()).toEqual(['action', 'profileName', 'recordedAt', 'version']);
+    await latest.getByRole('checkbox', { name: /Select version/ }).check();
+    await organiser.getByRole('button', { name: 'Preview filter matches' }).press('Enter');
+    await expect(organiser.locator('.library-preview')).toContainText('Profile deleted · Selected');
+    await expect(organiser.locator('.library-preview')).not.toContainText('Private derby review');
+    await organiser.getByRole('button', { name: 'Preview collection members' }).click();
+    await expect(organiser.locator('.library-preview li')).toHaveCount(2);
+    await expect(query).toHaveValue('DERBY REVIEW');
     await assertAccessible(simulation, 'private risk history library');
     await assertReflow(simulation);
     const pendingReport = simulation.waitForEvent('download');
@@ -322,12 +405,39 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
       expect(historyReport).not.toContain(excluded);
     }
     await expect(organiser).toContainText('Exported 1 version.');
+    await organiser.getByRole('button', { name: 'Clear selection' }).click();
+    for (const kind of ['saved filter', 'collection']) {
+      const original = kind === 'collection' ? 'Derby archive' : 'Review shortlist';
+      const selectItem = organiser.getByRole('combobox', {
+        name: kind === 'collection' ? 'Manage collection' : 'Saved filter', exact: true,
+      });
+      const itemName = organiser.getByLabel('New name for ' + kind);
+      await organiser.getByRole('button', { name: 'Rename ' + kind }).press('Enter');
+      await expect(itemName).toHaveValue(original);
+      await itemName.fill(original + ' updated');
+      await organiser.getByRole('button', { name: 'Save new name' }).click();
+      await expect(selectItem).toContainText(original + ' updated');
+      await organiser.getByRole('button', { name: 'Duplicate ' + kind }).click();
+      await itemName.fill(original + ' copy');
+      await organiser.getByRole('button', { name: 'Create copy' }).click();
+      await expect(selectItem.locator('option:checked')).toContainText(original + ' copy');
+      if (kind === 'collection') await expect(selectItem.locator('option:checked')).toContainText('(1)');
+      simulation.once('dialog', dialog => dialog.accept());
+      await organiser.getByRole('button', { name: 'Delete ' + kind }).click();
+      await expect(organiser).toContainText('Deleted ' + original + ' copy.');
+      await selectItem.selectOption({ label: original + ' updated' + (kind === 'collection' ? ' (1)' : '') });
+    }
+    await expect(versions).toContainText('Collection · Derby archive updated');
     for (const label of ['Delete saved filter', 'Delete collection']) {
       simulation.once('dialog', dialog => dialog.accept());
       await organiser.getByRole('button', { name: label }).click();
-      await expect(organiser).toContainText(label === 'Delete collection' ? 'Deleted Derby archive.' : 'Deleted Review shortlist.');
+      await expect(organiser).toContainText(label === 'Delete collection' ? 'Deleted Derby archive updated.' : 'Deleted Review shortlist updated.');
     }
     await organiser.locator('summary').click();
+    await expect(activity).toContainText(unchanged.head + ' matching versions');
+    await activity.getByText(/^Rollback activity/).click();
+    await expect(activity).toContainText('Restored from before version');
+    await activityToggle.click();
     await latest.getByRole('button', { name: /as A$/ }).press('Enter');
     await versions.getByRole('button', { name: 'Clear filters' }).click();
     await expect(latest.getByRole('button', { name: /as B$/ })).toBeDisabled();
@@ -388,7 +498,7 @@ test('resolves a challenged market and reconciles both browser portfolios', asyn
     await latest.getByRole('button', { name: 'Save note and tags' }).click();
     await expect(latest.getByRole('button', { name: 'Edit note and tags' })).toBeVisible();
     await versions.locator(':scope > summary').click();
-    unchanged.changes[0].annotation = { ...initialAnnotation, revision: 6 };
+    unchanged.changes[0].annotation = { ...initialAnnotation, revision: 7 };
     expect(await (await simulation.request.get(versionPath)).json()).toEqual(unchanged);
     expect(await (await simulation.request.get(risk)).json()).toEqual(beforeCompare);
     await profiles.locator('summary').click();

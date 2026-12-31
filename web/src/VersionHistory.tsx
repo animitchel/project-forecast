@@ -1,6 +1,8 @@
+import { actions } from './versionActions';
+import { HistoryAnalytics } from './HistoryAnalytics';
 import { useLibrary } from './VersionLibrary';
 import { VersionAnnotation } from './VersionAnnotation';
-import { actions, SearchControls, useVersionSearch, VersionComparison, type Picks, type Change } from './VersionSearch';
+import { SearchControls, useVersionSearch, VersionComparison, type Picks, type Change } from './VersionSearch';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, post } from './api';
 import { warnings, type Limits } from './exposure';
@@ -44,7 +46,9 @@ function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
   const profiles = useRead<{ id: string; limits: Limits }[]>(root + '/profiles', risk.revision);
   useLayoutEffect(() => { if (review) heading.current?.focus(); }, [review]);
   const controls = <div hidden={!!review}><SearchControls search={search} library={library} filters={filters}
-    refresh={() => { setCursors([]); refreshAnnotations(n => n + 1); }} /></div>;
+    refresh={() => { setCursors([]); refreshAnnotations(n => n + 1); }} />
+    <HistoryAnalytics filters={filters} available={!!history.value && !!profiles.value && !profiles.error && !history.error} />
+  </div>;
   if (history.error || profiles.error) return <>{controls}<p role="alert">Version history unavailable.</p>
     <button onClick={risk.refresh}>Retry history</button></>;
   const page = history.value;
@@ -117,6 +121,7 @@ function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
           onChange={() => library.toggle(c)} />Select version {c.version}</label>
         <VersionAnnotation id={c.id} version={c.version} annotation={c.annotation} refresh={message => {
           tell(message);
+          library.refresh();
           refreshAnnotations(n => n + 1);
         }} />
         <Summary from={c.before} to={c.after} />
