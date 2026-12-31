@@ -1,3 +1,4 @@
+import { historyAnalytics } from '../src/historyStats';
 import { historyCsv } from '../src/historyReport';
 import { versionDiff, versionCsv, versionProfile } from '../src/versionDiff';
 import { comparisonCsv, hitOverlap, profileOptions, replay } from '../src/replayLimits';
@@ -251,4 +252,29 @@ test('history CSV quotes labels, omits private data and preserves zero and absen
   expect(csv).toContain('"Market %","","0"');
   expect(csv).toContain('"Market %","0",""');
   expect(csv).not.toContain('private');
+});
+
+test('history activity separates Lagos days, lifecycle events, notification edits and threshold changes', () => {
+  const rule = { scope: 'MARKET' as const, label: 'Cup', subject: 'cup', percentLimit: 0,
+    notifyBreach: true, notifyRecovery: true };
+  const limits = { marketPercent: 30, categoryPercent: 0, totalShares: 6, rules: [rule] };
+  const row = { version: 14, action: 'ROLLBACK' as const, recordedAt: '2026-12-01T23:00:00Z',
+    profileName: null, sourceSide: 'before', sourceVersion: 3, before: limits,
+    after: { ...limits, marketPercent: 0, rules: [] } };
+  const older = { ...row, recordedAt: '2026-12-01T22:59:59Z', sourceSide: null, sourceVersion: null,
+    profileName: 'Archive' };
+  const result = historyAnalytics([row,
+    { ...older, version: 13, action: 'DELETE', after: null },
+    { ...older, version: 12, action: 'CREATE', before: null },
+    { ...older, version: 11, action: 'RULE', after: { ...limits, rules: [{ ...rule, notifyRecovery: false }] } },
+    ...Array.from({ length: 10 }, (_, i) => ({ ...older, version: 10 - i, action: 'UPDATE' as const,
+      after: { ...limits, rules: [{ ...rule, label: 'Older label', percentLimit: 9 }] } })),
+  ]);
+  expect(result.days.map(([day, rows]) => [day, rows.length])).toEqual([['2026-12-02', 1], ['2026-12-01', 13]]);
+  expect(result.live).toBe(1);
+  expect(result.saved).toBe(13);
+  expect(result.rollbacks).toEqual([row]);
+  expect(result.ranking.map(e => [e.key, e.versions.length])).toEqual([['MARKET/cup', 11], ['marketPercent', 1]]);
+  expect(result.ranking[0]?.label).toContain('Cup');
+  expect(historyAnalytics([]).days).toHaveLength(0);
 });

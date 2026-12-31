@@ -1,3 +1,4 @@
+import { actions } from './versionActions';
 import { criteria, VersionLibrary, type useLibrary } from './VersionLibrary';
 import type { Annotation } from './VersionAnnotation';
 import { useEffect, useState } from 'react';
@@ -7,11 +8,6 @@ import { date, useRead } from './read';
 import { downloadCsv } from './downloadCsv';
 import { snapshotLabel, versionCsv, versionDiff, type Version } from './versionDiff';
 
-export const actions = {
-  DEFAULTS: 'Defaults changed', RULE: 'Rule saved', REMOVE_RULE: 'Rule removed',
-  BATCH: 'Limits applied', CREATE: 'Profile created', UPDATE: 'Profile updated',
-  DELETE: 'Profile deleted', ROLLBACK: 'Rollback',
-};
 export type Change = Version & {
   annotation: Annotation; action: keyof typeof actions; profileId: string | null; sourceVersion: number | null; sourceSide: string | null;
 };

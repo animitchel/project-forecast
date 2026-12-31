@@ -584,3 +584,24 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Select up to 50 distinct versions across pages. Add or remove normalised tags atomically. Preserve bookmarks and notes. Reject stale revisions, foreign selections and tag overflow without partial changes.
 - Download the applied search across pages as a spreadsheet-safe CSV with version, UTC time, target, action, rollback source and setting changes. Exclude notes, tags, search text, collection names and trader IDs. Refuse empty or oversized reports with guidance to refine searches above 1,000 versions.
 - Verify access control, persistence, duplicate handling, membership isolation, stale batches, filtered reports, keyboard and mobile layouts. Changes must not append versions or alter trading, alerts or settings.
+
+### Phase 4.28 filtered risk history analytics acceptance criteria
+
+- On demand, analyse all versions matching the applied history search, including collection and annotation filters, independently of page and bulk selection. Respect the existing 1,000-version limit and show empty, loading, error and retry states.
+- Show counts for live and saved changes, active Lagos days and rollbacks. Show daily activity with a selectable day and drill down to versions, action, target and rollback source. Include active dates only.
+- Rank threshold edits by stable default or rule key, at most once per version. Exclude profile creation, deletion, missing snapshots, label changes and notification-only changes from threshold rankings. Include changes to zero and returns to inherited thresholds.
+- Use a read-only snapshot. Hide stale results on filter change or failed refresh. Verify cross-page counts, Lagos midnight, ranking, rollback attribution, privacy, keyboard access and mobile layout.
+
+### Phase 4.29 risk library management acceptance criteria
+
+- Rename an owned saved filter or collection without changing its ID, criteria, members or references. Reject stale names, blank names and case-insensitive conflicts within each type.
+- Duplicate under a distinct name within the existing limits. Copy filter criteria including collection links. Copy collection membership at save time into an independent collection. Do not copy annotations or settings.
+- Preview saved filter matches and collection members before applying or editing. Page through newest-first version numbers, actions, timestamps and targets. Identify already selected versions. Handle empty results and failures without leaking notes, tags or stale rows.
+- Verify ownership, CSRF, atomic duplication, name conflicts, independent membership, paging, keyboard and narrow layouts. Preserve the applied search, comparison picks, settings and version history.
+
+### Phase 4.30 bulk change review and undo acceptance criteria
+
+- Preview adding or removing tags or collection membership for up to 50 owned versions. Show the target and operation, individual before and after values, unchanged rows and tag overflows. Preview and cancellation leave library data unchanged.
+- Require explicit confirmation. Recompute the preview server-side and reject stale or altered plans, duplicate selections, foreign IDs and over-limit batches atomically. Skip unchanged rows and preserve annotations unrelated to the requested edit.
+- Keep one private undo for the latest effective bulk action across reloads. Show the reverse differences and require confirmation. Restore only rows actually changed, preserving tag order, bookmarks, notes and other memberships. Reject stale or repeated undo. Deleting the target collection invalidates its undo.
+- Verify access checks, CSRF, all-or-nothing writes, preview cancellation, mixed membership, stale edits, replay protection, keyboard navigation and mobile layout. Do not change risk settings, alerts, trading state or the version timeline.

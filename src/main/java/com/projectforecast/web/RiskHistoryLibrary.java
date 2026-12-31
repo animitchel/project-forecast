@@ -1,14 +1,10 @@
 package com.projectforecast.web;
 
 import java.security.Principal;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 
 import com.projectforecast.web.PortfolioRiskApi.Limits;
-import com.projectforecast.web.RiskVersions.Annotation;
 import com.projectforecast.web.RiskVersions.Search;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -27,8 +23,10 @@ class RiskHistoryLibrary {
     private final JdbcClient db;
     private final PortfolioRiskApi risk;
     private final RiskVersions versions;
+    private final RiskBulk bulk;
 
-    RiskHistoryLibrary(JdbcClient db, PortfolioRiskApi risk, RiskVersions versions) {
+    RiskHistoryLibrary(JdbcClient db, PortfolioRiskApi risk, RiskVersions versions, RiskBulk bulk) {
+        this.bulk = bulk;
         this.db = db;
         this.risk = risk;
         this.versions = versions;
@@ -36,7 +34,7 @@ class RiskHistoryLibrary {
 
     record Collection(UUID id, String name, long count) {}
     record Saved(UUID id, String name, Search criteria) {}
-    record Library(List<Collection> collections, List<Saved> filters) {}
+    record Library(List<Collection> collections, List<Saved> filters, RiskBulk.Undo undo) {}
     record Create(String name, Search criteria) {}
     record Pick(UUID id, Long revision) {}
     record Batch(List<Pick> picks, UUID collection, String tags, Boolean remove) {}
@@ -56,14 +54,13 @@ class RiskHistoryLibrary {
         var filters = db.sql("select id,name,criteria from risk_history_filter where trader_id=:actor order by lower(name)")
                 .param("actor", actor).query((r, i) -> new Saved(r.getObject(1, UUID.class), r.getString(2),
                         JSON.readValue(r.getString(3), Search.class))).list();
-        return new Library(collections, filters);
+        return new Library(collections, filters, bulk.latest(actor));
     }
 
     // Serialize library quotas and membership changes without creating exposure settings.
     private String writer(Principal user) {
         var actor = risk.actor(user);
-        db.sql("select pg_advisory_xact_lock(hashtextextended(:actor, 427))")
-                .param("actor", actor).query((rs, i) -> true).single();
+        versions.lockLibrary(actor);
         return actor;
     }
 
@@ -76,11 +73,17 @@ class RiskHistoryLibrary {
     @PostMapping("/library")
     @Transactional
     UUID create(Principal user, @RequestBody Create input) {
-        var actor = writer(user);
-        String name = input.name() == null ? "" : input.name().strip();
+        return insert(writer(user), validName(input.name()), input.criteria());
+    }
+
+    private static String validName(String raw) {
+        String name = raw == null ? "" : raw.strip();
         if (name.isEmpty() || name.length() > 60 || name.codePoints().anyMatch(Character::isISOControl))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        var filter = input.criteria();
+        return name;
+    }
+
+    private UUID insert(String actor, String name, Search filter) {
         if (filter != null) {
             if (filter.before() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             if (filter.collection() != null) requireCollection(actor, filter.collection());
@@ -101,6 +104,65 @@ class RiskHistoryLibrary {
         return id;
     }
 
+    record Edit(String operation, String expectedName, String name) {}
+    record Member(long version, java.time.Instant recordedAt, String action, String profileName) {}
+    record Preview(List<Member> members, Long nextBefore) {}
+    private record Source(String name, Search criteria) {}
+
+    private Source source(String actor, String kind, UUID id) {
+        String sql = switch (kind) {
+            case "collection" -> "select name,null from risk_history_collection where trader_id=:actor and id=:id";
+            case "filter" -> "select name,criteria from risk_history_filter where trader_id=:actor and id=:id";
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        };
+        return db.sql(sql).param("actor", actor).param("id", id).query((r, i) ->
+                new Source(r.getString(1), r.getString(2) == null ? null : JSON.readValue(r.getString(2), Search.class)))
+                .optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @GetMapping("/library/{kind}/{id}/preview")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    Preview preview(Principal user, @PathVariable String kind, @PathVariable UUID id,
+                    @RequestParam(required = false) Long before) {
+        String actor = risk.actor(user);
+        var f = source(actor, kind, id).criteria();
+        var query = f == null
+                ? new Search("", "", "", null, null, before, null, null, null, null, id)
+                : new Search(f.text(), f.target(), f.action(), f.from(), f.to(), before,
+                        f.bookmarked(), f.hasNote(), f.tags(), f.matchAll(), f.collection());
+        var page = versions.search(actor, query);
+        return new Preview(page.changes().stream().map(c ->
+                new Member(c.version(), c.recordedAt(), c.action(), c.profileName())).toList(), page.nextBefore());
+    }
+
+    @PostMapping("/library/{kind}/{id}/manage")
+    @Transactional
+    UUID manage(Principal user, @PathVariable String kind, @PathVariable UUID id, @RequestBody Edit edit) {
+        String actor = writer(user);
+        var original = source(actor, kind, id);
+        if (!original.name().equals(edit.expectedName())) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        String name = validName(edit.name());
+        if ("duplicate".equals(edit.operation())) {
+            UUID copy = insert(actor, name, original.criteria());
+            if ("collection".equals(kind)) {
+                db.sql("""
+                        insert into risk_history_member(trader_id,collection_id,version)
+                        select trader_id,:copy,version from risk_history_member
+                        where trader_id=:actor and collection_id=:id
+                        """).param("copy", copy).param("actor", actor).param("id", id).update();
+            }
+            return copy;
+        }
+        if (!"rename".equals(edit.operation())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        String table = "collection".equals(kind) ? "risk_history_collection" : "risk_history_filter";
+        int updated = db.sql("""
+                update %s set name=:name where trader_id=:actor and id=:id
+                and not exists (select 1 from %s where trader_id=:actor and id<>:id and lower(name)=lower(:name))
+                """.formatted(table, table)).param("name", name).param("actor", actor).param("id", id).update();
+        if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        return id;
+    }
+
     @PostMapping("/library/{kind}/{id}/delete")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
@@ -114,45 +176,32 @@ class RiskHistoryLibrary {
             case "filter" -> "delete from risk_history_filter where trader_id=:actor and id=:id";
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         };
+        if ("collection".equals(kind)) db.sql("""
+                update risk_history_undo set id=gen_random_uuid(),collection_id=null,changes=null
+                where trader_id=:actor and collection_id=:id
+                """).param("actor", actor).param("id", id).update();
         if (db.sql(sql).param("actor", actor).param("id", id).update() != 1)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    @PostMapping("/bulk/preview")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    RiskBulk.Plan review(Principal user, @RequestBody Batch batch) {
+        return bulk.plan(risk.actor(user), batch);
     }
 
     @PostMapping("/bulk")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
-    void bulk(Principal user, @RequestBody Batch batch) {
-        var actor = writer(user);
-        var picks = batch.picks();
-        if (batch.remove() == null || picks == null || picks.isEmpty() || picks.size() > 50 ||
-                picks.stream().anyMatch(p -> p == null || p.id() == null || p.revision() == null || p.revision() < 0) ||
-                picks.stream().map(Pick::id).distinct().count() != picks.size())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        var tags = RiskVersions.tags(batch.tags());
-        if ((batch.collection() == null) == tags.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        if (batch.collection() != null) requireCollection(actor, batch.collection());
-        for (var pick : picks.stream().sorted(Comparator.comparing(Pick::id)).toList()) {
-            var change = versions.find(actor, pick.id());
-            if (batch.collection() != null) {
-                db.sql(batch.remove() ? """
-                        delete from risk_history_member where trader_id=:actor and collection_id=:id and version=:version
-                        """ : """
-                        insert into risk_history_member(trader_id,collection_id,version)
-                        values (:actor,:id,:version) on conflict do nothing
-                        """).param("actor", actor).param("id", batch.collection()).param("version", change.version()).update();
-                continue;
-            }
-            var old = change.annotation();
-            if (!old.revision().equals(pick.revision())) throw new ResponseStatusException(HttpStatus.CONFLICT);
-            var updated = new LinkedHashSet<String>();
-            if (!old.tags().isEmpty()) updated.addAll(Arrays.asList(old.tags().split(",")));
-            var requested = Arrays.asList(tags.split(","));
-            if (batch.remove()) updated.removeAll(requested);
-            else updated.addAll(requested);
-            String next = String.join(",", updated);
-            if (!old.tags().equals(next)) versions.annotate(actor, pick.id(),
-                    new Annotation(old.revision(), old.bookmarked(), old.note(), next));
-        }
+    void confirm(Principal user, @RequestBody RiskBulk.Plan reviewed) {
+        bulk.confirm(writer(user), reviewed);
+    }
+
+    @PostMapping("/bulk/undo/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void undo(Principal user, @PathVariable UUID id) {
+        bulk.undo(writer(user), id);
     }
 
     @PostMapping("/report")

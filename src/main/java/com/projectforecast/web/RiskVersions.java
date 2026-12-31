@@ -87,6 +87,11 @@ class RiskVersions {
         return String.join(",", items);
     }
 
+    void lockLibrary(String actor) {
+        db.sql("select pg_advisory_xact_lock(hashtextextended(:actor, 427))")
+                .param("actor", actor).query((rs, i) -> true).single();
+    }
+
     void annotate(String actor, UUID id, Annotation input) {
         if (input.revision() == null || input.revision() < 0 || input.bookmarked() == null
                 || input.note() == null || input.tags() == null || input.note().length() > 1000

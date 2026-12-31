@@ -1,3 +1,5 @@
+import { BulkReview, type Plan, type Undo } from './BulkReview';
+import { LibraryItem, type Item, type Kind, type Operation } from './LibraryItem';
 import { useState } from 'react';
 import { ApiError, post } from './api';
 import { downloadCsv } from './downloadCsv';
@@ -12,7 +14,7 @@ export function criteria(f: Filters) {
 }
 
 type Saved = { id: string; name: string; criteria: ReturnType<typeof criteria> };
-type Library = { filters: Saved[]; collections: { id: string; name: string; count: number }[] };
+type Library = { undo: Undo | null; filters: Saved[]; collections: { id: string; name: string; count: number }[] };
 type Picked = { id: string; revision: number; version: number };
 const root = '/portfolio/risk/versions';
 
@@ -24,7 +26,7 @@ export function useLibrary() {
     set(old => old.some(p => p.id === c.id) ? old.filter(p => p.id !== c.id)
       : [...old, { id: c.id, revision: c.annotation.revision, version: c.version }]);
   }
-  return { ...library, selected, toggle, clear: () => set([]), refresh: () => reload(n => n + 1) };
+  return { ...library, revision, selected, toggle, clear: () => set([]), refresh: () => reload(n => n + 1) };
 }
 
 type Props = {
@@ -38,6 +40,7 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
   const [tags, change] = useState('');
   const [message, tell] = useState('');
   const [busy, wait] = useState(false);
+  const [review, show] = useState<Plan | Undo>();
   const selected = library.selected;
   const data = library.value;
   if (library.error) return <p role="alert">Library unavailable. <button onClick={library.refresh}>Retry library</button></p>;
@@ -79,7 +82,21 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
       return isFilter ? 'Filter saved.' : 'Collection created.';
     }, 'Choose a unique name. You can keep 20 saved filters and 20 collections.');
   }
-  function remove(kind: 'collection' | 'filter', item: { id: string; name: string }) {
+  function manage(kind: Kind, item: Item, operation: Operation, name: string) {
+    void run(async () => {
+      const id = await post<string>(root + '/library/' + kind + '/' + item.id + '/manage',
+        { operation, name, expectedName: item.name });
+      if (kind === 'filter') choose(id);
+      else pick(id);
+      library.refresh();
+      return operation === 'rename' ? 'Renamed to ' + name + '.' : 'Created copy ' + name + '.';
+    }, 'Check for a newer name, a duplicate name or the 20-item limit.');
+  }
+  function controls(kind: Kind, item: Item) {
+    return <LibraryItem key={item.id + ':' + item.name} item={item} kind={kind} revision={library.revision}
+      selected={selected.map(p => p.version)} manage={manage} />;
+  }
+  function remove(kind: Kind, item: Item) {
     if (!window.confirm('Delete ' + kind + ' “' + item.name + '”? All versions will be kept.')) return;
     void run(async () => {
       await post(root + '/library/' + kind + '/' + item.id + '/delete');
@@ -93,13 +110,29 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
   }
   function bulk(membership: boolean, remove: boolean) {
     void run(async () => {
-      await post(root + '/bulk', { picks: selected.map(({ id, revision }) => ({ id, revision })),
-        collection: membership ? collection : null, tags: membership ? null : tags, remove });
+      const plan = await post<Plan>(root + '/bulk/preview', {
+        picks: selected.map(({ id, revision }) => ({ id, revision })),
+        collection: membership ? collection : null, tags: membership ? null : tags, remove,
+      });
+      show(plan);
+      return '';
+    }, 'An annotation changed. Clear and reselect versions before editing tags again.');
+  }
+  function confirm(reviewed: Plan | Undo) {
+    void run(async () => {
+      const undo = 'id' in reviewed;
+      try {
+        if (undo) await post(root + '/bulk/undo/' + reviewed.id);
+        else await post(root + '/bulk', reviewed);
+      } finally {
+        show(undefined);
+      }
       library.clear();
       library.refresh();
       refresh();
-      return 'Processed ' + selected.length + (selected.length === 1 ? ' selected version.' : ' selected versions.');
-    }, 'An annotation changed. Clear and reselect versions before editing tags again.');
+      const count = reviewed.rows.filter(r => r.before !== r.after).length;
+      return (undo ? 'Restored ' : 'Updated ') + count + (count === 1 ? ' version.' : ' versions.');
+    }, 'Library changed. Review the latest versions before trying again.');
   }
   async function report() {
     const rows = await post<ReportRow[]>(root + '/report', filters ? criteria(filters) : {});
@@ -112,6 +145,7 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
       <summary>Saved filters and collections · {selected.length} selected</summary>
       <fieldset disabled={busy}>
         <legend>Private library</legend>
+        {data.undo && <button onClick={() => show(data.undo!)}>Undo last bulk change</button>}
         <label>New filter or collection name<input maxLength={60} value={name} onChange={e => rename(e.target.value)} /></label>
         <div className="list-pills">
           <button disabled={!name.trim() || !filters} onClick={() => create(true)}>Save applied filter</button>
@@ -126,6 +160,7 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
           <button disabled={!filter} onClick={() => filter && load(filter)}>Apply saved filter</button>
           <button disabled={!filter} onClick={() => filter && remove('filter', filter)}>Delete saved filter</button>
         </div>
+        {filter && controls('filter', filter)}
         <label>Manage collection<select value={collection} onChange={e => pick(e.target.value)}>
           <option value="">Choose a collection</option>
           {data.collections.map(c => <option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}
@@ -135,6 +170,8 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
           <button disabled={!group || !selected.length} onClick={() => bulk(true, true)}>Remove from collection</button>
           <button disabled={!group} onClick={() => group && remove('collection', group)}>Delete collection</button>
         </div>
+        {group && controls('collection', group)}
+        <p className="muted">Review each change before confirming. Only the last bulk change can be undone.</p>
         <p>Select up to 50 versions across pages. {selected.length > 0 && 'Selected versions · ' + selected.map(p => p.version).join(', ')}</p>
         <label>Bulk tags<input maxLength={512} placeholder="Comma-separated tags" value={tags} onChange={e => change(e.target.value)} /></label>
         <div className="list-pills">
@@ -148,5 +185,6 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
     <p className="muted">All pages of the applied search, up to 1,000 versions. Includes settings and profile names.
       Excludes notes, tags and collection names.</p>
     <p role="status">{message}</p>
+    {review && <BulkReview review={review} busy={busy} cancel={() => show(undefined)} confirm={() => confirm(review)} />}
   </div>;
 }
