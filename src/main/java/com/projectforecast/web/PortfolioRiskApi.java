@@ -1,6 +1,9 @@
 package com.projectforecast.web;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.Instant;
@@ -35,7 +38,10 @@ class PortfolioRiskApi {
     private final Clock clock;
     private final ExchangeReadModel reads;
 
-    PortfolioRiskApi(JdbcClient db, Clock clock, ExchangeReadModel reads) {
+    private final ExposureMonitor monitor;
+
+    PortfolioRiskApi(JdbcClient db, Clock clock, ExchangeReadModel reads, ExposureMonitor monitor) {
+        this.monitor = monitor;
         this.db = db;
         this.clock = clock;
         this.reads = reads;
@@ -60,7 +66,10 @@ class PortfolioRiskApi {
                 .param("actor", actor(user)).query(Limits.class).optional().orElse(new Limits(0, 0, 0));
     }
 
-    record RiskDay(LocalDate day, String directional, String largestMarket, String largestCategory) {}
+    record MarketNet(String marketId, String question, String category, String net) {}
+    record RiskDay(LocalDate day, String directional, String largestMarket, String largestCategory,
+                   List<MarketNet> markets) {}
+    private record Change(LocalDate day, String marketId, String question, String category, BigInteger delta) {}
     record Report(Instant asOf, List<ExchangeReadModel.Position> positions, Limits limits,
                   List<Scenario> scenarios, List<RiskDay> history) {}
 
@@ -81,7 +90,7 @@ class PortfolioRiskApi {
     // Each entry changes YES minus NO. Minting and merging change both equally.
     private List<RiskDay> history(String actor, Instant now) {
         LocalDate today = now.atZone(ZoneId.of("Africa/Lagos")).toLocalDate();
-        return db.sql("""
+        var changes = db.sql("""
                 with events as (
                     select o.market_id, c.accepted_at as event_time,
                         case when (o.side='BUY') = (o.outcome='YES') then f.quantity else -f.quantity end as delta
@@ -98,23 +107,40 @@ class PortfolioRiskApi {
                     select market_id, greatest(cast(:start as date),
                         cast(event_time at time zone 'Africa/Lagos' as date)) as day, sum(delta) as delta
                     from events where event_time <= :now group by 1,2
-                ), calendar as (
-                    select cast(:today as date) - n as day from generate_series(0,29) as n
-                ), holdings as (
-                    select d.day, m.category,
-                        abs(sum(coalesce(e.delta,0)) over (partition by m.id order by d.day)) as amount
-                    from (select market_id, min(day) as first_day from daily group by market_id) f
-                    join market m on m.id=f.market_id and not m.pilot_only
-                    join calendar d on d.day>=f.first_day
-                    left join daily e on e.market_id=m.id and e.day=d.day
-                ), categories as (
-                    select day, category, sum(amount) as amount, max(amount) as largest
-                    from holdings group by day, category
                 )
-                select day, cast(sum(amount) as text) as directional, cast(max(largest) as text) as largest_market,
-                    cast(max(amount) as text) as largest_category from categories group by day order by day
-                """).param("actor", actor).param("today", today).param("start", today.minusDays(29))
-                .param("now", now.atOffset(java.time.ZoneOffset.UTC)).query(RiskDay.class).list();
+                select d.day, m.id as market_id, m.question, m.category, d.delta
+                from daily d join market m on m.id=d.market_id and not m.pilot_only
+                order by d.day, m.id
+                """).param("actor", actor).param("start", today.minusDays(29))
+                .param("now", now.atOffset(java.time.ZoneOffset.UTC)).query(Change.class).list();
+        if (changes.isEmpty()) return List.of();
+
+        // The first day includes all earlier events. Keep only open directional positions.
+        var holdings = new LinkedHashMap<String, MarketNet>();
+        var days = new ArrayList<RiskDay>();
+        int index = 0;
+        for (var day = changes.getFirst().day(); !day.isAfter(today); day = day.plusDays(1)) {
+            while (index < changes.size() && changes.get(index).day().equals(day)) {
+                var change = changes.get(index++);
+                var previous = holdings.get(change.marketId());
+                var net = previous == null ? change.delta() : new BigInteger(previous.net()).add(change.delta());
+                if (net.signum() == 0) holdings.remove(change.marketId());
+                else holdings.put(change.marketId(), new MarketNet(change.marketId(), change.question(),
+                        change.category(), net.toString()));
+            }
+            var categories = new HashMap<String, BigInteger>();
+            var total = BigInteger.ZERO;
+            var largest = BigInteger.ZERO;
+            for (var holding : holdings.values()) {
+                var amount = new BigInteger(holding.net()).abs();
+                total = total.add(amount);
+                largest = largest.max(amount);
+                categories.merge(holding.category(), amount, BigInteger::add);
+            }
+            var top = categories.values().stream().reduce(BigInteger.ZERO, BigInteger::max);
+            days.add(new RiskDay(day, total.toString(), largest.toString(), top.toString(), List.copyOf(holdings.values())));
+        }
+        return days;
     }
 
     private static int limit(BigDecimal n, int max) {
@@ -137,7 +163,46 @@ class PortfolioRiskApi {
                     category_percent=excluded.category_percent, total_shares=excluded.total_shares
                 """).param("actor", actor).param("market", limits.marketPercent())
                 .param("category", limits.categoryPercent()).param("total", limits.totalShares()).update();
+        monitor.check(new ExposureMonitor.Settings(actor, limits.marketPercent(), limits.categoryPercent(), limits.totalShares()));
         return limits;
+    }
+
+    record Breach(UUID id, String scope, String label, int threshold, String amount, String total,
+                  Instant detectedAt, Instant acknowledgedAt, Instant endedAt, String reason,
+                  String endAmount, String endTotal, Instant recoveryAckAt) {}
+
+    @GetMapping("/breaches")
+    List<Breach> breaches(Principal user) {
+        return db.sql("""
+                select id, scope, label, threshold, amount::text, total::text, detected_at, acknowledged_at,
+                       ended_at, reason, end_amount::text, end_total::text, recovery_ack_at
+                from (select b.*, row_number() over (partition by ended_at is null order by ended_at desc, id) as n
+                      from exposure_breach b where trader_id=:actor) history
+                where ended_at is null or n<=50 or (reason='RECOVERED' and recovery_ack_at is null)
+                order by ended_at is null desc, coalesce(ended_at,detected_at) desc, id
+                """).param("actor", actor(user)).query(Breach.class).list();
+    }
+
+    @PostMapping("/breaches/{id}/{event}/acknowledge")
+    @Transactional
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    void acknowledge(Principal user, @PathVariable UUID id, @PathVariable String event) {
+        String actor = actor(user);
+        String sql = switch (event) {
+            case "breach" -> """
+                    update exposure_breach set acknowledged_at=coalesce(acknowledged_at,:now)
+                    where trader_id=:actor and id=:id and (ended_at is null or acknowledged_at is not null)
+                    """;
+            case "recovery" -> """
+                    update exposure_breach set recovery_ack_at=coalesce(recovery_ack_at,:now)
+                    where trader_id=:actor and id=:id and reason='RECOVERED'
+                    """;
+            default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        };
+        if (db.sql(sql).param("actor", actor).param("id", id)
+                .param("now", clock.instant().atOffset(java.time.ZoneOffset.UTC)).update() == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 
     @GetMapping("/scenarios")

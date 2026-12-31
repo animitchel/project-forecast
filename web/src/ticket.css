@@ -53,3 +53,12 @@ html:has(.order-sheet[open]) { overflow: hidden; }
   .order-sheet[open] { animation: open-ticket 160ms ease-out; }
   @keyframes open-ticket { from { transform: translateY(1.5rem); } }
 }
+
+/* Keep confirmation within the review, so scrolling back to the inputs uncovers them. */
+.order-sheet .order-confirm {
+  position: sticky;
+  bottom: 0;
+  padding-block: .5rem max(.5rem, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}

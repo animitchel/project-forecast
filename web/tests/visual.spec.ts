@@ -190,11 +190,22 @@ test('a portfolio interruption clears review and never submits the draft on reco
   await price.press('Enter');
   await expect(place).toBeEnabled();
 
+  const preview = page.getByRole('region', { name: 'Pre-trade risk preview' });
+  await expect(preview).toBeVisible();
+  await price.fill('21');
+  await expect(preview).toHaveCount(0);
+  await price.fill('20');
+  await price.press('Enter');
+  await page.route('**/api/portfolio/risk', route => route.fulfill({ status: 503, json: {} }));
+  await expect(preview).toContainText('Personal limits unavailable', { timeout: 12000 });
+  await expect(place).toBeEnabled();
+  await page.unroute('**/api/portfolio/risk');
   const portfolio = '**/api/portfolio';
   await page.route(portfolio, route => route.fulfill({ status: 503, json: {} }));
   await expect(page.getByRole('alert')).toContainText('Current portfolio unavailable', { timeout: 12_000 });
   await expect(page.getByTestId('available')).toHaveCount(0);
   await expect(place).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
   await expect(review).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Submit pair action' })).toBeDisabled();
   await page.unroute(portfolio);

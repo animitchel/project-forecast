@@ -1,6 +1,7 @@
+import { changesCsv, compareExposure } from '../src/riskChanges';
 import { stressCases, evaluate, riskCsv, weight } from '../src/riskReview';
 import { test, expect } from '@playwright/test';
-import { exposure, payouts, simulate, diversity, warnings } from '../src/exposure';
+import { exposure, payouts, simulate, diversity, warnings, projectFill, limitWarnings } from '../src/exposure';
 import type { Position } from '../src/api';
 
 const yes: Position = { marketId: 'cup', question: 'Cup?', category: 'SPORTS', outcome: 'YES',
@@ -69,7 +70,7 @@ test('stress cases use independent extremes and preserve choices outside the cat
 test('risk CSV protects spreadsheet cells and distinguishes missing terms and stale scenarios', () => {
   const csv = riskCsv({ asOf: '2026-01-01T00:00:00Z', limits: { marketPercent: 0, categoryPercent: 0, totalShares: 5 },
     positions: [yes, { ...yes, marketId: 'other', question: '=1', voidPayout: null }],
-    history: [{ day: '2026-01-01', directional: '10', largestMarket: '5', largestCategory: '10' }],
+    history: [{ markets: [], day: '2026-01-01', directional: '10', largestMarket: '5', largestCategory: '10' }],
     scenarios: [{ name: 'Old', id: 'old', choices: { other: 'YES' } }] });
   expect(csv).toContain("'=1");
   expect(csv).toContain('Missing terms');
@@ -77,4 +78,59 @@ test('risk CSV protects spreadsheet cells and distinguishes missing terms and st
   expect(csv).toContain('"Lowest payouts","0","-250","1"');
   expect(csv).toContain('"Partial","10","50.0%","100.0%"');
   expect(weight('0', '0')).toBe('—');
+});
+
+test('exposure changes reconcile across side reversals, exits and new positions', () => {
+  const market = (marketId: string, net: string, category = 'SPORTS') =>
+    ({ marketId, question: '=' + marketId, net, category });
+  const big = '9007199254740993';
+  const from = { day: '2026-01-01', directional: '9007199254740995', largestMarket: big,
+    largestCategory: big, markets: [market('old', big), market('flip', '-2', 'POLITICS')] };
+  const to = { day: '2026-01-03', directional: '9', largestMarket: '4', largestCategory: '7',
+    markets: [market('flip', '2', 'POLITICS'), market('first', '4'), market('second', '-3')] };
+  const data = compareExposure(from, to);
+  expect(data).toMatchObject({ increases: 7n, decreases: BigInt(big), net: -9007199254740986n });
+  for (const rows of [data.markets, data.categories]) {
+    expect(rows.reduce((sum, r) => sum + r.change, 0n)).toBe(BigInt(to.directional) - BigInt(from.directional));
+  }
+  expect(data.categories[0]).toMatchObject({ category: 'SPORTS', after: 7n });
+  expect(data.markets.at(-1)).toMatchObject({ fromSide: 'NO', toSide: 'YES', change: 0n });
+  const csv = changesCsv(data, true);
+  expect(csv).toContain('"2026-01-01","2026-01-03","Partial"');
+  expect(csv).toContain("'=flip");
+  expect(changesCsv(data, false)).toContain('"Day end"');
+});
+
+const cup = { id: yes.marketId, category: yes.category, question: yes.question };
+
+test('buy projections pair then reverse exposure, preserving reservations and exact large quantities', () => {
+  const buy = { market: cup, side: 'BUY', outcome: 'NO' } as const;
+  const held = [{ ...yes }];
+  expect(projectFill(held, buy, 5)).toMatchObject({ total: 0n, pairs: 5n, reserved: 2n });
+  const reversed = projectFill(held, buy, 7)!;
+  expect(reversed.rows[0]).toMatchObject({ yes: 5n, no: 7n, directional: 2n });
+  expect(held).toEqual([yes]);
+  const large = [{ ...yes, available: Number.MAX_SAFE_INTEGER }];
+  expect(projectFill(large, { ...buy, outcome: 'YES' }, 10)?.total).toBe(9007199254741003n);
+  expect(projectFill(held, buy, 1.5)).toBeNull();
+});
+
+test('sell projections unpair holdings and cannot spend reserved shares', () => {
+  const sell = { market: cup, side: 'SELL', outcome: 'NO' } as const;
+  const held: Position[] = [yes, { ...yes, outcome: 'NO' }];
+  expect(projectFill(held, sell, 3)).toMatchObject({ total: 3n, pairs: 2n, reserved: 4n });
+  expect(projectFill(held, sell, 4)).toBeNull();
+  expect(projectFill([yes], sell, 1)).toBeNull();
+  expect(held[1]?.available).toBe(3);
+});
+
+test('limits track unaffected markets by ID when the portfolio denominator changes', () => {
+  const held = [yes, { ...yes, marketId: 'second', category: 'ECONOMICS' }];
+  const limits = { marketPercent: 100, categoryPercent: 50, totalShares: 10 };
+  const current = exposure(held)!;
+  const projected = projectFill(held, { market: cup, side: 'BUY', outcome: 'NO' }, 5)!;
+  expect([...limitWarnings(current, limits).keys()]).toEqual(['total', 'category/SPORTS', 'category/ECONOMICS']);
+  expect([...limitWarnings(projected, limits).keys()]).toEqual(['category/ECONOMICS', 'market/second']);
+  expect(diversity([...current.categories.values()])?.effective).toBe('2.00');
+  expect(diversity([...projected.categories.values()])?.effective).toBe('1.00');
 });

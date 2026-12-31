@@ -274,7 +274,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await expect(trader.getByRole('link', { name: 'Nigeria' })).toHaveCount(0);
     expect((await trader.request.get('/api/discovery')).status()).toBe(403);
     expect((await operator.request.get('/api/discovery')).status()).toBe(403);
-    for (const path of ['/api/portfolio/risk', '/api/portfolio/risk/scenarios', '/api/portfolio/risk/history', '/api/portfolio/risk/report', '/api/notifications', '/api/notifications/history?market=fictional-final', '/api/notifications/report', '/api/notifications/layout', '/api/discovery/news', '/api/staff/news', '/api/markets/fictional-final/trends', '/api/discovery/profiles', '/api/discovery/discussion/afcon-27', '/api/staff/discussions']) {
+    for (const path of ['/api/portfolio/risk', '/api/portfolio/risk/scenarios', '/api/portfolio/risk/history', '/api/portfolio/risk/breaches', '/api/portfolio/risk/report', '/api/notifications', '/api/notifications/history?market=fictional-final', '/api/notifications/report', '/api/notifications/layout', '/api/discovery/news', '/api/staff/news', '/api/markets/fictional-final/trends', '/api/discovery/profiles', '/api/discovery/discussion/afcon-27', '/api/staff/discussions']) {
       expect((await trader.request.get(path)).status()).toBe(403);
       expect((await operator.request.get(path)).status()).toBe(403);
     }
@@ -328,6 +328,7 @@ test('rehearses mobile invitation, pilot trading pause, support and session reco
     await trader.keyboard.press('Enter');
     const summary = trader.getByRole('group', { name: 'Review your order' });
     await expect(summary).toBeFocused();
+    await expect(summary.locator('.order-risk')).toHaveCount(0);
     await trader.keyboard.press('Enter');
     await expect(summary).toBeFocused();
     await trader.keyboard.press('Tab');

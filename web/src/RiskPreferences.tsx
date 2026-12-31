@@ -1,3 +1,4 @@
+import { BreachHistory, pendingEvent, type Breach } from './BreachHistory';
 import { StressTest } from './RiskTools';
 import { compatible, type Saved, type ScenarioMarket } from './riskReview';
 import { useState } from 'react';
@@ -16,9 +17,12 @@ const fields = [
 export function useRiskLimits(enabled: boolean, portfolio?: Portfolio) {
   const [revision, reload] = useState(0);
   const result = useRead<Limits>(enabled ? root : undefined, revision);
+  const history = useRead<Breach[]>(enabled && portfolio ? root + '/breaches' : undefined, revision);
+  const breaches = history.error ? undefined : history.value;
   const limits = result.error ? undefined : result.value;
   const analysis = enabled && portfolio ? exposure(portfolio.positions) : null;
-  return { limits, analysis, error: result.error, active: analysis && limits ? warnings(analysis, limits) : [],
+  return { breaches, pending: breaches?.filter(pendingEvent) ?? [], breachError: history.error,
+    limits, analysis, error: result.error, active: analysis && limits ? warnings(analysis, limits) : [],
     refresh: () => reload(n => n + 1) };
 }
 export type Risk = ReturnType<typeof useRiskLimits>;
@@ -64,6 +68,7 @@ export function LimitControls({ risk }: { risk: Risk }) {
         <ul>{risk.active.map((message, index) => <li key={index}>{message}</li>)}</ul>
       </>}
     </div>
+    <BreachHistory risk={risk} />
     <details className="alert-controls">
       <summary>Custom exposure limits</summary>
       <p>In-app alerts appear at or above a limit and clear below it. Percentages use all directional shares.

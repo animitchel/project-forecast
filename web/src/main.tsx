@@ -1,3 +1,5 @@
+import { alertSummary, BreachHistory } from './BreachHistory';
+import { OrderRisk } from './OrderRisk';
 import { useRiskLimits, type Risk } from './RiskPreferences';
 import { PortfolioRisk } from './PortfolioRisk';
 import { useWatchTrends } from './WatchDashboard';
@@ -327,8 +329,8 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
       {unreadNews > 0 && !nigeria && !requested && <p className="notice" aria-live="polite">
         <a href="#nigeria/news">Unread news alerts ({unreadNews})</a>
       </p>}
-      {!nigeria && view !== 'portfolio' && !!risk.active.length && <p className="notice" aria-live="polite">
-        <a href="#portfolio">Portfolio risk alerts ({risk.active.length}) · Review exposure</a>
+      {!nigeria && view !== 'portfolio' && !!risk.pending.length && <p className="notice" aria-live="polite">
+        <a href="#portfolio">Portfolio risk alerts · {alertSummary(risk.pending)} · Review exposure</a>
       </p>}
       {portfolio.error && <p className="notice error" role="alert">
         {view === 'portfolio' && snapshot ? 'Showing the last loaded portfolio. Balances and orders may have changed.'
@@ -341,6 +343,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         <button onClick={preferences.reload}>Reload preferences</button></p>}
       {view === 'account' ? (preferences.value ? <Account preferences={preferences} username={session.username} />
         : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <div className="stack inbox-layout">
+          {!pilotAccount && currentPortfolio && route !== '#scores' && <div className="card"><BreachHistory risk={risk} /></div>}
           {route !== '#scores' && <AlertCentre alerts={alerts} pilot={pilotAccount} news={unreadNews} />}
           <ActivityFeed markets={markets.error ? undefined : markets.value} watched={watched}
             history={history} scores={route === '#scores'} />
@@ -373,7 +376,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
             {current && !detail.value && !detail.error && <p>Loading market…</p>}
             {detail.error && <p role="alert" className="error">Quotes may be stale. {detail.error}</p>}
             {detail.value && <MarketPanel trends={!pilotAccount && !detail.error && !markets.error} key={detail.value.market.id} detail={detail.value} submit={submit}
-              portfolio={currentPortfolio}
+              portfolio={currentPortfolio} risk={pilotAccount ? undefined : risk}
               disabled={busy || Boolean(pending) || Boolean(detail.error || markets.error)} />}
             {!pilotAccount && !markets.error && !detail.error && markets.value && detail.value &&
               <RelatedMarkets current={detail.value.market} markets={markets.value} watched={watched} />}
@@ -416,7 +419,8 @@ function BalanceSummary({ portfolio, overview }: { portfolio: Portfolio; overvie
   </div>;
 }
 
-function MarketPanel({ detail, submit, disabled, portfolio, trends }: {
+function MarketPanel({ detail, submit, disabled, portfolio, trends, risk }: {
+  risk?: Risk;
   trends: boolean;
   detail: MarketDetail; submit: Submit; disabled: boolean; portfolio: Portfolio | undefined;
 }) {
@@ -474,7 +478,7 @@ function MarketPanel({ detail, submit, disabled, portfolio, trends }: {
   }, [review, ready]);
 
   useLayoutEffect(() => {
-    if (compact && review) reviewSummary.current?.scrollIntoView({ block: 'nearest' });
+    if (compact && review) reviewSummary.current?.scrollIntoView({ block: 'start' });
   }, [compact, review, lostMatch]);
 
   function reviewOrder(event: FormEvent<HTMLFormElement>) {
@@ -526,18 +530,22 @@ function MarketPanel({ detail, submit, disabled, portfolio, trends }: {
       {estimate && <DepthEstimate estimate={estimate} side={side} />}
       <OrderPreview awaitingPrice={price === '' && validQuantity(quantity)} side={side} outcome={outcome}
         amount={amount} available={available} terms={detail.settlementTerms} unavailableReason={unavailableReason} />
-      {review && amount && <div ref={reviewSummary} id="review-summary" className="notice" tabIndex={-1} role="group" aria-label="Review your order" aria-live="polite">
-        <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
-        <p>{market.question}</p>
-        {lostMatch && <p className="error"><strong>No immediate matches remain at your limit.</strong>
-          {' '}If you place this order now, the entire order may wait for a match.</p>}
-        <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
-          {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
-      </div>}
-      {review
-        ? <button className="primary" type="button" disabled={!canSubmit} onClick={place}
+      {review ? <div className="order-review">
+        {amount && <div ref={reviewSummary} id="review-summary" className="notice" tabIndex={-1} role="group" aria-label="Review your order" aria-live="polite">
+          <strong>{side} {amount.shares} {outcome} at a limit of {amount.limit} credits each</strong>
+          <p>{market.question}</p>
+          {lostMatch && <p className="error"><strong>No immediate matches remain at your limit.</strong>
+            {' '}If you place this order now, the entire order may wait for a match.</p>}
+          <p>{side === 'BUY' ? 'Reserve up to ' + amount.total + ' credits.' : 'Reserve ' + amount.shares + ' shares.'}
+            {' '}The order may fill partially or wait for a match. Check the preview before confirming.</p>
+          {risk && canSubmit && portfolio && <OrderRisk risk={risk} positions={portfolio.positions}
+            order={{ market, side, outcome }} shares={amount.shares} immediate={estimate?.filled} />}
+        </div>}
+        <div className="order-confirm">
+          <button className="primary" type="button" disabled={!canSubmit} onClick={place}
             aria-describedby="order-validation review-summary">Place limit order</button>
-        : <button className="primary" type="submit" disabled={!canSubmit} aria-describedby="order-validation">Review order</button>}
+        </div>
+      </div> : <button className="primary" type="submit" disabled={!canSubmit} aria-describedby="order-validation">Review order</button>}
     </form>
   );
 

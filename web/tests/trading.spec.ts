@@ -22,6 +22,9 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
   });
   try {
     await login(alice, 'alice');
+    await bob.route('**/api/portfolio/risk', route => route.fulfill({
+      json: { totalShares: 2, marketPercent: 0, categoryPercent: 0 },
+    }));
     await login(bob, 'bob');
     await expect(bob.locator('.live-state')).toHaveText('Live');
     expect(frames).toContain('ready');
@@ -71,6 +74,9 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await alice.getByLabel('Quantity', { exact: true }).fill('1');
     await expect(alice.getByText('Minimum proceeds if fully filled')).toBeVisible();
     await alice.getByRole('button', { name: 'Review order' }).click();
+    const sellRisk = alice.getByRole('region', { name: 'Pre-trade risk preview' });
+    await expect(sellRisk).toContainText('0 → 1 NO');
+    await expect(sellRisk).toContainText('Personal exposure limits are off.');
     await alice.getByRole('button', { name: 'Place limit order' }).click();
     await expect(alice.getByRole('status')).toContainText('Resting · 0 of 1 filled.');
     await expect(alice.getByTestId('order-available')).toHaveText('0');
@@ -92,6 +98,16 @@ test('two traders mint, partially fill, cancel and reconcile balances and shares
     await bob.getByLabel('Quantity', { exact: true }).fill('2');
     await expect(bob.getByText('140 credits', { exact: true })).toBeVisible();
     await clickAboveDock(bob.getByRole('button', { name: 'Review order' }));
+    const buyRisk = bob.getByRole('region', { name: 'Pre-trade risk preview' });
+    await expect(buyRisk).toContainText('Full fill · 2 shares');
+    await expect(buyRisk).toContainText('New warning · 2 directional shares · limit 2');
+    await expect(buyRisk).toContainText('Estimated immediate fill · 1 share');
+    await expect(buyRisk).toContainText('No personal limit reached in this projection.');
+    await expect(buyRisk).toContainText('Effective markets— → 1.00');
+    await expect(bob.getByTestId('reserved')).toHaveText('0');
+    await assertAccessible(bob, 'partial and full order impact');
+    await assertReflow(bob);
+    await bob.unroute('**/api/portfolio/risk');
     await clickAboveDock(bob.getByRole('button', { name: 'Place limit order' }));
     await expect(bob.getByRole('status')).toContainText('Partially filled · 1 of 2 filled.');
     await expect(bob.getByRole('status')).toBeFocused();
