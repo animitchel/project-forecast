@@ -24,8 +24,10 @@ class RiskHistoryLibrary {
     private final PortfolioRiskApi risk;
     private final RiskVersions versions;
     private final RiskBulk bulk;
+    private final BulkActivity activity;
 
-    RiskHistoryLibrary(JdbcClient db, PortfolioRiskApi risk, RiskVersions versions, RiskBulk bulk) {
+    RiskHistoryLibrary(JdbcClient db, PortfolioRiskApi risk, RiskVersions versions, RiskBulk bulk, BulkActivity activity) {
+        this.activity = activity;
         this.bulk = bulk;
         this.db = db;
         this.risk = risk;
@@ -135,6 +137,71 @@ class RiskHistoryLibrary {
                 new Member(c.version(), c.recordedAt(), c.action(), c.profileName())).toList(), page.nextBefore());
     }
 
+    record Pair(UUID left, UUID right) {}
+    record Membership(Member member, boolean left, boolean right) {}
+    record Comparison(String leftName, String rightName, List<Membership> rows) {}
+
+    @PostMapping("/library/compare")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    Comparison compare(Principal user, @RequestBody Pair pair) {
+        return comparison(risk.actor(user), pair);
+    }
+
+    private Comparison comparison(String actor, Pair pair) {
+        if (pair == null || pair.left() == null || pair.right() == null || pair.left().equals(pair.right()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var left = source(actor, "collection", pair.left());
+        var right = source(actor, "collection", pair.right());
+        var rows = db.sql("""
+                select c.version,c.recorded_at,c.action,c.profile_name,
+                       bool_or(m.collection_id=:a) as in_a,bool_or(m.collection_id=:b) as in_b
+                from risk_history_member m join risk_settings_change c using (trader_id,version)
+                where m.trader_id=:actor and m.collection_id in (:a,:b)
+                group by c.trader_id,c.version order by c.version desc limit 1001
+                """).param("actor", actor).param("a", pair.left()).param("b", pair.right())
+                .query((r, i) -> new Membership(new Member(r.getLong("version"),
+                        r.getObject("recorded_at", java.time.OffsetDateTime.class).toInstant(),
+                        r.getString("action"), r.getString("profile_name")), r.getBoolean("in_a"), r.getBoolean("in_b")))
+                .list();
+        if (rows.size() > 1000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        return new Comparison(left.name(), right.name(), rows);
+    }
+
+    enum Mode { MERGE, SYNC }
+    record Transfer(Pair pair, Mode mode) {}
+    record Step(long version, boolean source, boolean before, boolean after) {}
+    record TransferPlan(Transfer request, String sourceName, String targetName, List<Step> rows,
+                        UUID generation, boolean replacesUndo) {}
+    record Confirmation(TransferPlan plan, boolean acceptRemovals) {}
+
+    private TransferPlan prepare(String actor, Transfer request) {
+        if (request == null || request.mode() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var snapshot = comparison(actor, request.pair());
+        var rows = snapshot.rows().stream().map(m -> new Step(m.member().version(), m.left(), m.right(),
+                m.left() || (request.mode() == Mode.MERGE && m.right()))).toList();
+        return new TransferPlan(request, snapshot.leftName(), snapshot.rightName(), rows,
+                bulk.generation(actor), bulk.latest(actor) != null);
+    }
+
+    @PostMapping("/library/transfer/preview")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    TransferPlan previewTransfer(Principal user, @RequestBody Transfer request) {
+        return prepare(risk.actor(user), request);
+    }
+
+    @PostMapping("/library/transfer")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void transfer(Principal user, @RequestBody Confirmation input) {
+        String actor = writer(user);
+        if (input.plan() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var plan = prepare(actor, input.plan().request());
+        if (!plan.equals(input.plan())) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (!input.acceptRemovals() && plan.rows().stream().anyMatch(s -> s.before() && !s.after()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        bulk.transfer(actor, plan);
+    }
+
     @PostMapping("/library/{kind}/{id}/manage")
     @Transactional
     UUID manage(Principal user, @PathVariable String kind, @PathVariable UUID id, @RequestBody Edit edit) {
@@ -182,6 +249,13 @@ class RiskHistoryLibrary {
                 """).param("actor", actor).param("id", id).update();
         if (db.sql(sql).param("actor", actor).param("id", id).update() != 1)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    @PostMapping("/bulk/activity")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    BulkActivity.Page activity(Principal user, @RequestBody BulkActivity.Filter filter,
+                               @RequestParam(defaultValue = "false") boolean report) {
+        return activity.read(risk.actor(user), filter, report);
     }
 
     @PostMapping("/bulk/preview")

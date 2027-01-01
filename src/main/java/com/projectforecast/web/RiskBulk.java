@@ -24,14 +24,17 @@ class RiskBulk {
     private final JdbcClient db;
     private final RiskVersions versions;
 
-    RiskBulk(JdbcClient db, RiskVersions versions) {
+    private final BulkActivity activity;
+
+    RiskBulk(JdbcClient db, RiskVersions versions, BulkActivity activity) {
+        this.activity = activity;
         this.db = db;
         this.versions = versions;
     }
 
     record Difference(UUID id, long version, long revision, String before, String after, boolean overflow) {}
     record Plan(Batch batch, String collectionName, List<Difference> rows, UUID previous, boolean replacesUndo) {}
-    record Undo(UUID id, UUID collection, String collectionName, boolean remove, List<Difference> rows) {}
+    record Undo(UUID id, UUID collection, String collectionName, boolean remove, List<Difference> rows, String operation) {}
 
     Undo latest(String actor) {
         return db.sql("""
@@ -41,7 +44,7 @@ class RiskBulk {
                 """).param("actor", actor).query((r, i) -> {
                     var saved = JSON.readValue(r.getString(4), Undo.class);
                     return new Undo(r.getObject(1, UUID.class), r.getObject(2, UUID.class),
-                            r.getString(3), saved.remove(), saved.rows());
+                            r.getString(3), saved.remove(), saved.rows(), saved.operation());
                 }).optional().orElse(null);
     }
 
@@ -86,10 +89,21 @@ class RiskBulk {
             }
         }
         rows.sort(Comparator.comparingLong(Difference::version).reversed());
-        var previous = db.sql("select id from risk_history_undo where trader_id=:actor")
-                .param("actor", actor).query(UUID.class).optional().orElse(null);
         return new Plan(new Batch(picks, batch.collection(), tags, batch.remove()), name, rows,
-                previous, latest(actor) != null);
+                generation(actor), latest(actor) != null);
+    }
+
+    UUID generation(String actor) {
+        return db.sql("select id from risk_history_undo where trader_id=:actor")
+                .param("actor", actor).query(UUID.class).optional().orElse(null);
+    }
+
+    void transfer(String actor, RiskHistoryLibrary.TransferPlan plan) {
+        var changes = plan.rows().stream().filter(s -> s.before() != s.after()).map(s ->
+                new Difference(null, s.version(), 0, Boolean.toString(s.before()), Boolean.toString(s.after()), false)).toList();
+        if (changes.isEmpty()) return;
+        save(actor, new Undo(UUID.randomUUID(), plan.request().pair().right(), plan.targetName(), false,
+                changes, plan.request().mode().name() + "_MEMBERS"));
     }
 
     // Both writes run under the library writer lock in the caller's transaction.
@@ -101,8 +115,13 @@ class RiskBulk {
         var changed = current.rows().stream().filter(d -> !d.before().equals(d.after())).toList();
         if (changed.isEmpty()) return;
         var undo = new Undo(UUID.randomUUID(), current.batch().collection(), current.collectionName(),
-                current.batch().remove(), changed);
+                current.batch().remove(), changed, null);
+        save(actor, undo);
+    }
+
+    private void save(String actor, Undo undo) {
         apply(actor, undo, false);
+        activity.append(actor, undo, false);
         clear(actor);
         db.sql("""
                 insert into risk_history_undo(trader_id,id,collection_id,changes)
@@ -115,6 +134,7 @@ class RiskBulk {
         var undo = latest(actor);
         if (undo == null || !undo.id().equals(id)) throw new ResponseStatusException(HttpStatus.CONFLICT);
         apply(actor, undo, true);
+        activity.append(actor, undo, true);
         db.sql("update risk_history_undo set id=gen_random_uuid(),collection_id=null,changes=null where trader_id=:actor")
                 .param("actor", actor).update();
     }
@@ -124,24 +144,31 @@ class RiskBulk {
     }
 
     private void apply(String actor, Undo action, boolean reverse) {
+        if (action.collection() != null) {
+            for (boolean add : List.of(true, false)) {
+                var numbers = action.rows().stream().filter(row ->
+                        Boolean.parseBoolean(reverse ? row.before() : row.after()) == add)
+                        .map(Difference::version).toList();
+                if (numbers.isEmpty()) continue;
+                int writes = db.sql(add ? """
+                        insert into risk_history_member(trader_id,collection_id,version)
+                        select trader_id,:id,version from risk_settings_change
+                        where trader_id=:actor and version in (:versions) on conflict do nothing
+                        """ : """
+                        delete from risk_history_member where trader_id=:actor and collection_id=:id and version in (:versions)
+                        """).param("actor", actor).param("id", action.collection()).param("versions", numbers).update();
+                if (writes != numbers.size()) throw new ResponseStatusException(HttpStatus.CONFLICT);
+            }
+            return;
+        }
         for (var row : action.rows()) {
             String from = reverse ? row.after() : row.before();
             String to = reverse ? row.before() : row.after();
-            if (action.collection() != null) {
-                int writes = db.sql(Boolean.parseBoolean(to) ? """
-                        insert into risk_history_member(trader_id,collection_id,version)
-                        values (:actor,:id,:version) on conflict do nothing
-                        """ : """
-                        delete from risk_history_member where trader_id=:actor and collection_id=:id and version=:version
-                        """).param("actor", actor).param("id", action.collection()).param("version", row.version()).update();
-                if (writes != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
-            } else {
-                var annotation = versions.find(actor, row.id()).annotation();
-                if (annotation.revision() != row.revision() + (reverse ? 1 : 0) || !annotation.tags().equals(from))
-                    throw new ResponseStatusException(HttpStatus.CONFLICT);
-                versions.annotate(actor, row.id(), new Annotation(annotation.revision(), annotation.bookmarked(),
-                        annotation.note(), to));
-            }
+            var annotation = versions.find(actor, row.id()).annotation();
+            if (annotation.revision() != row.revision() + (reverse ? 1 : 0) || !annotation.tags().equals(from))
+                throw new ResponseStatusException(HttpStatus.CONFLICT);
+            versions.annotate(actor, row.id(), new Annotation(annotation.revision(), annotation.bookmarked(),
+                    annotation.note(), to));
         }
     }
 }

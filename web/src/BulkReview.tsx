@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 
 type Batch = { picks: { id: string; revision: number }[]; collection: string | null; tags: string; remove: boolean };
-type Difference = { id: string; version: number; revision: number; before: string; after: string; overflow: boolean };
+type Difference = { id: string | null; version: number; revision: number; before: string; after: string; overflow: boolean };
 type Changes = { collectionName: string | null; rows: Difference[] };
 export type Plan = Changes & { batch: Batch; previous: string | null; replacesUndo: boolean };
-export type Undo = Changes & { id: string; collection: string | null; remove: boolean };
+export type Undo = Changes & { operation: 'MERGE_MEMBERS' | 'SYNC_MEMBERS' | null; id: string; collection: string | null; remove: boolean };
 
 type Props = { review: Plan | Undo; busy: boolean; cancel(): void; confirm(): void };
 
@@ -29,7 +29,7 @@ export function BulkReview({ review, busy, cancel, confirm }: Props) {
     if (!busy) cancel();
   }}>
     <h2 id="bulk-heading">{undo ? 'Review undo' : 'Review bulk changes'}</h2>
-    <p><strong>{collectionName
+    <p><strong>{undo && review.operation ? 'Restore membership of ' + collectionName : collectionName
       ? (remove ? 'Remove from ' : 'Add to ') + collectionName
       : undo ? 'Restore previous tags' : (remove ? 'Remove tags · ' : 'Add tags · ') + review.batch.tags.split(',').join(' · ')}</strong></p>
     <p>{changes} of {rows.length} selected · {rows.length - changes} unchanged</p>
@@ -40,7 +40,7 @@ export function BulkReview({ review, busy, cancel, confirm }: Props) {
     <ol aria-label="Version differences">{rows.map(row => {
       const from = undo ? row.after : row.before;
       const to = undo ? row.before : row.after;
-      return <li key={row.id}>
+      return <li key={row.version}>
         <b>Version {row.version}{row.overflow ? ' · Too many tags' : from === to ? ' · Unchanged' : ''}</b>
         <div>Before · {label(from)}</div>
         <div>After · {label(to)}</div>

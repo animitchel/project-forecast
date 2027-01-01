@@ -605,3 +605,24 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Require explicit confirmation. Recompute the preview server-side and reject stale or altered plans, duplicate selections, foreign IDs and over-limit batches atomically. Skip unchanged rows and preserve annotations unrelated to the requested edit.
 - Keep one private undo for the latest effective bulk action across reloads. Show the reverse differences and require confirmation. Restore only rows actually changed, preserving tag order, bookmarks, notes and other memberships. Reject stale or repeated undo. Deleting the target collection invalidates its undo.
 - Verify access checks, CSRF, all-or-nothing writes, preview cancellation, mixed membership, stale edits, replay protection, keyboard navigation and mobile layout. Do not change risk settings, alerts, trading state or the version timeline.
+
+### Phase 4.31 private bulk activity acceptance criteria
+
+- Record effective tag and collection changes and completed undo operations atomically from migration V39 onward. Include the operation, recording time, affected version numbers and original activity number for undo when available. Exclude previews, cancelled, unchanged and failed operations.
+- Show private newest-first activity in pages of ten with filters for original operation, application or undo and affected version. Identify renamed or deleted collections using the current name when available. Keep the one-step undo policy.
+- Export all matching activity up to 1,000 events from one read snapshot. Exclude trader IDs, private notes, tags and collection names. Handle empty, oversized and failed requests without stale results.
+- Check isolation, replay rejection, mixed batches, pagination, filters, CSV contents, keyboard interaction and mobile layouts. Never backfill or rewrite older settings.
+
+### Phase 4.32 collection comparison acceptance criteria
+
+- Choose two distinct owned collections independently of the applied history filters and bulk selection. Read both memberships in one private snapshot. Support empty, identical, disjoint and overlapping collections.
+- Show collection totals, shared versions, A only and B only. Inspect all, shared, unique to either side or all differences, newest first with pagination. Swap A and B without losing the snapshot. Show version numbers, recording dates, actions and targets.
+- Download the complete comparison or just the differences as a spreadsheet-safe CSV with totals and membership per version. Exclude notes, tags and account identifiers. Omit collection names by default and allow explicit inclusion. Use a 1,000 distinct version limit and never present a partial comparison as complete.
+- Verify ownership, stale responses, failure recovery, keyboard and mobile use, report direction and privacy. Comparison, swapping and export must leave settings, selections, membership and undo unchanged.
+
+### Phase 4.33 collection merge and synchronisation acceptance criteria
+
+- From Compare collections, preview a one-time merge from A into B (union) or synchronise B to match A exactly. Swapping reverses direction. Always preserve A, both collections, saved links and underlying risk versions. Use all members across pages, up to 1,000 distinct versions.
+- Show source and destination names, totals, individual additions and removals and the number retained. Require explicit confirmation and separate acknowledgement for removals, including an empty source. Cancel and identical results leave activity and undo unchanged.
+- Reject stale, altered, repeated, foreign and same-collection plans. Recheck names, membership and undo generation under the library lock. Apply and record only actual changes atomically. Let the trader review and undo the latest effective operation, including mixed additions and removals.
+- Verify direction, no-ops, stale previews, membership restoration, privacy, activity filtering, CSRF, keyboard use and mobile layouts. Keep ordinary bulk selection capped at 50 versions.
