@@ -102,6 +102,7 @@ class ExposureMonitorTest {
             verifySearch(context.getBean(RiskProfiles.class), db, bob, alice);
             verifyLibrary(context.getBean(RiskHistoryLibrary.class), context.getBean(RiskProfiles.class), alice, bob);
             var fixed = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
+            verifyCollectionDays(db, fixed);
             var report = new PortfolioRiskApi(db, fixed, context.getBean(ExchangeReadModel.class), monitor, context.getBean(RiskVersions.class));
             db.sql("""
                     insert into exposure_breach
@@ -350,6 +351,9 @@ class ExposureMonitorTest {
         var copy = api.manage(alice, "collection", id,
                 new RiskHistoryLibrary.Edit("duplicate", "New finals", "Independent"));
         assertThat(copy).isNotEqualTo(id);
+        var copied = api.analytics(alice, copy, 30).getFirst();
+        assertThat(copied.opening()).isEqualTo(2);
+        assertThat(copied.operations()).isZero();
         var pair = new RiskHistoryLibrary.Pair(id, copy);
         var snapshot = api.library(alice);
         assertThat(api.compare(alice, pair).rows()).hasSize(2).allMatch(m -> m.left() && m.right());
@@ -442,11 +446,92 @@ class ExposureMonitorTest {
         assertThat(profiles.history(alice, null).head()).isEqualTo(page.head());
     }
 
+    private void verifyCollectionDays(JdbcClient db, Clock fixed) {
+        var id = UUID.randomUUID();
+        db.sql("""
+                insert into risk_history_collection(trader_id,id,name,tracked_from)
+                values ('alice',:id,'Daily','2026-12-01 00:00:00Z')
+                """).param("id", id).update();
+        db.sql("""
+                insert into risk_bulk_activity(trader_id,entry,recorded_at,batch_id,operation,undone,collection_id,versions,additions,notification_mode)
+                select 'alice',(select coalesce(max(entry),0) from risk_bulk_activity where trader_id='alice')+n,
+                       at_time,gen_random_uuid(),op,false,:id,'[1]'::jsonb,added,case when added is not null then 'BOTH' end
+                from (values (1,timestamptz '2026-12-17 22:59Z','ADD_MEMBERS',1),
+                             (2,timestamptz '2026-12-17 23:00Z','REMOVE_MEMBERS',0),
+                             (3,timestamptz '2026-12-18 23:00Z','ADD_MEMBERS',null)) t(n,at_time,op,added)
+                """).param("id", id).update();
+        var activity = new BulkActivity(db, fixed);
+        var days = activity.analytics("alice", id, 7);
+        assertThat(days).hasSize(7);
+        assertThat(days.get(3).closing()).isOne();
+        assertThat(days.get(4).opening()).isOne();
+        assertThat(days.get(4).removals()).isOne();
+        assertThat(days.get(5).operations()).isZero();
+        assertThat(activity.analytics("alice", id, 30)).hasSize(20);
+
+        var tracking = new CollectionTracking(db, fixed);
+        var date = java.time.LocalDate.parse("2026-12-18");
+        var daily = new CollectionTracking.Filter(id, null, null, null, date, date, null);
+        assertThat(tracking.history("alice", daily).events()).singleElement().satisfies(e -> {
+            assertThat(e.removed()).isOne();
+            assertThat(e.added()).isZero();
+        });
+        assertThatThrownBy(() -> tracking.history("alice", new CollectionTracking.Filter(
+                id, null, null, null, date, date.minusDays(1), null))).isInstanceOf(ResponseStatusException.class);
+        db.sql("update risk_history_collection set alert_mode='BOTH' where trader_id='alice' and id=:id")
+                .param("id", id).update();
+        tracking.schedule("alice", id, CollectionTracking.Digest.DAILY);
+        assertThat(tracking.alerts("alice")).anyMatch(a -> a.id().equals(id) && a.events() == 0);
+        tracking.schedule("alice", id, CollectionTracking.Digest.WEEKLY);
+        tracking.snooze("alice", id, 1);
+        assertThat(tracking.alerts("alice")).anyMatch(a -> a.id().equals(id) && a.events() == 0 && a.snoozedUntil() != null);
+        var expired = new CollectionTracking(db, Clock.offset(fixed, java.time.Duration.ofHours(1)));
+        assertThat(expired.alerts("alice")).anyMatch(a -> a.id().equals(id) && a.events() == 2 && a.snoozedUntil() == null);
+        var monday = new CollectionTracking(db, Clock.offset(fixed, java.time.Duration.ofHours(11)));
+        assertThat(monday.alerts("alice")).anyMatch(a -> a.id().equals(id) && a.events() == 0);
+        db.sql("""
+                insert into risk_bulk_activity(trader_id,entry,recorded_at,batch_id,operation,undone,
+                                               collection_id,versions,additions,notification_mode)
+                select 'alice',(select max(entry) from risk_bulk_activity where trader_id='alice')+n,
+                       timestamptz '2026-12-20 11:00Z',gen_random_uuid(),'ADD_MEMBERS',false,:id,'[1]'::jsonb,1,'BOTH'
+                from generate_series(1,11) n
+                """).param("id", id).update();
+        var first = tracking.history("alice", new CollectionTracking.Filter(id, null, null, null, null, null, null));
+        assertThat(first.events()).hasSize(10);
+        var last = tracking.history("alice", new CollectionTracking.Filter(id, null, null, null, null, null, first.next()));
+        assertThat(last.events()).hasSize(3).allMatch(e -> e.entry() < first.next());
+        assertThat(last.next()).isNull();
+        assertThat(first.summary()).isEqualTo(new CollectionTracking.Summary(13, 13, 0, 12, 1, 3));
+        assertThat(last.summary()).isEqualTo(first.summary());
+        assertThat(tracking.report("alice", daily)).containsExactly(
+                new CollectionTracking.ReportRow("2026-12-18 00:00:00", false, 0, 1, true));
+        var all = new CollectionTracking.Filter(id, null, null, null, null, null, null);
+        assertThat(tracking.report("alice", all)).hasSize(13);
+        assertThat(tracking.report("bob", all)).isEmpty();
+        assertThatThrownBy(() -> tracking.report("alice", new CollectionTracking.Filter(
+                id, null, null, null, null, null, first.next()))).isInstanceOf(ResponseStatusException.class);
+        db.sql("""
+                insert into risk_bulk_activity(trader_id,entry,recorded_at,batch_id,operation,undone,
+                                               collection_id,versions,additions,notification_mode)
+                select 'alice',(select max(entry) from risk_bulk_activity where trader_id='alice')+n,
+                       timestamptz '2026-12-21 11:00Z',gen_random_uuid(),'ADD_MEMBERS',false,:id,'[1]'::jsonb,1,'BOTH'
+                from generate_series(1,988) n
+                """).param("id", id).update();
+        assertThat(tracking.history("alice", all).summary().total()).isEqualTo(1001);
+        assertThatThrownBy(() -> tracking.report("alice", all)).isInstanceOfSatisfying(
+                ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(413));
+        assertThat(tracking.report("alice", new CollectionTracking.Filter(id, CollectionTracking.Direction.ADDITIONS,
+                null, null, null, null, null))).hasSize(1000);
+    }
+
     private void verifyTransfers(RiskHistoryLibrary api, Principal alice, Principal bob,
                                  List<RiskHistoryLibrary.Pick> picks, RiskVersions.Change extra) {
         var left = api.create(alice, new RiskHistoryLibrary.Create("Source", null));
         var right = api.create(alice, new RiskHistoryLibrary.Create("Target", null));
         var pair = new RiskHistoryLibrary.Pair(left, right);
+        assertThat(api.analytics(alice, right, 7).getFirst().closing()).isZero();
+        assertThatThrownBy(() -> api.analytics(bob, right, 7)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.analytics(alice, right, 8)).isInstanceOf(ResponseStatusException.class);
         var sync = new RiskHistoryLibrary.Transfer(pair, RiskHistoryLibrary.Mode.SYNC);
         var merge = new RiskHistoryLibrary.Transfer(pair, RiskHistoryLibrary.Mode.MERGE);
         assertThatThrownBy(() -> api.previewTransfer(bob, sync)).isInstanceOf(ResponseStatusException.class);
@@ -462,6 +547,17 @@ class ExposureMonitorTest {
         applyBulk(api, alice, new RiskHistoryLibrary.Batch(List.of(picks.getFirst(),
                 new RiskHistoryLibrary.Pick(extra.id(), 0L)), left, null, false));
         var initial = api.compare(alice, pair);
+        var shortcut = new CollectionTracking.Save(left, right, initial.through());
+        assertThatThrownBy(() -> api.saveShortcut(bob, shortcut)).isInstanceOf(ResponseStatusException.class);
+        api.saveShortcut(alice, shortcut);
+        assertThatThrownBy(() -> api.saveShortcut(alice, shortcut)).isInstanceOf(ResponseStatusException.class);
+        var saved = api.shortcuts(alice).getFirst();
+        assertThat(api.shortcuts(bob)).isEmpty();
+        assertThatThrownBy(() -> api.removeShortcut(bob, saved.id())).isInstanceOf(ResponseStatusException.class);
+        var additions = new CollectionTracking.Preference(CollectionTracking.Mode.ADDITIONS);
+        assertThatThrownBy(() -> api.configureAlert(bob, right, additions)).isInstanceOf(ResponseStatusException.class);
+        api.configureAlert(alice, right, additions);
+        assertThat(api.alerts(alice)).allMatch(a -> a.added() == 0 && a.removed() == 0);
         var before = api.library(alice);
         var old = api.previewTransfer(alice, sync);
         var combine = new RiskHistoryLibrary.Confirmation(api.previewTransfer(alice, merge), false);
@@ -470,25 +566,73 @@ class ExposureMonitorTest {
         api.transfer(alice, combine);
         assertThat(api.compare(alice, pair).rows()).hasSize(3).allMatch(RiskHistoryLibrary.Membership::right);
         var merged = api.library(alice).undo();
+        var mergeCursor = new CollectionTracking.Cursor(api.compare(alice, pair).through());
+        assertThat(api.shortcuts(alice).getFirst().addedB()).isOne();
+        api.configureAlert(alice, right, additions);
+        assertThat(api.alerts(alice)).anyMatch(a -> a.id().equals(right) && a.added() == 1);
         assertThat(merged.rows()).hasSize(1);
         api.transfer(alice, new RiskHistoryLibrary.Confirmation(api.previewTransfer(alice, merge), false));
         assertThat(api.library(alice).undo()).isEqualTo(merged);
         assertThatThrownBy(() -> api.transfer(alice, new RiskHistoryLibrary.Confirmation(old, true)))
                 .isInstanceOf(ResponseStatusException.class);
         api.undo(alice, merged.id());
-        assertThat(api.compare(alice, pair)).isEqualTo(initial);
+        var restored = api.compare(alice, pair);
+        assertThat(restored.rows()).isEqualTo(initial.rows());
+        assertThat(restored.leftName()).isEqualTo(initial.leftName());
+        assertThat(restored.rightName()).isEqualTo(initial.rightName());
+        assertThat(restored.through()).isGreaterThan(mergeCursor.through());
+        assertThat(api.alerts(alice)).allMatch(a -> a.removed() == 0);
+        api.reviewShortcut(alice, saved.id(), mergeCursor);
+        api.reviewShortcut(alice, saved.id(), new CollectionTracking.Cursor(initial.through()));
+        assertThat(api.shortcuts(alice).getFirst().addedB()).isZero();
+        assertThat(api.shortcuts(alice).getFirst().removedB()).isOne();
+        assertThatThrownBy(() -> api.reviewShortcut(alice, saved.id(), new CollectionTracking.Cursor(Long.MAX_VALUE)))
+                .isInstanceOf(ResponseStatusException.class);
+        api.configureAlert(alice, right, new CollectionTracking.Preference(CollectionTracking.Mode.BOTH));
         assertThatThrownBy(() -> api.transfer(alice, combine)).isInstanceOf(ResponseStatusException.class);
         var current = api.previewTransfer(alice, sync);
         var forged = new RiskHistoryLibrary.TransferPlan(sync, current.sourceName(), current.targetName(),
                 List.of(), current.generation(), current.replacesUndo());
         assertThatThrownBy(() -> api.transfer(alice, new RiskHistoryLibrary.Confirmation(forged, true)))
                 .isInstanceOf(ResponseStatusException.class);
+        var prior = api.analytics(alice, right, 7).getLast();
         api.transfer(alice, new RiskHistoryLibrary.Confirmation(current, true));
+        var synced = api.analytics(alice, right, 7).getLast();
+        assertThat(synced.additions()).isEqualTo(prior.additions() + 1);
+        assertThat(synced.removals()).isEqualTo(prior.removals() + 1);
         assertThat(api.compare(alice, pair).rows()).hasSize(2).allMatch(r -> r.left() && r.right());
         var receipt = api.library(alice).undo();
         assertThat(receipt.rows()).hasSize(2);
+        var alert = api.alerts(alice).stream().filter(a -> a.id().equals(right)).findFirst().orElseThrow();
+        assertThat(alert.added()).isOne();
+        assertThat(alert.removed()).isOne();
+        assertThat(api.shortcuts(alice).getFirst().removedB()).isEqualTo(2);
         api.delete(alice, "collection", left);
+        assertThat(api.shortcuts(alice)).isEmpty();
+        var history = new CollectionTracking.Filter(right, null, null, null, null, null, null);
+        assertThatThrownBy(() -> api.alertHistory(bob, history)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.snooze(bob, right, new CollectionTracking.Snooze(1))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.snooze(alice, right, new CollectionTracking.Snooze(-1))).isInstanceOf(ResponseStatusException.class);
+        api.schedule(alice, right, new CollectionTracking.Schedule(CollectionTracking.Digest.DAILY));
+        api.snooze(alice, right, new CollectionTracking.Snooze(24));
         api.undo(alice, receipt.id());
+        assertThat(api.alerts(alice)).anyMatch(a -> a.id().equals(right) && a.added() == 0 && a.events() == 0);
+        assertThat(api.alertHistory(alice, history).events()).hasSize(3);
+        api.snooze(alice, right, new CollectionTracking.Snooze(0));
+        api.acknowledgeAlert(alice, right, new CollectionTracking.Cursor(alert.through()));
+        assertThat(api.alerts(alice)).anyMatch(a -> a.id().equals(right) && a.added() == 1 && a.removed() == 1);
+        assertThat(api.alerts(alice)).anyMatch(a -> a.id().equals(right) && a.events() == 3
+                && a.digestAdded() == 3 && a.digestRemoved() == 2);
+        var changes = new CollectionTracking.Filter(right, CollectionTracking.Direction.REMOVALS, true, true, null, null, null);
+        assertThat(api.alertHistory(alice, changes).events()).hasSize(1);
+        assertThat(api.alertHistory(alice, changes).summary()).isEqualTo(new CollectionTracking.Summary(1, 1, 1, 1, 1, 1));
+        assertThatThrownBy(() -> api.alertReport(bob, changes)).isInstanceOf(ResponseStatusException.class);
+        assertThat(api.alertReport(alice, changes)).hasSize(1);
+        assertThat(api.library(alice).undo()).isNull();
+        var reversed = api.analytics(alice, right, 7).getLast();
+        assertThat(reversed.undos()).isEqualTo(synced.undos() + 1);
+        assertThat(reversed.additions()).isEqualTo(synced.additions() + 1);
+        assertThat(reversed.removals()).isEqualTo(synced.removals() + 1);
         assertThat(api.preview(alice, "collection", right, null).members())
                 .isEqualTo(initial.rows().stream().filter(RiskHistoryLibrary.Membership::right)
                         .map(RiskHistoryLibrary.Membership::member).toList());

@@ -25,8 +25,11 @@ class RiskHistoryLibrary {
     private final RiskVersions versions;
     private final RiskBulk bulk;
     private final BulkActivity activity;
+    private final CollectionTracking tracking;
 
-    RiskHistoryLibrary(JdbcClient db, PortfolioRiskApi risk, RiskVersions versions, RiskBulk bulk, BulkActivity activity) {
+    RiskHistoryLibrary(JdbcClient db, PortfolioRiskApi risk, RiskVersions versions, RiskBulk bulk, BulkActivity activity,
+                       CollectionTracking tracking) {
+        this.tracking = tracking;
         this.activity = activity;
         this.bulk = bulk;
         this.db = db;
@@ -42,6 +45,12 @@ class RiskHistoryLibrary {
     record Batch(List<Pick> picks, UUID collection, String tags, Boolean remove) {}
     record Row(long version, java.time.Instant recordedAt, String action, String profileName,
                Limits before, Limits after, Long sourceVersion, String sourceSide) {}
+
+    @GetMapping("/library/collection/{id}/analytics")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    List<BulkActivity.Day> analytics(Principal user, @PathVariable UUID id, @RequestParam int days) {
+        return activity.analytics(risk.actor(user), id, days);
+    }
 
     @GetMapping("/library")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -93,8 +102,8 @@ class RiskHistoryLibrary {
         }
         var id = UUID.randomUUID();
         var insert = db.sql(filter == null ? """
-                insert into risk_history_collection(trader_id,id,name)
-                select :actor,:id,:name where (select count(*) from risk_history_collection where trader_id=:actor)<20
+                insert into risk_history_collection(trader_id,id,name,tracked_from)
+                select :actor,:id,:name,:tracked where (select count(*) from risk_history_collection where trader_id=:actor)<20
                 on conflict do nothing
                 """ : """
                 insert into risk_history_filter(trader_id,id,name,criteria,collection_id)
@@ -102,6 +111,7 @@ class RiskHistoryLibrary {
                 where (select count(*) from risk_history_filter where trader_id=:actor)<20 on conflict do nothing
                 """).param("actor", actor).param("id", id).param("name", name);
         if (filter != null) insert.param("criteria", JSON.writeValueAsString(filter)).param("collection", filter.collection());
+        else insert.param("tracked", activity.now());
         if (insert.update() != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
         return id;
     }
@@ -137,9 +147,89 @@ class RiskHistoryLibrary {
                 new Member(c.version(), c.recordedAt(), c.action(), c.profileName())).toList(), page.nextBefore());
     }
 
+    @GetMapping("/library/shortcuts")
+    List<CollectionTracking.Shortcut> shortcuts(Principal user) {
+        return tracking.shortcuts(risk.actor(user));
+    }
+
+    @PostMapping("/library/shortcuts")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void saveShortcut(Principal user, @RequestBody CollectionTracking.Save pair) {
+        var actor = writer(user);
+        if (pair.left() == null || pair.right() == null || pair.left().equals(pair.right()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        requireCollection(actor, pair.left());
+        requireCollection(actor, pair.right());
+        tracking.save(actor, pair);
+    }
+
+    @PostMapping("/library/shortcuts/{id}/review")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reviewShortcut(Principal user, @PathVariable UUID id, @RequestBody CollectionTracking.Cursor cursor) {
+        tracking.review(writer(user), id, cursor.through());
+    }
+
+    @PostMapping("/library/shortcuts/{id}/remove")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeShortcut(Principal user, @PathVariable UUID id) {
+        tracking.remove(writer(user), id);
+    }
+
+    @GetMapping("/library/alerts")
+    List<CollectionTracking.Alert> alerts(Principal user) {
+        return tracking.alerts(risk.actor(user));
+    }
+
+    @GetMapping("/library/alerts/history")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    CollectionTracking.Page alertHistory(Principal user, @ModelAttribute CollectionTracking.Filter filter) {
+        var actor = risk.actor(user);
+        if (filter.collection() != null) requireCollection(actor, filter.collection());
+        return tracking.history(actor, filter);
+    }
+
+    @GetMapping("/library/alerts/report")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    List<CollectionTracking.ReportRow> alertReport(Principal user, @ModelAttribute CollectionTracking.Filter filter) {
+        var actor = risk.actor(user);
+        if (filter.collection() != null) requireCollection(actor, filter.collection());
+        return tracking.report(actor, filter);
+    }
+
+    @PostMapping("/library/alerts/{id}/snooze")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void snooze(Principal user, @PathVariable UUID id, @RequestBody CollectionTracking.Snooze request) {
+        tracking.snooze(writer(user), id, request.hours());
+    }
+
+    @PostMapping("/library/alerts/{id}/digest")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void schedule(Principal user, @PathVariable UUID id, @RequestBody CollectionTracking.Schedule request) {
+        tracking.schedule(writer(user), id, request.digest());
+    }
+
+    @PostMapping("/library/alerts/{id}")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void configureAlert(Principal user, @PathVariable UUID id, @RequestBody CollectionTracking.Preference preference) {
+        tracking.configure(writer(user), id, preference.mode());
+    }
+
+    @PostMapping("/library/alerts/{id}/acknowledge")
+    @Transactional
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void acknowledgeAlert(Principal user, @PathVariable UUID id, @RequestBody CollectionTracking.Cursor cursor) {
+        tracking.acknowledge(writer(user), id, cursor.through());
+    }
+
     record Pair(UUID left, UUID right) {}
     record Membership(Member member, boolean left, boolean right) {}
-    record Comparison(String leftName, String rightName, List<Membership> rows) {}
+    record Comparison(String leftName, String rightName, List<Membership> rows, long through) {}
 
     @PostMapping("/library/compare")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -164,7 +254,7 @@ class RiskHistoryLibrary {
                         r.getString("action"), r.getString("profile_name")), r.getBoolean("in_a"), r.getBoolean("in_b")))
                 .list();
         if (rows.size() > 1000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
-        return new Comparison(left.name(), right.name(), rows);
+        return new Comparison(left.name(), right.name(), rows, tracking.head(actor));
     }
 
     enum Mode { MERGE, SYNC }

@@ -626,3 +626,30 @@ The [sampler](../src/main/java/com/projectforecast/web/NotificationSampler.java)
 - Show source and destination names, totals, individual additions and removals and the number retained. Require explicit confirmation and separate acknowledgement for removals, including an empty source. Cancel and identical results leave activity and undo unchanged.
 - Reject stale, altered, repeated, foreign and same-collection plans. Recheck names, membership and undo generation under the library lock. Apply and record only actual changes atomically. Let the trader review and undo the latest effective operation, including mixed additions and removals.
 - Verify direction, no-ops, stale previews, membership restoration, privacy, activity filtering, CSRF, keyboard use and mobile layouts. Keep ordinary bulk selection capped at 50 versions.
+
+### Phase 4.34 collection activity analytics acceptance criteria
+
+- Show a trader's selected collection over 7 or 30 Lagos calendar days, starting no earlier than tracking or creation. Present opening and current membership, additions, removals, net change and operations. Include quiet days, a partial latest day and an inspectable daily trend.
+- Record membership additions and removals for completed edits, merges, syncs and undo in the same transaction as the change. Count actual direction on undo. Exclude tags, previews, failures and unchanged rows. Treat existing or copied members as opening membership. Do not infer directions from older activity.
+- Use one owner-scoped read snapshot for the chart and daily CSV. Omit names, IDs, tags and notes from the export. Hide stale results on selection, refresh or access failure. Never change library data or undo.
+- Verify isolation, mixed sync, undo, duplicates, date boundaries, empty collections, CSV, keyboard and mobile use.
+
+### Phase 4.35 saved comparisons and collection alerts acceptance criteria
+
+- Save up to 20 ordered collection pairs per trader. Reopen a live comparison in one action with the saved orientation, follow renames, remove shortcuts independently, and retire them when either collection is deleted.
+- Show additions and removals per side since the saved snapshot or explicit review, including undo and mixed sync even if the size stays constant. Opening a shortcut does not clear changes. A stale review must leave newer activity visible.
+- Offer private in-app alerts for each collection independently of shortcuts. Default to off. Selecting additions, removals or both starts a fresh alert window. Show grouped outstanding changes in Updates and Risk version history. Read only through the displayed event on acknowledgement.
+- Enforce ownership, CSRF and library locking. Preserve undo, search, comparison limits and export privacy. Verify cross-owner rejection, duplicate saves, stale actions, deletion, keyboard access and mobile layout.
+
+### Phase 4.36 collection alert history and digests acceptance criteria
+
+- Keep a private history of matching membership alerts, including reversals. Preserve the directions enabled at the time, follow renames and remove history with the collection. Carry pending alerts into V43. Exclude tags, disabled events and unverified older activity.
+- Filter newest-first pages by collection, direction, unread or cleared status, edit or undo and inclusive Lagos dates. Reject invalid ranges and foreign collections. Reading leaves alerts, shortcuts and undo intact.
+- Snooze a collection for one hour, one day or one week. Hide grouped alerts and digests until expiry or early resume. Keep collecting matching events, preserve outstanding counts and allow history inspection.
+- Offer opt-in daily or weekly in-app digests per collection in Updates and Risk version history. Summarise today or this week from Monday in Lagos time, including cleared alerts. Refresh automatically. Verify boundaries, ownership, persistence, filters, acknowledgement, keyboard use and reflow.
+
+### Phase 4.37 filtered collection alert reports acceptance criteria
+
+- Apply all six alert history filters to totals across all pages. Show matching alerts, unread and cleared counts, edits and undo, additions and removals, and active Lagos days. Count a mixed change once and include both notified directions.
+- Offer individual alert and daily totals CSVs for a fresh matching snapshot. Use Lagos time, omit identifiers, collection names and private metadata. Reject more than 1,000 matching alerts without truncation and keep summary and paging available.
+- Never acknowledge or change settings during reporting. Cancel outdated downloads, handle empty results and access failures, and verify owner isolation, date boundaries, pagination, report limits, keyboard use and mobile layout.
