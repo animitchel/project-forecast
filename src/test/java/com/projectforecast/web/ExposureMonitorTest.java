@@ -310,7 +310,9 @@ class ExposureMonitorTest {
         var add = new RiskHistoryLibrary.Batch(picks, id, null, false);
         assertThatThrownBy(() -> applyBulk(api, bob, add)).isInstanceOf(ResponseStatusException.class);
         var single = new RiskHistoryLibrary.Batch(List.of(picks.getFirst()), id, null, false);
+        var history = new BulkActivity.Filter("", null, null, null);
         var outdated = api.review(alice, add);
+        assertThat(api.activity(alice, history, false).entries()).isEmpty();
         assertThat(api.report(alice, search)).isEmpty();
         api.confirm(alice, outdated);
         api.undo(alice, api.library(alice).undo().id());
@@ -326,6 +328,12 @@ class ExposureMonitorTest {
         assertThat(undo.rows()).hasSize(1);
         applyBulk(api, alice, add);
         assertThat(api.library(alice).undo()).isEqualTo(undo);
+        var mixedActivity = api.activity(alice, history, false).entries();
+        assertThat(mixedActivity).hasSize(4);
+        assertThat(mixedActivity.getFirst().versions()).containsExactly(mixed.rows().stream()
+                .filter(r -> r.before().equals("false")).findFirst().orElseThrow().version());
+        assertThat(mixedActivity.getFirst().collectionName()).isEqualTo("Finals");
+        assertThat(api.activity(alice, history, true).entries()).allMatch(e -> e.collectionName() == null);
         assertThatThrownBy(() -> api.undo(bob, undo.id())).isInstanceOf(ResponseStatusException.class);
         api.undo(alice, undo.id());
         assertThat(api.report(alice, search)).hasSize(1);
@@ -342,6 +350,13 @@ class ExposureMonitorTest {
         var copy = api.manage(alice, "collection", id,
                 new RiskHistoryLibrary.Edit("duplicate", "New finals", "Independent"));
         assertThat(copy).isNotEqualTo(id);
+        var pair = new RiskHistoryLibrary.Pair(id, copy);
+        var snapshot = api.library(alice);
+        assertThat(api.compare(alice, pair).rows()).hasSize(2).allMatch(m -> m.left() && m.right());
+        assertThat(api.library(alice)).isEqualTo(snapshot);
+        assertThatThrownBy(() -> api.compare(bob, pair)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.compare(alice, new RiskHistoryLibrary.Pair(copy, copy)))
+                .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> api.manage(alice, "collection", copy,
                 new RiskHistoryLibrary.Edit("rename", "Independent", " new FINALS "))).isInstanceOf(ResponseStatusException.class);
         assertThat(api.manage(alice, "filter", saved, new RiskHistoryLibrary.Edit("rename", "Match days", "Fixtures")))
@@ -393,12 +408,92 @@ class ExposureMonitorTest {
         assertThat(api.report(alice, search)).isEmpty();
         assertThat(api.preview(alice, "filter", linked, null).members()).isEmpty();
         assertThat(api.preview(alice, "collection", copy, null).members()).hasSize(2);
+        assertThat(api.compare(alice, pair).rows()).hasSize(2).allMatch(m -> !m.left() && m.right());
+        var extra = page.changes().get(2);
+        applyBulk(api, alice, new RiskHistoryLibrary.Batch(List.of(picks.getFirst(),
+                new RiskHistoryLibrary.Pick(extra.id(), extra.annotation().revision())), id, null, false));
+        var comparison = api.compare(alice, pair);
+        assertThat(comparison.leftName()).isEqualTo("New finals");
+        assertThat(comparison.rightName()).isEqualTo("Independent");
+        assertThat(comparison.rows()).extracting(m -> m.member().version()).containsExactly(14L, 13L, 12L);
+        assertThat(comparison.rows().stream().filter(m -> m.left() && m.right()).count()).isOne();
+        assertThat(comparison.rows().getLast().left()).isTrue();
+        assertThat(comparison.rows().getLast().right()).isFalse();
+        api.undo(alice, api.library(alice).undo().id());
         api.delete(alice, "collection", copy);
+        assertThatThrownBy(() -> api.compare(alice, pair)).isInstanceOf(ResponseStatusException.class);
         api.delete(alice, "filter", linked);
         api.delete(alice, "filter", saved);
         api.delete(alice, "collection", id);
         assertThat(api.library(alice).collections()).isEmpty();
+        var recent = api.activity(alice, history, false);
+        assertThat(recent.entries()).hasSize(10).allMatch(e -> e.collectionName() == null);
+        assertThat(api.activity(alice, new BulkActivity.Filter("", null, null, recent.nextBefore()), false).entries())
+                .extracting(BulkActivity.Entry::entry).containsExactly(3L, 2L, 1L);
+        assertThat(api.activity(alice, history, true).entries()).hasSize(13);
+        assertThat(api.activity(bob, history, true).entries()).isEmpty();
+        var undos = new BulkActivity.Filter("ADD_MEMBERS", true, mixedActivity.getFirst().versions().getFirst(), null);
+        assertThat(api.activity(alice, undos, false).entries()).extracting(BulkActivity.Entry::original)
+                .containsExactly(4L, 1L);
+        assertThatThrownBy(() -> api.activity(alice, new BulkActivity.Filter("invalid", null, null, null), false))
+                .isInstanceOf(ResponseStatusException.class);
         assertThat(api.library(alice).undo()).isNull();
+        verifyTransfers(api, alice, bob, picks, extra);
         assertThat(profiles.history(alice, null).head()).isEqualTo(page.head());
+    }
+
+    private void verifyTransfers(RiskHistoryLibrary api, Principal alice, Principal bob,
+                                 List<RiskHistoryLibrary.Pick> picks, RiskVersions.Change extra) {
+        var left = api.create(alice, new RiskHistoryLibrary.Create("Source", null));
+        var right = api.create(alice, new RiskHistoryLibrary.Create("Target", null));
+        var pair = new RiskHistoryLibrary.Pair(left, right);
+        var sync = new RiskHistoryLibrary.Transfer(pair, RiskHistoryLibrary.Mode.SYNC);
+        var merge = new RiskHistoryLibrary.Transfer(pair, RiskHistoryLibrary.Mode.MERGE);
+        assertThatThrownBy(() -> api.previewTransfer(bob, sync)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> api.previewTransfer(alice, new RiskHistoryLibrary.Transfer(
+                new RiskHistoryLibrary.Pair(left, left), RiskHistoryLibrary.Mode.MERGE))).isInstanceOf(ResponseStatusException.class);
+        applyBulk(api, alice, new RiskHistoryLibrary.Batch(picks, right, null, false));
+        var empty = api.previewTransfer(alice, sync);
+        assertThatThrownBy(() -> api.transfer(alice, new RiskHistoryLibrary.Confirmation(empty, false)))
+                .isInstanceOf(ResponseStatusException.class);
+        api.transfer(alice, new RiskHistoryLibrary.Confirmation(empty, true));
+        assertThat(api.compare(alice, pair).rows()).isEmpty();
+        api.undo(alice, api.library(alice).undo().id());
+        applyBulk(api, alice, new RiskHistoryLibrary.Batch(List.of(picks.getFirst(),
+                new RiskHistoryLibrary.Pick(extra.id(), 0L)), left, null, false));
+        var initial = api.compare(alice, pair);
+        var before = api.library(alice);
+        var old = api.previewTransfer(alice, sync);
+        var combine = new RiskHistoryLibrary.Confirmation(api.previewTransfer(alice, merge), false);
+        assertThat(api.library(alice)).isEqualTo(before);
+        assertThatThrownBy(() -> api.transfer(bob, combine)).isInstanceOf(ResponseStatusException.class);
+        api.transfer(alice, combine);
+        assertThat(api.compare(alice, pair).rows()).hasSize(3).allMatch(RiskHistoryLibrary.Membership::right);
+        var merged = api.library(alice).undo();
+        assertThat(merged.rows()).hasSize(1);
+        api.transfer(alice, new RiskHistoryLibrary.Confirmation(api.previewTransfer(alice, merge), false));
+        assertThat(api.library(alice).undo()).isEqualTo(merged);
+        assertThatThrownBy(() -> api.transfer(alice, new RiskHistoryLibrary.Confirmation(old, true)))
+                .isInstanceOf(ResponseStatusException.class);
+        api.undo(alice, merged.id());
+        assertThat(api.compare(alice, pair)).isEqualTo(initial);
+        assertThatThrownBy(() -> api.transfer(alice, combine)).isInstanceOf(ResponseStatusException.class);
+        var current = api.previewTransfer(alice, sync);
+        var forged = new RiskHistoryLibrary.TransferPlan(sync, current.sourceName(), current.targetName(),
+                List.of(), current.generation(), current.replacesUndo());
+        assertThatThrownBy(() -> api.transfer(alice, new RiskHistoryLibrary.Confirmation(forged, true)))
+                .isInstanceOf(ResponseStatusException.class);
+        api.transfer(alice, new RiskHistoryLibrary.Confirmation(current, true));
+        assertThat(api.compare(alice, pair).rows()).hasSize(2).allMatch(r -> r.left() && r.right());
+        var receipt = api.library(alice).undo();
+        assertThat(receipt.rows()).hasSize(2);
+        api.delete(alice, "collection", left);
+        api.undo(alice, receipt.id());
+        assertThat(api.preview(alice, "collection", right, null).members())
+                .isEqualTo(initial.rows().stream().filter(RiskHistoryLibrary.Membership::right)
+                        .map(RiskHistoryLibrary.Membership::member).toList());
+        assertThat(api.activity(alice, new BulkActivity.Filter("SYNC_MEMBERS", true, null, null), false).entries())
+                .hasSize(2).allMatch(e -> e.versions().size() == 2);
+        api.delete(alice, "collection", right);
     }
 }

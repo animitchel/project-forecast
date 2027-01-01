@@ -1,3 +1,5 @@
+import { CollectionComparison } from './CollectionComparison';
+import { BulkActivity } from './BulkActivity';
 import { actions } from './versionActions';
 import { HistoryAnalytics } from './HistoryAnalytics';
 import { useLibrary } from './VersionLibrary';
@@ -47,6 +49,14 @@ function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
   useLayoutEffect(() => { if (review) heading.current?.focus(); }, [review]);
   const controls = <div hidden={!!review}><SearchControls search={search} library={library} filters={filters}
     refresh={() => { setCursors([]); refreshAnnotations(n => n + 1); }} />
+    {library.value && !library.error && <CollectionComparison collections={library.value.collections} revision={library.revision}
+      undo={library.value.undo} refresh={() => {
+        library.refresh();
+        setCursors([]);
+        refreshAnnotations(n => n + 1);
+        tell('Collection membership updated.');
+      }} />}
+    <BulkActivity revision={library.revision} />
     <HistoryAnalytics filters={filters} available={!!history.value && !!profiles.value && !profiles.error && !history.error} />
   </div>;
   if (history.error || profiles.error) return <>{controls}<p role="alert">Version history unavailable.</p>

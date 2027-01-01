@@ -1,3 +1,4 @@
+import { compareCollections, collectionCsv } from '../src/collectionReport';
 import { historyAnalytics } from '../src/historyStats';
 import { historyCsv } from '../src/historyReport';
 import { versionDiff, versionCsv, versionProfile } from '../src/versionDiff';
@@ -277,4 +278,28 @@ test('history activity separates Lagos days, lifecycle events, notification edit
   expect(result.ranking.map(e => [e.key, e.versions.length])).toEqual([['MARKET/cup', 11], ['marketPercent', 1]]);
   expect(result.ranking[0]?.label).toContain('Cup');
   expect(historyAnalytics([]).days).toHaveLength(0);
+});
+
+test('collection reports keep shared members once and respect orientation and name privacy', () => {
+  const member = { version: 12, action: 'CREATE' as const, recordedAt: '2026-12-15T00:00:00Z', profileName: '=Finals' };
+  const snapshot = { leftName: '=West', rightName: 'East', rows: [
+    { left: true, right: true, member },
+    { left: true, right: false, member: { ...member, version: 11 } },
+    { left: false, right: true, member: { ...member, version: 10 } },
+  ] };
+  const view = compareCollections(snapshot, false);
+  expect(view.counts).toEqual({ All: 3, Shared: 1, 'A only': 1, 'B only': 1, Differences: 2 });
+  expect(view.matching('A only')[0]?.version).toBe(11);
+  const full = collectionCsv(view, false, false);
+  expect(full).not.toContain('West');
+  expect(full).toContain("'=Finals");
+  expect(full.match(/"12",/g)).toHaveLength(1);
+  const swapped = compareCollections(snapshot, true);
+  expect(swapped.matching('A only')[0]?.version).toBe(10);
+  const delta = collectionCsv(swapped, true, true);
+  expect(delta).toContain("'=West");
+  expect(delta).not.toContain('"12",');
+  expect(delta).toContain('"No","Yes","B only"');
+  expect(compareCollections({ ...snapshot, rows: [] }, false).counts.All).toBe(0);
+  expect(compareCollections({ ...snapshot, rows: snapshot.rows.slice(1) }, false).counts.Shared).toBe(0);
 });
