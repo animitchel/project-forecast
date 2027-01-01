@@ -97,7 +97,8 @@ export function VersionLibrary({ library, filters, apply, refresh }: Props) {
       selected={selected.map(p => p.version)} manage={manage} />;
   }
   function remove(kind: Kind, item: Item) {
-    if (!window.confirm('Delete ' + kind + ' “' + item.name + '”? All versions will be kept.')) return;
+    const warning = kind === 'collection' ? ' Related shortcuts and collection alerts will be removed.' : '';
+    if (!window.confirm('Delete ' + kind + ' “' + item.name + '”? All versions will be kept.' + warning)) return;
     void run(async () => {
       await post(root + '/library/' + kind + '/' + item.id + '/delete');
       if (kind === 'collection') {

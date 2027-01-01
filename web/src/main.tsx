@@ -1,3 +1,4 @@
+import { CollectionAlerts } from './CollectionTracking';
 import { alertSummary, BreachHistory } from './BreachHistory';
 import { OrderRisk } from './OrderRisk';
 import { useRiskLimits, type Risk } from './RiskPreferences';
@@ -343,7 +344,7 @@ function Exchange({ session, signOut }: { session: Session; signOut(): void }) {
         <button onClick={preferences.reload}>Reload preferences</button></p>}
       {view === 'account' ? (preferences.value ? <Account preferences={preferences} username={session.username} />
         : !preferences.error && <p>Loading preferences…</p>) : view === 'updates' ? <div className="stack inbox-layout">
-          {!pilotAccount && currentPortfolio && route !== '#scores' && <div className="card"><BreachHistory risk={risk} /></div>}
+          {!pilotAccount && currentPortfolio && route !== '#scores' && <div className="card"><BreachHistory risk={risk} /><CollectionAlerts /></div>}
           {route !== '#scores' && <AlertCentre alerts={alerts} pilot={pilotAccount} news={unreadNews} />}
           <ActivityFeed markets={markets.error ? undefined : markets.value} watched={watched}
             history={history} scores={route === '#scores'} />

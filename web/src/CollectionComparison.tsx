@@ -1,3 +1,4 @@
+import { SavePair, SavedPairs, useShortcuts } from './CollectionTracking';
 import { CollectionTransfer } from './CollectionTransfer';
 import type { Undo } from './BulkReview';
 import { useEffect, useMemo, useState } from 'react';
@@ -53,15 +54,17 @@ function Results({ snapshot, swap }: { snapshot: Snapshot; swap: boolean }) {
 
 type Updates = { undo: Undo | null; refresh(): void };
 
-function Comparison({ left, right, swap, reverse, undo, refresh }: Updates & {
-  left: string; right: string; swap: boolean; reverse(): void;
+type Readout = Snapshot & { through: number };
+
+function Comparison({ shortcuts, left, right, swap, reverse, undo, refresh }: Updates & {
+  shortcuts: ReturnType<typeof useShortcuts>; left: string; right: string; swap: boolean; reverse(): void;
 }) {
-  const [state, set] = useState<Snapshot | string>();
+  const [state, set] = useState<Readout | string>();
   const [revision, reload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    void post<Snapshot>('/portfolio/risk/versions/library/compare', { left, right })
+    void post<Readout>('/portfolio/risk/versions/library/compare', { left, right })
       .then(result => { if (!cancelled) set(result); })
       .catch(error => {
         if (!cancelled) set(error instanceof ApiError && error.status === 413
@@ -73,6 +76,8 @@ function Comparison({ left, right, swap, reverse, undo, refresh }: Updates & {
   return <>
     <div className="list-pills">
       <button disabled={!state} onClick={() => { set(undefined); reload(n => n + 1); }}>Refresh comparison</button>
+      {state && typeof state !== 'string' && <SavePair shortcuts={shortcuts} left={swap ? right : left}
+        right={swap ? left : right} through={state.through} />}
       <button disabled={!state || typeof state === 'string'} onClick={reverse}>Swap collections</button>
     </div>
     {!state ? <p role="status">Loading comparison…</p> : typeof state === 'string' ? <p role="alert">{state}</p>
@@ -85,6 +90,8 @@ function Comparison({ left, right, swap, reverse, undo, refresh }: Updates & {
 
 export function CollectionComparison({ collections, revision, undo, refresh }: Updates & { collections: Collection[]; revision: number }) {
   const [open, toggle] = useState(false);
+  const shortcuts = useShortcuts(open && collections.length >= 2, revision);
+  const [request, reload] = useState(0);
   const [left, first] = useState('');
   const [right, second] = useState('');
   const [swap, reverse] = useState(false);
@@ -98,12 +105,18 @@ export function CollectionComparison({ collections, revision, undo, refresh }: U
   return <details className="collection-comparison" onToggle={e => toggle(e.currentTarget.open)}>
     <summary>Compare collections</summary>
     {collections.length < 2 ? <p>Create two collections in Saved filters and collections to compare membership.</p> : <>
+      {open && <SavedPairs shortcuts={shortcuts} collections={collections} open={pair => {
+        first(pair.left);
+        second(pair.right);
+        reverse(false);
+        reload(n => n + 1);
+      }} />}
       <p>Choose two collections with up to 1,000 distinct versions. This snapshot ignores search filters and bulk selections.</p>
       <div className="alert-options">
         {picker('Collection A', swap ? right : left, swap ? left : right, swap ? second : first)}
         {picker('Collection B', swap ? left : right, swap ? right : left, swap ? first : second)}
       </div>
-      {open && ready && <Comparison key={left + right + revision} undo={undo} refresh={refresh} left={left} right={right} swap={swap} reverse={() => reverse(!swap)} />}
+      {open && ready && <Comparison shortcuts={shortcuts} key={[left, right, revision, request].join(':')} undo={undo} refresh={refresh} left={left} right={right} swap={swap} reverse={() => reverse(!swap)} />}
     </>}
   </details>;
 }

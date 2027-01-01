@@ -1,3 +1,4 @@
+import { collectionAlertCsv } from '../src/collectionAlertReport';
 import { compareCollections, collectionCsv } from '../src/collectionReport';
 import { historyAnalytics } from '../src/historyStats';
 import { historyCsv } from '../src/historyReport';
@@ -302,4 +303,20 @@ test('collection reports keep shared members once and respect orientation and na
   expect(delta).toContain('"No","Yes","B only"');
   expect(compareCollections({ ...snapshot, rows: [] }, false).counts.All).toBe(0);
   expect(compareCollections({ ...snapshot, rows: snapshot.rows.slice(1) }, false).counts.Shared).toBe(0);
+});
+
+test('alert reports group active Lagos dates, count mixed edits once and omit private fields', () => {
+  const rows = [
+    { timeWat: '2026-12-21 00:00:00', unread: true, undo: true, added: 2, removed: 1, name: 'Private', entry: 12345 },
+    { timeWat: '2026-12-20 23:59:59', unread: false, undo: false, added: 1, removed: 0 },
+    { timeWat: '2026-12-20 12:00:00', unread: true, undo: false, added: 0, removed: 3 },
+  ];
+  const daily = collectionAlertCsv(rows, true);
+  expect(daily.trim().split('\r\n').slice(1)).toEqual([
+    '"2026-12-21","1","1","0","0","1","2","1"',
+    '"2026-12-20","2","1","1","2","0","1","3"',
+  ]);
+  const detail = collectionAlertCsv(rows, false);
+  expect(detail).toContain('"2026-12-21 00:00:00","Unread","Undo","2","1"');
+  expect(detail + daily).not.toMatch(/Private|12345/);
 });

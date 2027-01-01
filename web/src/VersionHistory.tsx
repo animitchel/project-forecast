@@ -1,3 +1,5 @@
+import { CollectionAlerts } from './CollectionTracking';
+import { CollectionAnalytics } from './CollectionAnalytics';
 import { CollectionComparison } from './CollectionComparison';
 import { BulkActivity } from './BulkActivity';
 import { actions } from './versionActions';
@@ -56,6 +58,8 @@ function Timeline({ risk, limits }: { risk: Risk; limits: Limits }) {
         refreshAnnotations(n => n + 1);
         tell('Collection membership updated.');
       }} />}
+    {library.value && !library.error && <CollectionAnalytics collections={library.value.collections} revision={library.revision} />}
+    {library.value && !library.error && <CollectionAlerts revision={library.revision} />}
     <BulkActivity revision={library.revision} />
     <HistoryAnalytics filters={filters} available={!!history.value && !!profiles.value && !profiles.error && !history.error} />
   </div>;
